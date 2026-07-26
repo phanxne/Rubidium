@@ -1,0 +1,83 @@
+//
+//  AboutView.swift
+//  Crucible
+//
+
+import SwiftUI
+
+struct AboutView: View {
+
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 8) {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 44))
+                        .foregroundStyle(Color.accentColor)
+                    Text(Config.appName)
+                        .font(.title2.weight(.semibold))
+                    Text(Config.versionString)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .listRowBackground(Color.clear)
+            }
+
+            Section {
+                Text("An on-device signer and installer. Import your own Apple Developer "
+                   + "certificate, re-sign apps from AltStore-format repositories, and install "
+                   + "them without a Mac.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Open source") {
+                creditRow(name: Config.Credits.zsign.name,
+                          detail: "Signing engine · \(Config.Credits.zsign.license)",
+                          url: Config.Credits.zsign.url)
+                creditRow(name: Config.Credits.openSSL.name,
+                          detail: "Cryptography · \(Config.Credits.openSSL.license)",
+                          url: Config.Credits.openSSL.url)
+                creditRow(name: Config.Credits.inspiration.name,
+                          detail: Config.Credits.inspiration.note,
+                          url: Config.Credits.inspiration.url)
+            }
+
+            Section {
+                Link(destination: Config.repositoryURL) {
+                    HStack {
+                        Label("Source code", systemImage: "chevron.left.forwardslash.chevron.right")
+                        Spacer()
+                        Image(systemName: "arrow.up.right").font(.caption)
+                    }
+                }
+                .tint(.primary)
+            } footer: {
+                Text("Crucible is sideloaded, not distributed through the App Store. "
+                   + "It cannot install itself for the first time - use Xcode or an "
+                   + "existing sideloader for the initial install.")
+            }
+        }
+        .navigationTitle("About")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func creditRow(name: String, detail: String, url: URL) -> some View {
+        Link(destination: url) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).foregroundStyle(.primary)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}

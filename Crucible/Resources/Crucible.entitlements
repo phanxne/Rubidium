@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  Crucible needs no special entitlements to sign: zsign runs entirely in
+	  userspace on files inside the app's own container.
+
+	  The install pipeline will add nothing here either - itms-services:// is
+	  handled by the system, not by this app.
+	-->
+</dict>
+</plist>

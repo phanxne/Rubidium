@@ -1,0 +1,212 @@
+//
+//  LibraryTab.swift
+//  Crucible
+//
+//  Unsigned originals and the signed output built from them.
+//
+
+import SwiftUI
+import UniformTypeIdentifiers
+
+extension UTType {
+    /// .ipa has no system-declared type, so match on the extension.
+    static let ipa = UTType(filenameExtension: "ipa") ?? .data
+    static let mobileProvision = UTType(filenameExtension: "mobileprovision") ?? .data
+}
+
+struct LibraryTab: View {
+
+    private enum Section: String, CaseIterable {
+        case unsigned = "Unsigned"
+        case signed   = "Signed"
+    }
+
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var certificates: CertificateStore
+
+    @State private var section: Section = .unsigned
+    @State private var importing = false
+    @State private var errorMessage: String?
+    @State private var pendingSign: LibraryItem?
+    @State private var shareURL: URL?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                CertificateExpiryBanner()
+
+                Picker("Section", selection: $section) {
+                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+
+                content
+            }
+            .navigationTitle("Library")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        importing = true
+                    } label: {
+                        Label("Import IPA", systemImage: "plus")
+                    }
+                }
+            }
+            .fileImporter(isPresented: $importing,
+                          allowedContentTypes: [.ipa],
+                          allowsMultipleSelection: false) { result in
+                handleImport(result)
+            }
+            .alert("Import failed",
+                   isPresented: Binding(get: { errorMessage != nil },
+                                        set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+            .sheet(item: $pendingSign) { item in
+                PrepareSignSheet(item: item)
+            }
+            .sheet(item: Binding(get: { shareURL.map(ExportItem.init) },
+                                 set: { shareURL = $0?.url })) { item in
+                ShareSheet(items: [item.url])
+            }
+        }
+    }
+
+    // MARK: Content
+
+    @ViewBuilder private var content: some View {
+        let items = section == .unsigned ? library.unsigned : library.signed
+
+        if items.isEmpty {
+            emptyState
+        } else {
+            List {
+                ForEach(items) { item in
+                    LibraryRow(item: item)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if item.kind == .unsigned {
+                                pendingSign = item
+                            } else {
+                                shareURL = item.fileURL
+                            }
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                library.delete(item)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                        .swipeActions(edge: .leading) {
+                            if item.kind == .unsigned {
+                                Button {
+                                    pendingSign = item
+                                } label: {
+                                    Label("Sign", systemImage: "signature")
+                                }
+                                .tint(.accentColor)
+                            } else {
+                                Button {
+                                    shareURL = item.fileURL
+                                } label: {
+                                    Label("Export", systemImage: "square.and.arrow.up")
+                                }
+                                .tint(.accentColor)
+                            }
+                        }
+                }
+            }
+            .listStyle(.insetGrouped)
+        }
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        if section == .unsigned {
+            EmptyStateView(icon: "shippingbox",
+                           title: "No unsigned apps",
+                           message: "Import an .ipa from Files to sign it with your certificate.") {
+                Button("Import IPA") { importing = true }
+                    .buttonStyle(.borderedProminent)
+            }
+        } else {
+            EmptyStateView(icon: "signature",
+                           title: "Nothing signed yet",
+                           message: "Sign an app from the Unsigned tab and it will appear here.")
+        }
+    }
+
+    // MARK: Actions
+
+    private func handleImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            do {
+                try library.importIPA(from: url)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        case .failure(let error):
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Row
+
+private struct LibraryRow: View {
+    let item: LibraryItem
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: item.kind == .signed ? "checkmark.seal.fill" : "shippingbox.fill")
+                .font(.title3)
+                .foregroundStyle(item.kind == .signed ? Color.green : Color.secondary)
+                .frame(width: 30)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.displayName)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+
+                if let bundleIdentifier = item.bundleIdentifier {
+                    Text(bundleIdentifier)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                HStack(spacing: 6) {
+                    if let version = item.version {
+                        Text("v\(version)")
+                    }
+                    Text(item.formattedSize)
+                    if !item.fileExists {
+                        Text("File missing")
+                            .foregroundStyle(.red)
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct ExportItem: Identifiable {
+    let url: URL
+    var id: URL { url }
+}

@@ -1,0 +1,158 @@
+//
+//  InstallPipelineTests.swift
+//  CrucibleTests
+//
+//  Pure-logic coverage for the install path. The parts that need a real
+//  certificate and working DNS are covered by the in-app Diagnostics screen
+//  instead - they cannot be asserted from a test bundle.
+//
+
+import XCTest
+@testable import Crucible
+
+final class ManifestBuilderTests: XCTestCase {
+
+    private func manifest(bundleIdentifier: String = "com.example.app",
+                          version: String = "1.2.3",
+                          title: String = "Example",
+                          urlString: String = "https://install.example.com:8443/payload.ipa")
+    throws -> [String: Any] {
+        let data = try XCTUnwrap(ManifestBuilder.make(
+            bundleIdentifier: bundleIdentifier,
+            bundleVersion: version,
+            title: title,
+            ipaURL: try XCTUnwrap(URL(string: urlString))))
+
+        let plist = try PropertyListSerialization.propertyList(from: data,
+                                                               options: [],
+                                                               format: nil)
+        return try XCTUnwrap(plist as? [String: Any])
+    }
+
+    /// The OTA manifest layout is fixed; iOS rejects anything else without
+    /// explanation.
+    func testManifestHasRequiredStructure() throws {
+        let plist = try manifest()
+
+        let items = try XCTUnwrap(plist["items"] as? [[String: Any]])
+        XCTAssertEqual(items.count, 1)
+
+        let assets = try XCTUnwrap(items[0]["assets"] as? [[String: Any]])
+        XCTAssertEqual(assets.count, 1)
+        XCTAssertEqual(assets[0]["kind"] as? String, "software-package")
+        XCTAssertEqual(assets[0]["url"] as? String,
+                       "https://install.example.com:8443/payload.ipa")
+
+        let metadata = try XCTUnwrap(items[0]["metadata"] as? [String: Any])
+        XCTAssertEqual(metadata["bundle-identifier"] as? String, "com.example.app")
+        XCTAssertEqual(metadata["bundle-version"] as? String, "1.2.3")
+        XCTAssertEqual(metadata["kind"] as? String, "software")
+        XCTAssertEqual(metadata["title"] as? String, "Example")
+    }
+
+    /// The identifier in the manifest must be the post-rewrite one, or iOS
+    /// fails the install with no useful message.
+    func testManifestUsesTheIdentifierItWasGiven() throws {
+        let plist = try manifest(bundleIdentifier: "com.example.app.resigned")
+        let items = try XCTUnwrap(plist["items"] as? [[String: Any]])
+        let metadata = try XCTUnwrap(items[0]["metadata"] as? [String: Any])
+        XCTAssertEqual(metadata["bundle-identifier"] as? String, "com.example.app.resigned")
+    }
+
+    /// The manifest URL is a query parameter, so its scheme separator and
+    /// slashes must be escaped or everything after them is dropped.
+    func testInstallURLPercentEncodesTheManifestURL() throws {
+        let manifestURL = try XCTUnwrap(URL(string: "https://install.example.com:8443/manifest.plist"))
+        let installURL = try XCTUnwrap(ManifestBuilder.installURL(manifestURL: manifestURL))
+
+        let absolute = installURL.absoluteString
+        XCTAssertTrue(absolute.hasPrefix("itms-services://?action=download-manifest&url="))
+        XCTAssertFalse(absolute.contains("https://"),
+                       "The nested URL must be escaped, not embedded raw.")
+        XCTAssertTrue(absolute.contains("https%3A%2F%2Finstall.example.com%3A8443%2Fmanifest.plist"))
+    }
+}
+
+final class HTTPRangeTests: XCTestCase {
+
+    private func request(range: String?) -> HTTPRequest? {
+        var raw = "GET /payload.ipa HTTP/1.1\r\nHost: install.example.com\r\n"
+        if let range { raw += "Range: \(range)\r\n" }
+        return HTTPRequest(raw: raw)
+    }
+
+    func testParsesRequestLine() throws {
+        let parsed = try XCTUnwrap(request(range: nil))
+        XCTAssertEqual(parsed.method, "GET")
+        XCTAssertEqual(parsed.path, "/payload.ipa")
+        XCTAssertEqual(parsed.headers["host"], "install.example.com")
+    }
+
+    func testStripsQueryStringFromPath() throws {
+        let parsed = try XCTUnwrap(HTTPRequest(raw: "GET /manifest.plist?v=2 HTTP/1.1\r\n"))
+        XCTAssertEqual(parsed.path, "/manifest.plist")
+    }
+
+    func testNoRangeHeaderMeansWholeFile() throws {
+        let parsed = try XCTUnwrap(request(range: nil))
+        XCTAssertNil(parsed.byteRange(totalSize: 1000))
+    }
+
+    func testClosedRange() throws {
+        let parsed = try XCTUnwrap(request(range: "bytes=0-499"))
+        XCTAssertEqual(parsed.byteRange(totalSize: 1000), 0...499)
+    }
+
+    /// The installer commonly asks for an open-ended range to stream the rest.
+    func testOpenEndedRangeClampsToFileEnd() throws {
+        let parsed = try XCTUnwrap(request(range: "bytes=500-"))
+        XCTAssertEqual(parsed.byteRange(totalSize: 1000), 500...999)
+    }
+
+    func testSuffixRangeReturnsFinalBytes() throws {
+        let parsed = try XCTUnwrap(request(range: "bytes=-200"))
+        XCTAssertEqual(parsed.byteRange(totalSize: 1000), 800...999)
+    }
+
+    func testRangeBeyondFileEndIsClamped() throws {
+        let parsed = try XCTUnwrap(request(range: "bytes=900-5000"))
+        XCTAssertEqual(parsed.byteRange(totalSize: 1000), 900...999)
+    }
+
+    func testRangeStartingPastEndIsRejected() throws {
+        let parsed = try XCTUnwrap(request(range: "bytes=2000-3000"))
+        XCTAssertNil(parsed.byteRange(totalSize: 1000))
+    }
+
+    /// Multipart ranges are legal HTTP but the installer does not use them;
+    /// answering with the whole body is a valid response.
+    func testMultipartRangeFallsBackToWholeFile() throws {
+        let parsed = try XCTUnwrap(request(range: "bytes=0-99,200-299"))
+        XCTAssertNil(parsed.byteRange(totalSize: 1000))
+    }
+
+    func testMalformedRangeIsIgnored() throws {
+        XCTAssertNil(try XCTUnwrap(request(range: "characters=0-10")).byteRange(totalSize: 1000))
+        XCTAssertNil(try XCTUnwrap(request(range: "bytes=abc-def")).byteRange(totalSize: 1000))
+    }
+}
+
+final class DNSResolverTests: XCTestCase {
+
+    func testLocalhostResolvesToLoopback() async throws {
+        let resolution = try await DNSResolver.resolveAsync(hostname: "localhost")
+        XCTAssertTrue(resolution.resolvesToLoopback,
+                      "localhost resolved to \(resolution.addresses)")
+        XCTAssertTrue(resolution.nonLoopbackAddresses.isEmpty)
+    }
+
+    func testUnresolvableHostnameThrows() async {
+        do {
+            _ = try await DNSResolver.resolveAsync(
+                hostname: "crucible-nonexistent-\(UUID().uuidString).invalid")
+            XCTFail("Expected resolution to fail for a .invalid hostname.")
+        } catch {
+            // Expected.
+        }
+    }
+}

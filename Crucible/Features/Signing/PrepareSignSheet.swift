@@ -1,0 +1,301 @@
+//
+//  PrepareSignSheet.swift
+//  Crucible
+//
+//  Confirms what will be signed, with what, before starting.
+//
+//  Bundle ID is front and centre because it is the thing that actually has to
+//  change: an imported IPA's identifier almost never matches the App ID in the
+//  user's provisioning profile, and a mismatch is a guaranteed failure.
+//
+
+import SwiftUI
+
+struct PrepareSignSheet: View {
+
+    let item: LibraryItem
+
+    @EnvironmentObject private var certificates: CertificateStore
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var installed: InstalledStore
+    @EnvironmentObject private var tls: TLSIdentityStore
+    @EnvironmentObject private var installer: InstallCoordinator
+    @EnvironmentObject private var tweaks: TweakStore
+    @EnvironmentObject private var optionsStore: SigningOptionsStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selectedCertificate: StoredCertificate?
+    @State private var bundleIdentifier: String = ""
+    @State private var displayName: String = ""
+    @State private var options = SigningOptions.default
+    @State private var startSigning = false
+    @State private var installJob: InstallJob?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                certificateSection
+                identitySection
+                quickOptionsSection
+
+                if let warning = compatibilityWarning {
+                    Section {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+            .navigationTitle("Sign \(item.displayName)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button(primaryActionTitle) { start() }
+                        .disabled(selectedCertificate == nil)
+                        .fontWeight(.semibold)
+                }
+            }
+            .onAppear(perform: prefill)
+            .fullScreenCover(isPresented: $startSigning) {
+                if let certificate = selectedCertificate {
+                    SignSheet(item: item,
+                              certificate: certificate,
+                              options: resolvedOptions)
+                }
+            }
+            .fullScreenCover(item: $installJob) { job in
+                InstallSheet(job: job)
+            }
+        }
+    }
+
+    // MARK: Sections
+
+    @ViewBuilder private var certificateSection: some View {
+        Section("Certificate") {
+            if certificates.certificates.isEmpty {
+                Text("No certificates imported. Add one in Settings.")
+                    .foregroundStyle(.secondary)
+                    .font(.footnote)
+            } else {
+                Picker("Sign with", selection: Binding(
+                    get: { selectedCertificate?.id },
+                    set: { id in
+                        selectedCertificate = certificates.certificates.first { $0.id == id }
+                        prefillBundleIdentifier()
+                    }
+                )) {
+                    ForEach(certificates.certificates) { certificate in
+                        Text(certificate.name).tag(Optional(certificate.id))
+                    }
+                }
+
+                if let certificate = selectedCertificate {
+                    HStack {
+                        Text("Expires")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        ExpiryBadge(status: certificate.status)
+                    }
+                    if let pattern = certificate.bundleIdentifierPattern {
+                        DetailRow(label: "Profile covers", value: pattern, monospaced: true)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var identitySection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("Bundle identifier", text: $bundleIdentifier)
+                    .font(.callout.monospaced())
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+
+                if let original = item.bundleIdentifier, original != bundleIdentifier {
+                    Text("Original: \(original)")
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            TextField("Display name", text: $displayName)
+        } header: {
+            Text("Identity")
+        } footer: {
+            Text("The bundle identifier must be covered by the selected profile, "
+               + "or iOS will refuse to install the signed app.")
+        }
+    }
+
+    @ViewBuilder private var quickOptionsSection: some View {
+        Section {
+            Toggle("Randomize bundle ID", isOn: $options.randomizeBundleIdentifier)
+            Toggle("Enable file sharing", isOn: $options.enableFileSharing)
+            Toggle("Remove app extensions", isOn: $options.removeAppExtensions)
+            Toggle("Dry run", isOn: $options.dryRun)
+
+            NavigationLink {
+                AppSigningOptionsView(bundleIdentifier: item.bundleIdentifier,
+                                      appName: item.displayName,
+                                      options: $options)
+            } label: {
+                HStack {
+                    Text("All options")
+                    Spacer()
+                    Text(optionsSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+        } header: {
+            HStack {
+                Text("Options")
+                if optionsStore.hasOverride(forBundleIdentifier: item.bundleIdentifier) {
+                    Spacer()
+                    Text("Saved for this app")
+                        .font(.caption2)
+                        .textCase(nil)
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+        } footer: {
+            Text(options.dryRun
+                 ? "A dry run applies every option and reports what it found, but produces no signed app."
+                 : "Randomizing lets the same app be installed more than once, and avoids colliding "
+                 + "with an App Store listing that shares its identifier.")
+        }
+
+        Section {
+            Toggle("Install after signing", isOn: $options.installAfterSigning)
+                .disabled(options.dryRun || !tls.isConfigured)
+
+            if options.installAfterSigning && !options.dryRun && tls.isConfigured {
+                Toggle("Delete signed IPA after installing",
+                       isOn: $options.deleteSignedAfterInstall)
+            }
+        } footer: {
+            if !tls.isConfigured {
+                Text("Set up the install server in Settings › Installation to install directly. "
+                   + "Without it, signing still works and the result can be exported.")
+            } else if options.dryRun {
+                Text("A dry run produces nothing to install.")
+            } else {
+                Text("Hands the signed app to iOS over a local HTTPS server. "
+                   + "The original is always kept for re-signing.")
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private var willInstall: Bool {
+        options.installAfterSigning && !options.dryRun && tls.isConfigured
+    }
+
+    private var primaryActionTitle: String {
+        willInstall ? "Sign & Install" : "Sign"
+    }
+
+    private func start() {
+        guard let certificate = selectedCertificate else { return }
+
+        guard willInstall else {
+            startSigning = true
+            return
+        }
+
+        let context = InstallContext(tls: tls,
+                                     certificates: certificates,
+                                     library: library,
+                                     installed: installed,
+                                     tweaks: tweaks)
+
+        Task { @MainActor in
+            installJob = await installer.signAndInstall(item: item,
+                                                        certificate: certificate,
+                                                        options: resolvedOptions,
+                                                        sourceName: item.sourceName,
+                                                        context: context)
+        }
+    }
+
+    // MARK: Derived
+
+    private var optionsSummary: String {
+        let active = options.activeSummary
+        guard !active.isEmpty else { return "Default" }
+        return active.count <= 2
+            ? active.joined(separator: ", ")
+            : "\(active[0]) +\(active.count - 1)"
+    }
+
+    private var resolvedOptions: SigningOptions {
+        var resolved = options
+        resolved.bundleIdentifier = bundleIdentifier.isEmpty ? nil : bundleIdentifier
+        resolved.displayName = displayName.isEmpty ? nil : displayName
+        return resolved
+    }
+
+    /// Warns when the chosen bundle ID is not covered by the profile - the
+    /// single most common reason a technically-successful sign still will not
+    /// install.
+    private var compatibilityWarning: String? {
+        guard let certificate = selectedCertificate,
+              let pattern = certificate.bundleIdentifierPattern,
+              !bundleIdentifier.isEmpty else { return nil }
+
+        if pattern == "*" { return nil }
+        if pattern.hasSuffix(".*") {
+            let prefix = String(pattern.dropLast(1))
+            return bundleIdentifier.hasPrefix(prefix)
+                ? nil
+                : "\(bundleIdentifier) is outside the profile's \(pattern) range."
+        }
+        return pattern == bundleIdentifier
+            ? nil
+            : "The profile only covers \(pattern). Signing will succeed but the app will not install."
+    }
+
+    // MARK: Prefill
+
+    private func prefill() {
+        guard selectedCertificate == nil else { return }
+        selectedCertificate = certificates.defaultCertificate
+        displayName = ""
+        // Per-app settings if this app has them, global defaults otherwise.
+        options = optionsStore.options(forBundleIdentifier: item.bundleIdentifier)
+        prefillBundleIdentifier()
+    }
+
+    /// Suggests a bundle ID that the selected profile actually covers.
+    private func prefillBundleIdentifier() {
+        let original = item.bundleIdentifier ?? ""
+
+        guard let pattern = selectedCertificate?.bundleIdentifierPattern else {
+            bundleIdentifier = original
+            return
+        }
+
+        if pattern == "*" {
+            // Wildcard profile: the original identifier is already covered.
+            bundleIdentifier = original
+        } else if pattern.hasSuffix(".*") {
+            let prefix = String(pattern.dropLast(1))
+            if original.hasPrefix(prefix) {
+                bundleIdentifier = original
+            } else {
+                let leaf = original.split(separator: ".").last.map(String.init) ?? "app"
+                bundleIdentifier = prefix + leaf
+            }
+        } else {
+            // Explicit App ID: it is the only identifier that will install.
+            bundleIdentifier = pattern
+        }
+    }
+}

@@ -1,0 +1,35 @@
+# Xcode
+build/
+DerivedData/
+*.xcodeproj
+*.xcworkspace
+!*.xcodeproj/project.xcworkspace
+xcuserdata/
+*.xcuserstate
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# XcodeGen generates the project; it is not checked in.
+Crucible.xcodeproj/
+
+# Swift Package Manager
+.build/
+Packages/
+Package.resolved
+
+# Vendored binaries fetched by bootstrap.sh
+Vendor/OpenSSL/
+
+# Signing material must never be committed.
+*.p12
+*.mobileprovision
+*.cer
+*.pem
+*.key
+Secrets/
+
+# macOS
+.DS_Store

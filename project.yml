@@ -1,0 +1,148 @@
+name: Crucible
+
+options:
+  bundleIdPrefix: com
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  developmentLanguage: en
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CLANG_CXX_LANGUAGE_STANDARD: "c++17"
+    CLANG_CXX_LIBRARY: "libc++"
+    # zsign is third-party C/C++ and is not warning-clean. Keep its noise out of
+    # our build log rather than pretending we will fix it upstream.
+    GCC_WARN_INHIBIT_ALL_WARNINGS: NO
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      ONLY_ACTIVE_ARCH: YES
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+
+# ---------------------------------------------------------------------------
+
+targets:
+
+  # -------------------------------------------------------------------------
+  # zsign + our C bridge, compiled as one static library.
+  #
+  # zsign ships no library API - only main(). We rename it via a per-file
+  # -Dmain=zsign_main define (applied ONLY to zsign.cpp so the token cannot
+  # collide with anything in zlib/minizip) and re-enter it from the bridge.
+  # -------------------------------------------------------------------------
+  ZsignCore:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Vendor/zsign/src
+        excludes:
+          # Renamed main() - added separately below with its own compiler flag.
+          - "zsign.cpp"
+          # Windows-only I/O backends.
+          - "third-party/minizip/iowin32.c"
+          - "third-party/minizip/iowin32.h"
+          - "third-party/minizip/mztools.c"
+          - "third-party/minizip/mztools.h"
+      - path: Vendor/zsign/src/zsign.cpp
+        compilerFlags: "-Dmain=zsign_main"
+      - path: Crucible/Bridge
+    settings:
+      base:
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/Vendor/zsign/src"
+          - "$(SRCROOT)/Vendor/zsign/src/common"
+          - "$(SRCROOT)/Vendor/zsign/src/third-party/zlib"
+          - "$(SRCROOT)/Vendor/zsign/src/third-party/minizip"
+          - "$(SRCROOT)/Crucible/Bridge"
+        # The OpenSSL xcframework keeps its headers per-slice, so the search
+        # path has to be SDK-conditional.
+        "HEADER_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/Vendor/OpenSSL/OpenSSL.xcframework/ios-arm64/Headers"
+        "HEADER_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/Vendor/OpenSSL/OpenSSL.xcframework/ios-arm64_x86_64-simulator/Headers"
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+        CLANG_WARN_DOCUMENTATION_COMMENTS: NO
+        # minizip wants 64-bit file offsets; Darwin's off_t is already 64-bit
+        # but zsign's vendored ioapi keys off these.
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - "$(inherited)"
+          - "_LARGEFILE64_SOURCE=1"
+          - "NOCRYPT=1"
+          - "NOUNCRYPT=1"
+
+  # -------------------------------------------------------------------------
+  # The app.
+  # -------------------------------------------------------------------------
+  Crucible:
+    type: application
+    platform: iOS
+    sources:
+      - path: Crucible
+        excludes:
+          # Compiled into ZsignCore instead.
+          - "Bridge/**"
+          # Consumed via INFOPLIST_FILE / CODE_SIGN_ENTITLEMENTS; including them
+          # again as resources would copy them into the bundle twice.
+          - "Resources/Info.plist"
+          - "Resources/Crucible.entitlements"
+      - path: Crucible/Bridge/Crucible-Bridging-Header.h
+        buildPhase: none
+    dependencies:
+      - target: ZsignCore
+      - framework: Vendor/OpenSSL/OpenSSL.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.crucible.app
+        PRODUCT_NAME: Crucible
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: Crucible/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Crucible/Resources/Crucible.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Crucible/Bridge/Crucible-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/Crucible/Bridge"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_BITCODE: NO
+        # Set this to your team, or select it in Xcode's Signing & Capabilities.
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+
+  # -------------------------------------------------------------------------
+  # Tests. The bridge smoke test lives here - it is the first thing to run
+  # after a successful build, before any UI exists.
+  # -------------------------------------------------------------------------
+  CrucibleTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: CrucibleTests
+    dependencies:
+      - target: Crucible
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.crucible.app.tests
+        SWIFT_OBJC_BRIDGING_HEADER: Crucible/Bridge/Crucible-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/Crucible/Bridge"
+
+schemes:
+  Crucible:
+    build:
+      targets:
+        Crucible: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - CrucibleTests
+    archive:
+      config: Release

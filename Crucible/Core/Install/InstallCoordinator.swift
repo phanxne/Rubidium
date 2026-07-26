@@ -1,0 +1,399 @@
+//
+//  InstallCoordinator.swift
+//  Crucible
+//
+//  Drives one install: sign → serve → hand off to iOS.
+//
+//  Two things about this pipeline are worth understanding before changing it.
+//
+//  1. The handoff is one-way. `itms-services://` transfers control to the
+//     system installer; there is no completion callback, no error channel and
+//     no way to ask whether the install succeeded. Everything after the open()
+//     is inference.
+//
+//  2. The server must outlive the handoff. Opening the URL backgrounds
+//     Crucible, and a backgrounded app stops being scheduled - which would kill
+//     the very server the installer is downloading from. A background task
+//     assertion buys roughly 30 seconds of continued execution. That is enough
+//     for a loopback transfer of most IPAs, but it is a real ceiling, not a
+//     safety margin, and a very large payload on a slow device can lose the
+//     race. The UI says so rather than pretending the install is guaranteed.
+//
+
+import Combine
+import Foundation
+import UIKit
+
+// MARK: - Job
+
+@MainActor
+final class InstallJob: ObservableObject, Identifiable {
+
+    enum Stage: Equatable {
+        case queued
+        case signing
+        case serving
+        case awaitingSystem
+        case handedOff
+        case failed(String)
+
+        var label: String {
+            switch self {
+            case .queued:         return "Queued"
+            case .signing:        return "Signing"
+            case .serving:        return "Preparing install"
+            case .awaitingSystem: return "Waiting for iOS"
+            case .handedOff:      return "Handed off"
+            case .failed:         return "Failed"
+            }
+        }
+
+        var isTerminal: Bool {
+            switch self {
+            case .handedOff, .failed: return true
+            default: return false
+            }
+        }
+    }
+
+    let id = UUID()
+    let displayName: String
+
+    @Published private(set) var stage: Stage = .queued
+    @Published private(set) var fraction: Double = 0
+    @Published private(set) var detail: String = ""
+    @Published private(set) var logLines: [String] = []
+    /// Seconds the server will stay up for the system to finish downloading.
+    @Published private(set) var serverGraceRemaining: Int = 0
+
+    init(displayName: String) {
+        self.displayName = displayName
+    }
+
+    var logText: String { logLines.joined(separator: "\n") }
+
+    fileprivate func set(stage: Stage) { self.stage = stage }
+    fileprivate func set(fraction: Double, detail: String) {
+        self.fraction = fraction
+        self.detail = detail
+    }
+    fileprivate func log(_ line: String) { logLines.append(line) }
+    fileprivate func set(grace: Int) { serverGraceRemaining = grace }
+}
+
+// MARK: - Coordinator
+
+/// The stores an install needs.
+///
+/// Passed per call rather than held, so the coordinator can be created as a
+/// plain `@StateObject` without depending on the initialization order of the
+/// other stores. Views already hold all four in the environment.
+@MainActor
+struct InstallContext {
+    let tls: TLSIdentityStore
+    let certificates: CertificateStore
+    let library: LibraryStore
+    let installed: InstalledStore
+    /// Resolves the option's tweak IDs to dylibs on disk.
+    let tweaks: TweakStore
+}
+
+@MainActor
+final class InstallCoordinator: ObservableObject {
+
+    /// How long the server stays up after handoff. iOS grants roughly 30s of
+    /// background execution; this stops a little short so cleanup still runs.
+    private static let serverGraceSeconds = 25
+
+    @Published private(set) var jobs: [InstallJob] = []
+
+    private let server = LocalHTTPSServer()
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private var graceTimer: Task<Void, Never>?
+
+    var activeJob: InstallJob? {
+        jobs.first { !$0.stage.isTerminal }
+    }
+
+    func dismiss(_ job: InstallJob) {
+        jobs.removeAll { $0.id == job.id }
+    }
+
+    func clearFinished() {
+        jobs.removeAll { $0.stage.isTerminal }
+    }
+
+    // MARK: Entry points
+
+    /// Signs an unsigned original and installs it.
+    @discardableResult
+    func signAndInstall(item: LibraryItem,
+                        certificate: StoredCertificate,
+                        options: SigningOptions,
+                        sourceName: String? = nil,
+                        context: InstallContext) async -> InstallJob {
+
+        let tls = context.tls
+        let certificates = context.certificates
+        let library = context.library
+        let installed = context.installed
+
+        let job = InstallJob(displayName: item.displayName)
+        jobs.append(job)
+
+        guard tls.isConfigured else {
+            job.log("No TLS certificate or hostname is configured.")
+            job.set(stage: .failed(TLSIdentityError.notConfigured.localizedDescription))
+            return job
+        }
+
+        // ------------------------------------------------------------------
+        // Sign
+        // ------------------------------------------------------------------
+        job.set(stage: .signing)
+
+        let signedURL = Paths.signed.appendingPathComponent("\(UUID().uuidString).ipa")
+        let result: SigningResult
+
+        do {
+            let material = try certificates.material(for: certificate)
+            var effective = options
+            // The manifest's bundle-identifier must match the signed app
+            // exactly, so a dry run cannot produce something installable.
+            effective.dryRun = false
+
+            let request = SigningRequest(
+                inputIPA: item.fileURL,
+                outputIPA: signedURL,
+                certificate: material,
+                options: effective,
+                // Resolved here rather than inside the service: the tweak
+                // library is main-actor state and SigningService is not.
+                injectedDylibs: context.tweaks.dylibs(for: effective.injectedTweakIDs),
+                elleKit: effective.replaceSubstrateWithElleKit
+                    ? context.tweaks.elleKit?.dylibURLs.first
+                    : nil)
+
+            result = try await SigningService.shared.sign(
+                request,
+                onLogLine: { [weak job] line in
+                    Task { @MainActor in job?.log(line) }
+                },
+                progress: { [weak job] update in
+                    Task { @MainActor in
+                        job?.set(fraction: update.fraction * 0.8, detail: update.detail)
+                    }
+                })
+        } catch {
+            job.log("")
+            job.log("FAILED: \(error.localizedDescription)")
+            job.set(stage: .failed(error.localizedDescription))
+            return job
+        }
+
+        guard let outputIPA = result.outputIPA else {
+            let message = SigningError.outputMissing.localizedDescription
+            job.log(message)
+            job.set(stage: .failed(message))
+            return job
+        }
+
+        let bundleIdentifier = result.resolvedBundleIdentifier
+            ?? result.originalBundleIdentifier
+            ?? item.bundleIdentifier
+            ?? ""
+        let version = result.version ?? item.version ?? "1.0"
+        let title = result.displayName ?? item.displayName
+
+        // Record the signed output so it is visible in the Library even if the
+        // install itself fails.
+        let signedItem = try? library.registerSigned(fileURL: outputIPA,
+                                                     displayName: title,
+                                                     bundleIdentifier: bundleIdentifier,
+                                                     version: version,
+                                                     originalItemID: item.id,
+                                                     certificateID: certificate.id,
+                                                     sourceName: sourceName ?? item.sourceName)
+
+        // ------------------------------------------------------------------
+        // Serve
+        // ------------------------------------------------------------------
+        job.set(stage: .serving)
+        job.set(fraction: 0.85, detail: "Starting local server")
+
+        guard !bundleIdentifier.isEmpty else {
+            let message = "The signed app has no bundle identifier, so no install manifest "
+                        + "can be built."
+            job.log(message)
+            job.set(stage: .failed(message))
+            return job
+        }
+
+        do {
+            let identity = try tls.loadIdentity()
+            let hostname = tls.trimmedHostname
+            let ipaName = "payload-\(UUID().uuidString.prefix(8)).ipa"
+
+            // Start with a placeholder manifest to learn the port, then fill in
+            // the real one. The manifest must contain absolute URLs including
+            // the port, which is only assigned once the listener is ready.
+            let port = try await server.start(
+                identity: identity,
+                payload: ServedPayload(manifest: Data(),
+                                       ipaURL: outputIPA,
+                                       ipaName: String(ipaName)))
+
+            guard let ipaURL = URL(string: "https://\(hostname):\(port)/\(ipaName)"),
+                  let manifestURL = URL(string: "https://\(hostname):\(port)/manifest.plist"),
+                  let manifest = ManifestBuilder.make(bundleIdentifier: bundleIdentifier,
+                                                      bundleVersion: version,
+                                                      title: title,
+                                                      ipaURL: ipaURL) else {
+                throw LocalServerError.noPortAssigned
+            }
+
+            server.updatePayload(ServedPayload(manifest: manifest,
+                                               ipaURL: outputIPA,
+                                               ipaName: String(ipaName)))
+
+            job.log("Serving \(manifestURL.absoluteString)")
+
+            // ------------------------------------------------------------------
+            // Hand off
+            // ------------------------------------------------------------------
+            guard let installURL = ManifestBuilder.installURL(manifestURL: manifestURL) else {
+                throw LocalServerError.noPortAssigned
+            }
+
+            job.set(stage: .awaitingSystem)
+            job.set(fraction: 0.95, detail: "Asking iOS to install")
+
+            beginBackgroundAssertion()
+            let opened = await UIApplication.shared.open(installURL)
+
+            guard opened else {
+                let message = "iOS refused to open the install URL."
+                job.log(message)
+                job.set(stage: .failed(message))
+                endBackgroundAssertion()
+                server.stop()
+                return job
+            }
+
+            job.log("Handed off to the system installer.")
+            job.set(stage: .handedOff)
+            job.set(fraction: 1, detail: "Confirm the prompt on your home screen")
+
+            installed.record(bundleIdentifier: bundleIdentifier,
+                             displayName: title,
+                             version: version,
+                             sourceName: sourceName ?? item.sourceName,
+                             certificateID: certificate.id,
+                             libraryItemID: item.id)
+
+            startGracePeriod(job: job)
+
+            if options.deleteSignedAfterInstall, let signedItem {
+                // Deleted after the grace period, not now - the installer is
+                // still reading the file.
+                scheduleSignedCleanup(signedItem, in: library)
+            }
+        } catch {
+            job.log("FAILED: \(error.localizedDescription)")
+            job.set(stage: .failed(error.localizedDescription))
+            endBackgroundAssertion()
+            server.stop()
+        }
+
+        return job
+    }
+
+    /// Re-signs an installed app from its retained original and reinstalls it.
+    @discardableResult
+    func resign(_ app: InstalledApp,
+                certificate: StoredCertificate,
+                options: SigningOptions,
+                context: InstallContext) async -> InstallJob? {
+
+        guard let itemID = app.libraryItemID,
+              let item = context.library.item(id: itemID),
+              item.fileExists else {
+
+            let job = InstallJob(displayName: app.displayName)
+            jobs.append(job)
+            job.set(stage: .failed(
+                "The original IPA for \(app.displayName) is no longer in the Library, so it "
+                + "cannot be re-signed. Download it again from its repository."))
+            return job
+        }
+
+        var resignOptions = options
+        // Keep the identifier stable, or iOS installs a second copy alongside
+        // the existing one instead of updating it.
+        resignOptions.bundleIdentifier = app.bundleIdentifier
+        resignOptions.randomizeBundleIdentifier = false
+
+        return await signAndInstall(item: item,
+                                    certificate: certificate,
+                                    options: resignOptions,
+                                    sourceName: app.sourceName,
+                                    context: context)
+    }
+
+    // MARK: Server lifetime
+
+    /// Keeps the server alive while the system downloads, counting down so the
+    /// user can see how long they have.
+    private func startGracePeriod(job: InstallJob) {
+        graceTimer?.cancel()
+        graceTimer = Task { @MainActor [weak self, weak job] in
+            var remaining = Self.serverGraceSeconds
+            while remaining > 0, !Task.isCancelled {
+                job?.set(grace: remaining)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                remaining -= 1
+            }
+            job?.set(grace: 0)
+            self?.server.stop()
+            self?.endBackgroundAssertion()
+        }
+    }
+
+    /// Extends the grace period, for when a large payload is still transferring.
+    func extendGracePeriod(for job: InstallJob) {
+        beginBackgroundAssertion()
+        startGracePeriod(job: job)
+    }
+
+    func stopServing() {
+        graceTimer?.cancel()
+        graceTimer = nil
+        server.stop()
+        endBackgroundAssertion()
+    }
+
+    private func scheduleSignedCleanup(_ item: LibraryItem, in library: LibraryStore) {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(Self.serverGraceSeconds + 5) * 1_000_000_000)
+            library.delete(item)
+        }
+    }
+
+    // MARK: Background assertion
+
+    private func beginBackgroundAssertion() {
+        endBackgroundAssertion()
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "CrucibleInstall") {
+            [weak self] in
+            // The system is reclaiming us; shut down cleanly rather than being
+            // killed mid-transfer.
+            Task { @MainActor in self?.stopServing() }
+        }
+    }
+
+    private func endBackgroundAssertion() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+}
