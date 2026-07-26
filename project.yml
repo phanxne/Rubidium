@@ -70,6 +70,22 @@ targets:
         # path has to be SDK-conditional.
         "HEADER_SEARCH_PATHS[sdk=iphoneos*]": "$(SRCROOT)/Vendor/OpenSSL/OpenSSL.xcframework/ios-arm64/Headers"
         "HEADER_SEARCH_PATHS[sdk=iphonesimulator*]": "$(SRCROOT)/Vendor/OpenSSL/OpenSSL.xcframework/ios-arm64_x86_64-simulator/Headers"
+        # HEADER_SEARCH_PATHS alone stopped resolving zsign's own quoted
+        # includes (e.g. "common.h") once USE_HEADERMAP was turned off above.
+        # -iquote is the literal clang flag for quoted-include search and
+        # isn't subject to Xcode's header-map machinery either way.
+        OTHER_CFLAGS:
+          - "$(inherited)"
+          - "-iquote$(SRCROOT)/Vendor/zsign/src"
+          - "-iquote$(SRCROOT)/Vendor/zsign/src/common"
+          - "-iquote$(SRCROOT)/Vendor/zsign/src/third-party/zlib"
+          - "-iquote$(SRCROOT)/Vendor/zsign/src/third-party/minizip"
+        OTHER_CPLUSPLUSFLAGS:
+          - "$(inherited)"
+          - "-iquote$(SRCROOT)/Vendor/zsign/src"
+          - "-iquote$(SRCROOT)/Vendor/zsign/src/common"
+          - "-iquote$(SRCROOT)/Vendor/zsign/src/third-party/zlib"
+          - "-iquote$(SRCROOT)/Vendor/zsign/src/third-party/minizip"
         GCC_WARN_INHIBIT_ALL_WARNINGS: YES
         CLANG_WARN_DOCUMENTATION_COMMENTS: NO
         # minizip wants 64-bit file offsets; Darwin's off_t is already 64-bit
