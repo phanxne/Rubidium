@@ -127,9 +127,10 @@ enum DebExtractor {
             offset += 60
 
             func field(_ range: Range<Int>) -> String {
-                String(decoding: header.subdata(in: (header.startIndex + range.lowerBound)
-                                                ..<(header.startIndex + range.upperBound)),
-                       as: UTF8.self).trimmingCharacters(in: .whitespaces)
+                let lower = header.startIndex + range.lowerBound
+                let upper = header.startIndex + range.upperBound
+                return String(decoding: header.subdata(in: lower..<upper), as: UTF8.self)
+                    .trimmingCharacters(in: .whitespaces)
             }
 
             var name = field(0..<16)
@@ -181,8 +182,9 @@ enum Tar {
             if header.allSatisfy({ $0 == 0 }) { break }
 
             func string(_ start: Int, _ length: Int) -> String {
-                let slice = header.subdata(in: (header.startIndex + start)
-                                           ..<(header.startIndex + start + length))
+                let lower = header.startIndex + start
+                let upper = lower + length
+                let slice = header.subdata(in: lower..<upper)
                 let terminated = slice.prefix { $0 != 0 }
                 return String(decoding: terminated, as: UTF8.self)
                     .trimmingCharacters(in: .whitespaces)
@@ -270,8 +272,8 @@ enum Tar {
             var name = String(decoding: nameSlice.prefix { $0 != 0 }, as: UTF8.self)
             while name.hasPrefix("./") { name.removeFirst(2) }
 
-            let sizeSlice = header.subdata(in: (header.startIndex + 124)
-                                           ..<(header.startIndex + 136))
+            let sizeLower = header.startIndex + 124
+            let sizeSlice = header.subdata(in: sizeLower..<(sizeLower + 12))
             let sizeText = String(decoding: sizeSlice.prefix { $0 != 0 }, as: UTF8.self)
                 .trimmingCharacters(in: .whitespaces)
             let size = Int(sizeText, radix: 8) ?? 0

@@ -55,6 +55,11 @@ targets:
       - path: Crucible/Bridge
     settings:
       base:
+        # Without this, Xcode's auto-generated project header map flattens
+        # zsign's own headers to bare filenames and can shadow subpath quoted
+        # includes like "third-party/minizip/zip.h", even though the real
+        # directory is on HEADER_SEARCH_PATHS below.
+        USE_HEADERMAP: NO
         HEADER_SEARCH_PATHS:
           - "$(SRCROOT)/Vendor/zsign/src"
           - "$(SRCROOT)/Vendor/zsign/src/common"
