@@ -1,0 +1,15 @@
+# Crucible is authored on Windows and built on macOS. Without this, whether a
+# shell script lands in the repo with CRLF depends on each contributor's global
+# core.autocrlf - and a CRLF bootstrap.sh fails on macOS with the memorable
+# "bad interpreter: /usr/bin/env bash^M".
+
+* text=auto eol=lf
+
+# Never touched by line-ending conversion.
+*.png   binary
+*.jpg   binary
+*.p12   binary
+*.ipa   binary
+*.dylib binary
+*.deb   binary
+*.xcframework/** binary

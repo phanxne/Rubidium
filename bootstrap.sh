@@ -45,7 +45,12 @@ if [[ -f Vendor/zsign/src/zsign.cpp ]]; then
 else
   log "Fetching zsign..."
   mkdir -p Vendor
-  if [[ -d .git ]]; then
+  if [[ -n "${CI:-}" ]]; then
+    # CI checkouts are shallow and detached, and a submodule added there would
+    # only dirty the working tree for one build. A plain clone is what CI wants.
+    log "CI detected - cloning zsign directly."
+    git clone --depth 1 --branch "$ZSIGN_REF" "$ZSIGN_URL" Vendor/zsign
+  elif [[ -d .git ]]; then
     # Proper submodule when we are inside a git repo.
     if [[ ! -e .gitmodules ]] || ! grep -q 'Vendor/zsign' .gitmodules 2>/dev/null; then
       git submodule add -b "$ZSIGN_REF" "$ZSIGN_URL" Vendor/zsign
