@@ -116,7 +116,12 @@ targets:
     dependencies:
       - target: ZsignCore
       - framework: Vendor/OpenSSL/OpenSSL.xcframework
-        embed: false
+        # This is a dynamic framework, not a static one - embed: false links
+        # it for symbols at build time but never copies the actual binary
+        # into Crucible.app/Frameworks, so dyld can't find it at launch
+        # ("Library not loaded: @rpath/OpenSSL.framework/OpenSSL").
+        embed: true
+        codeSignOnCopy: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.crucible.app
