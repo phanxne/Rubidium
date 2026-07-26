@@ -216,7 +216,7 @@ struct AppRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            AppIconView(url: app.iconURL, size: style == .detailed ? 62 : 50)
+            RemoteAppIconView(url: app.iconURL, size: style == .detailed ? 62 : 50)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.name)

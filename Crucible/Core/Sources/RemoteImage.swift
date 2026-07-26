@@ -122,7 +122,7 @@ struct RemoteImage<Placeholder: View>: View {
 // MARK: - App icon
 
 /// Rounded-rect app icon with a neutral placeholder.
-struct AppIconView: View {
+struct RemoteAppIconView: View {
 
     let url: URL?
     var size: CGFloat = 60
