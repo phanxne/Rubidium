@@ -134,6 +134,14 @@ targets:
         # Set this to your team, or select it in Xcode's Signing & Capabilities.
         DEVELOPMENT_TEAM: ""
         CODE_SIGN_STYLE: Automatic
+        # Crucible itself has no C++ source, so nothing here tells the linker
+        # to pull in libc++ - it's only needed transitively for the symbols
+        # ZsignCore's static library references. Without this the final link
+        # fails with "symbol(s) not found for architecture arm64" on every
+        # std:: symbol.
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lc++"
 
   # -------------------------------------------------------------------------
   # Tests. The bridge smoke test lives here - it is the first thing to run
