@@ -24,25 +24,31 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 
-	<!-- Alternate app icons. The artwork is not checked in; each slot expects
-	     loose PNGs in the bundle root at 120px (@2x) and 180px (@3x), e.g.
-	     AltIcon-Ember@2x.png. Settings › App Icon greys out any slot whose
-	     files are missing rather than failing at tap time. -->
+	<!-- Alternate app icons. Each slot expects loose PNGs in the bundle root at
+	     120px (@2x) and 180px (@3x), e.g. AltIcon-Ember@2x.png. Settings › App
+	     Icon greys out any slot whose files are missing rather than failing at
+	     tap time.
+
+	     Ember is the default (CFBundlePrimaryIcon) - the file the app is built
+	     with is what shows before the app is ever launched, so making Ember
+	     the default means pointing the primary slot at its files rather than
+	     switching icons at runtime. The original mark moves to an alternate
+	     slot named "Crucible" so it is still selectable. -->
 	<key>CFBundleIcons</key>
 	<dict>
 		<key>CFBundlePrimaryIcon</key>
 		<dict>
 			<key>CFBundleIconFiles</key>
-			<array><string>AppIcon</string></array>
+			<array><string>AltIcon-Ember</string></array>
 			<key>UIPrerenderedIcon</key>
 			<false/>
 		</dict>
 		<key>CFBundleAlternateIcons</key>
 		<dict>
-			<key>Ember</key>
+			<key>Crucible</key>
 			<dict>
 				<key>CFBundleIconFiles</key>
-				<array><string>AltIcon-Ember</string></array>
+				<array><string>AppIcon</string></array>
 				<key>UIPrerenderedIcon</key>
 				<false/>
 			</dict>

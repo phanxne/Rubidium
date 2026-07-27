@@ -18,6 +18,7 @@ struct InstalledTab: View {
     @EnvironmentObject private var library: LibraryStore
 
     @State private var activeJob: InstallJob?
+    @State private var searchText = ""
 
     var body: some View {
         NavigationStack {
@@ -32,16 +33,32 @@ struct InstalledTab: View {
         }
     }
 
+    private var filteredApps: [InstalledApp] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return installed.apps }
+        return installed.apps.filter {
+            $0.displayName.localizedCaseInsensitiveContains(query)
+            || $0.bundleIdentifier.localizedCaseInsensitiveContains(query)
+        }
+    }
+
     @ViewBuilder private var content: some View {
         if installed.apps.isEmpty {
             EmptyStateView(icon: "iphone",
                            title: "Nothing installed yet",
                            message: "Apps you install through Crucible are listed here so they "
                                   + "can be re-signed before the certificate expires.")
+        } else if filteredApps.isEmpty {
+            EmptyStateView(icon: "magnifyingglass",
+                           title: "No matches",
+                           message: "Nothing matches \"\(searchText)\".")
+                .searchable(text: $searchText, prompt: "Search Installed")
         } else {
             List {
                 let needingResign = installed.appsNeedingResign(
-                    certificates: certificates.certificates)
+                    certificates: certificates.certificates).filter { app in
+                    filteredApps.contains { $0.id == app.id }
+                }
 
                 if !needingResign.isEmpty {
                     Section {
@@ -57,7 +74,7 @@ struct InstalledTab: View {
                 }
 
                 Section {
-                    ForEach(installed.apps.filter { app in
+                    ForEach(filteredApps.filter { app in
                         !needingResign.contains(where: { $0.id == app.id })
                     }) { app in
                         row(for: app)
@@ -70,6 +87,7 @@ struct InstalledTab: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .searchable(text: $searchText, prompt: "Search Installed")
         }
     }
 

@@ -15,10 +15,10 @@ struct SourcesTab: View {
     }
 
     @EnvironmentObject private var sources: SourceStore
-    @EnvironmentObject private var theme: ThemeManager
 
     @State private var mode: Mode = .browse
     @State private var searchText = ""
+    @State private var repoSearchText = ""
     @State private var compatibleOnly = false
     @State private var addingSource = false
 
@@ -96,7 +96,7 @@ struct SourcesTab: View {
                     NavigationLink {
                         AppDetailView(browseApp: item)
                     } label: {
-                        AppRow(browseApp: item, style: theme.sourceDisplayStyle)
+                        AppRow(browseApp: item)
                     }
                 }
             }
@@ -108,6 +108,15 @@ struct SourcesTab: View {
 
     // MARK: Repositories
 
+    private var filteredRepos: [StoredSource] {
+        let query = repoSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return sources.sources }
+        return sources.sources.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+            || ($0.subtitle ?? "").localizedCaseInsensitiveContains(query)
+        }
+    }
+
     @ViewBuilder private var repositoryList: some View {
         if sources.sources.isEmpty {
             EmptyStateView(icon: "tray",
@@ -117,9 +126,14 @@ struct SourcesTab: View {
                 Button("Add Repository") { addingSource = true }
                     .buttonStyle(.borderedProminent)
             }
+        } else if filteredRepos.isEmpty {
+            EmptyStateView(icon: "magnifyingglass",
+                           title: "No matches",
+                           message: "Nothing matches \"\(repoSearchText)\".")
+                .searchable(text: $repoSearchText, prompt: "Search repositories")
         } else {
             List {
-                ForEach(sources.sources) { source in
+                ForEach(filteredRepos) { source in
                     NavigationLink {
                         SourceDetailView(source: source)
                     } label: {
@@ -134,11 +148,14 @@ struct SourcesTab: View {
                         }
                     }
                 }
-                .onMove { sources.move(from: $0, to: $1) }
+                // Reordering a filtered subset can't map cleanly back onto the
+                // real array's indices, so only allow it with no search active.
+                .onMove(perform: repoSearchText.isEmpty ? { sources.move(from: $0, to: $1) } : nil)
             }
             .listStyle(.insetGrouped)
+            .searchable(text: $repoSearchText, prompt: "Search repositories")
             .refreshable { await sources.refreshAll(force: true) }
-            .toolbar { EditButton() }
+            .toolbar { if repoSearchText.isEmpty { EditButton() } }
         }
     }
 }
@@ -209,55 +226,45 @@ struct SourceRow: View {
 struct AppRow: View {
 
     let browseApp: BrowseApp
-    var style: SourceDisplayStyle = .compact
+
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var downloader: AppDownloader
+
+    @State private var errorMessage: String?
 
     private var app: AltApp { browseApp.app }
     private var version: AltAppVersion? { app.latestCompatibleVersion }
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            RemoteAppIconView(url: app.iconURL, size: style == .detailed ? 62 : 50)
+    private var activeJob: AppDownloader.Job? {
+        downloader.job(forBundleIdentifier: app.bundleIdentifier)
+    }
 
-            VStack(alignment: .leading, spacing: 3) {
+    private var isDownloaded: Bool {
+        library.unsigned.contains { $0.bundleIdentifier == app.bundleIdentifier }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RemoteAppIconView(url: app.iconURL, size: 44)
+
+            VStack(alignment: .leading, spacing: 2) {
                 Text(app.name)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
 
-                if let developer = app.developerName {
-                    Text(developer)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                if style == .detailed,
-                   let description = app.subtitle ?? app.localizedDescription {
-                    Text(description)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
-                        .padding(.top, 1)
-                } else if let subtitle = app.subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
                 HStack(spacing: 6) {
+                    if let developer = app.developerName {
+                        Text(developer).lineLimit(1)
+                    }
                     if let version {
+                        Text("·")
                         Text(version.displayVersion)
-                        if version.size > 0 {
-                            Text("·")
-                            Text(version.formattedSize)
-                        }
                     }
                     Text("·")
                     Text(browseApp.sourceName).lineLimit(1)
                 }
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .padding(.top, 1)
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
                 if let version, !version.isCompatibleWithCurrentDevice {
                     Label(incompatibilityReason(for: version), systemImage: "exclamationmark.triangle")
@@ -267,8 +274,55 @@ struct AppRow: View {
             }
 
             Spacer(minLength: 0)
+
+            trailingControl
         }
-        .padding(.vertical, style == .detailed ? 6 : 3)
+        .padding(.vertical, 3)
+        .alert("Download failed",
+               isPresented: Binding(get: { errorMessage != nil },
+                                    set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    @ViewBuilder private var trailingControl: some View {
+        if let job = activeJob, job.state == .downloading {
+            ProgressView(value: job.fraction)
+                .frame(width: 30)
+        } else if let job = activeJob, case .failed = job.state {
+            Button { download() } label: {
+                Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
+                    .font(.title2)
+                    .foregroundStyle(.red)
+            }
+            .buttonStyle(.borderless)
+        } else if isDownloaded {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+        } else if version != nil {
+            Button { download() } label: {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(Color.accentColor)
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
+    private func download() {
+        guard let version else { return }
+        Task { @MainActor in
+            let state = await downloader.download(app: app,
+                                                  version: version,
+                                                  sourceName: browseApp.sourceName,
+                                                  into: library)
+            if case .failed(let message) = state {
+                errorMessage = message
+            }
+        }
     }
 
     private func incompatibilityReason(for version: AltAppVersion) -> String {

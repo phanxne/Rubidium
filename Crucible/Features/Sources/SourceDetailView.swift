@@ -10,7 +10,6 @@ struct SourceDetailView: View {
     let source: StoredSource
 
     @EnvironmentObject private var sources: SourceStore
-    @EnvironmentObject private var theme: ThemeManager
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
@@ -37,7 +36,7 @@ struct SourceDetailView: View {
                     Section("Featured") {
                         ForEach(featured) { item in
                             NavigationLink { AppDetailView(browseApp: item) } label: {
-                                AppRow(browseApp: item, style: theme.sourceDisplayStyle)
+                                AppRow(browseApp: item)
                             }
                         }
                     }
@@ -47,7 +46,7 @@ struct SourceDetailView: View {
             Section("\(apps.count) app\(apps.count == 1 ? "" : "s")") {
                 ForEach(apps) { item in
                     NavigationLink { AppDetailView(browseApp: item) } label: {
-                        AppRow(browseApp: item, style: theme.sourceDisplayStyle)
+                        AppRow(browseApp: item)
                     }
                 }
             }

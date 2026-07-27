@@ -35,13 +35,13 @@ struct AppIconOption: Identifiable, Hashable {
 
     static let all: [AppIconOption] = [
         AppIconOption(alternateName: nil,
-                      title: "Crucible",
-                      detail: "The default mark",
-                      fileName: "AppIcon"),
-        AppIconOption(alternateName: "Ember",
                       title: "Ember",
-                      detail: "Warm, high contrast",
+                      detail: "Warm, high contrast — the default",
                       fileName: "AltIcon-Ember"),
+        AppIconOption(alternateName: "Crucible",
+                      title: "Crucible",
+                      detail: "The original mark",
+                      fileName: "AppIcon"),
         AppIconOption(alternateName: "Forge",
                       title: "Forge",
                       detail: "Dark, monochrome",

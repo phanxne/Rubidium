@@ -85,13 +85,13 @@ struct ImportCertificateSheet: View {
                 }
             }
             .fileImporter(isPresented: $pickingP12,
-                          allowedContentTypes: [.pkcs12],
+                          allowedContentTypes: [.pkcs12, .data],
                           allowsMultipleSelection: false) { result in
                 p12URL = try? result.get().first
                 errorMessage = nil
             }
             .fileImporter(isPresented: $pickingProfile,
-                          allowedContentTypes: [.mobileProvision],
+                          allowedContentTypes: [.mobileProvision, .data],
                           allowsMultipleSelection: false) { result in
                 profileURL = try? result.get().first
                 errorMessage = nil

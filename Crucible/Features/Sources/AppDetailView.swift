@@ -64,7 +64,9 @@ struct AppDetailView: View {
             }
             .padding(.vertical, 16)
         }
-        .navigationTitle(app.name)
+        // No .navigationTitle here - the header below already shows the name
+        // at a larger size with the icon and developer, so an inline nav
+        // title would just repeat it right above.
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $pendingSign) { item in
             PrepareSignSheet(item: item)
@@ -237,7 +239,11 @@ struct AppDetailView: View {
                 }
             }
 
-            if let notes = current.localizedDescription, !notes.isEmpty {
+            // Sloppier repos put the same text in both the app-level
+            // description and every version's release notes - showing both
+            // sections in that case just repeats the same paragraph twice.
+            if let notes = current.localizedDescription, !notes.isEmpty,
+               notes != app.localizedDescription {
                 Text(notes)
                     .font(.caption)
                     .foregroundStyle(.secondary)

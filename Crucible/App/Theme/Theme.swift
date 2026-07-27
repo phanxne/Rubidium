@@ -4,9 +4,9 @@
 //
 //  Appearance settings: colour scheme, accent colour, source display style.
 //
-//  The default accent (#316482) is a mid-tone blue. It reads fine on white as-is,
-//  and only needs a modest lift for dark backgrounds, so each accent carries an
-//  explicitly lightened dark-mode variant rather than being used raw in both.
+//  The default accent (#FF002F) is already bright and saturated, so it only
+//  needs a small lift for dark backgrounds - each accent carries an explicitly
+//  lightened dark-mode variant rather than being used raw in both.
 //
 
 import SwiftUI
@@ -70,7 +70,7 @@ struct AccentPreset: Identifiable, Hashable {
     var light: Color { Color(hex: hex) }
     var dark: Color { Color(hex: hex).lightened(by: darkLift) }
 
-    static let crucible = AccentPreset(id: "crucible", name: "Crucible",  hex: "#316482", darkLift: 0.28)
+    static let crucible = AccentPreset(id: "crucible", name: "Crucible",  hex: "#FF002F", darkLift: 0.12)
 
     static let all: [AccentPreset] = [
         .crucible,
@@ -104,14 +104,6 @@ enum ColorSchemePreference: String, CaseIterable, Identifiable {
     }
 }
 
-/// How repository app rows are rendered.
-enum SourceDisplayStyle: String, CaseIterable, Identifiable {
-    case compact = "Default"
-    case detailed = "Big description"
-
-    var id: String { rawValue }
-}
-
 // MARK: - Manager
 
 @MainActor
@@ -121,7 +113,6 @@ final class ThemeManager: ObservableObject {
         static let scheme       = "theme.colorScheme"
         static let accentID     = "theme.accentPresetID"
         static let customAccent = "theme.customAccentHex"
-        static let sourceStyle  = "theme.sourceDisplayStyle"
     }
 
     @Published var colorSchemePreference: ColorSchemePreference {
@@ -137,10 +128,6 @@ final class ThemeManager: ObservableObject {
         didSet { defaults.set(customAccentHex, forKey: Key.customAccent) }
     }
 
-    @Published var sourceDisplayStyle: SourceDisplayStyle {
-        didSet { defaults.set(sourceDisplayStyle.rawValue, forKey: Key.sourceStyle) }
-    }
-
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -150,8 +137,6 @@ final class ThemeManager: ObservableObject {
         self.accentPresetID = defaults.object(forKey: Key.accentID) as? String
             ?? AccentPreset.crucible.id
         self.customAccentHex = defaults.string(forKey: Key.customAccent) ?? AccentPreset.crucible.hex
-        self.sourceDisplayStyle = SourceDisplayStyle(
-            rawValue: defaults.string(forKey: Key.sourceStyle) ?? "") ?? .compact
     }
 
     var selectedPreset: AccentPreset? {

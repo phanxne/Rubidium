@@ -41,16 +41,6 @@ struct AppearanceView: View {
                 Text("Dark mode uses a lightened version of the accent automatically - a deep "
                    + "colour like Crucible's navy is unreadable against a dark background otherwise.")
             }
-
-            Section {
-                Picker("Source display style", selection: $theme.sourceDisplayStyle) {
-                    ForEach(SourceDisplayStyle.allCases) { Text($0.rawValue).tag($0) }
-                }
-            } header: {
-                Text("Sources")
-            } footer: {
-                Text("Big description shows each app's full summary in the list instead of one line.")
-            }
         }
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)

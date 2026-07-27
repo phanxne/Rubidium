@@ -29,6 +29,7 @@ struct LibraryTab: View {
     @EnvironmentObject private var certificates: CertificateStore
 
     @State private var section: Section = .unsigned
+    @State private var searchText = ""
     @State private var importing = false
     @State private var errorMessage: String?
     @State private var pendingSign: LibraryItem?
@@ -59,7 +60,7 @@ struct LibraryTab: View {
                 }
             }
             .fileImporter(isPresented: $importing,
-                          allowedContentTypes: [.ipa],
+                          allowedContentTypes: [.ipa, .zip, .data],
                           allowsMultipleSelection: false) { result in
                 handleImport(result)
             }
@@ -82,11 +83,27 @@ struct LibraryTab: View {
 
     // MARK: Content
 
-    @ViewBuilder private var content: some View {
+    private var filteredItems: [LibraryItem] {
         let items = section == .unsigned ? library.unsigned : library.signed
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return items }
+        return items.filter {
+            $0.displayName.localizedCaseInsensitiveContains(query)
+            || ($0.bundleIdentifier ?? "").localizedCaseInsensitiveContains(query)
+        }
+    }
 
-        if items.isEmpty {
+    @ViewBuilder private var content: some View {
+        let allItems = section == .unsigned ? library.unsigned : library.signed
+        let items = filteredItems
+
+        if allItems.isEmpty {
             emptyState
+        } else if items.isEmpty {
+            EmptyStateView(icon: "magnifyingglass",
+                           title: "No matches",
+                           message: "Nothing matches \"\(searchText)\".")
+                .searchable(text: $searchText, prompt: "Search Library")
         } else {
             List {
                 ForEach(items) { item in
@@ -126,6 +143,7 @@ struct LibraryTab: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .searchable(text: $searchText, prompt: "Search Library")
         }
     }
 

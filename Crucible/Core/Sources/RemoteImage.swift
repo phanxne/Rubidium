@@ -104,11 +104,19 @@ struct RemoteImage<Placeholder: View>: View {
                 placeholder()
             }
         }
-        .task(id: url) { await load() }
+        .task(id: url) {
+            // .task(id:) only restarts when url actually changes, so this
+            // can't fire redundantly for an unchanged url - but url changing
+            // on an existing view (e.g. a reused row after a refresh) must
+            // still replace whatever icon is already showing, not skip past
+            // it because `image` happens to be non-nil from the old url.
+            if url == nil { image = nil }
+            await load()
+        }
     }
 
     private func load() async {
-        guard let url, image == nil, !isLoading else { return }
+        guard let url, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
 

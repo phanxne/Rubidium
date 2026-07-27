@@ -41,7 +41,7 @@ struct InstallationSettingsView: View {
         .navigationTitle("Installation")
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $pickingBundle,
-                      allowedContentTypes: [.pkcs12],
+                      allowedContentTypes: [.pkcs12, .data],
                       allowsMultipleSelection: false) { result in
             pendingBundleURL = try? result.get().first
             password = ""
