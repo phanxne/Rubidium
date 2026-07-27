@@ -85,9 +85,13 @@ struct EntitlementsSection: View {
                  : "A custom file replaces the profile's entitlements rather than adding to "
                  + "them. Anything you leave out, the app no longer has.")
         }
+        // Single-selection .fileImporter can silently fail to respond to a
+        // tap on some iOS versions; multi-select (with its explicit "Open"
+        // confirm) is the reliable workaround. Only the first file picked is
+        // used below.
         .fileImporter(isPresented: $picking,
                       allowedContentTypes: [.propertyList, .xml, .data],
-                      allowsMultipleSelection: false) { result in
+                      allowsMultipleSelection: true) { result in
             errorMessage = nil
             guard let url = try? result.get().first else { return }
             do {

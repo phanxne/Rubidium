@@ -42,8 +42,13 @@ struct InstallationSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $pickingBundle,
                       allowedContentTypes: [.pkcs12, .data],
-                      allowsMultipleSelection: false) { result in
-            pendingBundleURL = try? result.get().first
+                      // Single-selection .fileImporter can silently fail to
+                      // respond to a tap on some iOS versions; multi-select
+                      // (with its explicit "Open" confirm) is the reliable
+                      // workaround. Only one file is ever used - see .first
+                      // below.
+                      allowsMultipleSelection: true) { result in
+            pendingBundleURL = (try? result.get())?.first
             password = ""
             errorMessage = nil
         }

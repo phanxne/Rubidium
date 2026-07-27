@@ -84,16 +84,20 @@ struct ImportCertificateSheet: View {
                         .fontWeight(.semibold)
                 }
             }
+            // Single-selection .fileImporter can silently fail to respond to
+            // a tap on some iOS versions; multi-select (with its explicit
+            // "Open" confirm) is the reliable workaround. Only the first
+            // file picked is used in both cases.
             .fileImporter(isPresented: $pickingP12,
                           allowedContentTypes: [.pkcs12, .data],
-                          allowsMultipleSelection: false) { result in
-                p12URL = try? result.get().first
+                          allowsMultipleSelection: true) { result in
+                p12URL = (try? result.get())?.first
                 errorMessage = nil
             }
             .fileImporter(isPresented: $pickingProfile,
                           allowedContentTypes: [.mobileProvision, .data],
-                          allowsMultipleSelection: false) { result in
-                profileURL = try? result.get().first
+                          allowsMultipleSelection: true) { result in
+                profileURL = (try? result.get())?.first
                 errorMessage = nil
             }
         }

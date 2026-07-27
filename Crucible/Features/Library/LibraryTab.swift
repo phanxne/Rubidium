@@ -61,7 +61,12 @@ struct LibraryTab: View {
             }
             .fileImporter(isPresented: $importing,
                           allowedContentTypes: [.ipa, .zip, .data],
-                          allowsMultipleSelection: false) { result in
+                          // Single-selection .fileImporter can silently fail
+                          // to respond to a tap on some iOS versions;
+                          // multi-select (with its explicit "Open" confirm)
+                          // is the reliable workaround. Only the first file
+                          // picked is used - see handleImport below.
+                          allowsMultipleSelection: true) { result in
                 handleImport(result)
             }
             .alert("Import failed",
