@@ -63,9 +63,13 @@ struct LibraryTab: View {
             }
             // SwiftUI's .fileImporter proved unreliable here (see
             // DocumentPicker.swift) - a plain UIKit document picker sidesteps
-            // it, and lets the type filter go back to just .ipa.
+            // it. .data rides along with .ipa: another sideloading tool
+            // (AltStore, SideStore, ...) commonly declares its own UTI for
+            // this extension too, and LaunchServices arbitration doesn't
+            // guarantee ours wins, which otherwise leaves .ipa files
+            // resolving to a type our filter doesn't match.
             .sheet(isPresented: $importing) {
-                DocumentPicker(contentTypes: [.ipa],
+                DocumentPicker(contentTypes: [.ipa, .data],
                               tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
                     handleImport(urls)
                 }

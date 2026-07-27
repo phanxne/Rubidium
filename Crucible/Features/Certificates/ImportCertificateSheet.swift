@@ -96,8 +96,13 @@ struct ImportCertificateSheet: View {
                     errorMessage = nil
                 }
             }
+            // .data rides along with .mobileProvision: another sideloading
+            // tool (AltStore, SideStore, ...) commonly declares its own UTI
+            // for this extension too, and LaunchServices arbitration doesn't
+            // guarantee ours wins - .p12 above doesn't need this fallback
+            // since .pkcs12 is a real system type, not a custom declaration.
             .sheet(isPresented: $pickingProfile) {
-                DocumentPicker(contentTypes: [.mobileProvision],
+                DocumentPicker(contentTypes: [.mobileProvision, .data],
                               tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
                     profileURL = urls.first
                     errorMessage = nil
