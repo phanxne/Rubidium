@@ -112,8 +112,73 @@
 			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>public.data</string>
+				<string>com.crucible.ipa</string>
 			</array>
+		</dict>
+	</array>
+
+	<!-- None of these extensions have a system-declared UTI. Without a real
+	     declaration, UTType(filenameExtension:) only produces an ephemeral
+	     dyn.* identifier computed fresh in-process - which does not reliably
+	     match what the Files app's document-provider process computes for
+	     the same file, so .fileImporter's allowedContentTypes filters
+	     everything out and nothing in the picker is selectable. -->
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.crucible.ipa</string>
+			<key>UTTypeDescription</key>
+			<string>iOS App Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.zip-archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array><string>ipa</string></array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.crucible.mobileprovision</string>
+			<key>UTTypeDescription</key>
+			<string>Provisioning Profile</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array><string>mobileprovision</string></array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.crucible.dylib</string>
+			<key>UTTypeDescription</key>
+			<string>Dynamic Library</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array><string>dylib</string></array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.crucible.deb</string>
+			<key>UTTypeDescription</key>
+			<string>Debian Package</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array><string>deb</string></array>
+			</dict>
 		</dict>
 	</array>
 </dict>

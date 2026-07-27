@@ -13,9 +13,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension UTType {
-    /// Neither of these is system-declared, so both match on the extension.
-    static let dylib = UTType(filenameExtension: "dylib") ?? .data
-    static let debianPackage = UTType(filenameExtension: "deb") ?? .data
+    /// Declared in Info.plist's UTImportedTypeDeclarations - see the comment
+    /// on UTType.ipa in LibraryTab.swift for why these can't be derived from
+    /// the extension at runtime.
+    static let dylib = UTType("com.crucible.dylib")!
+    static let debianPackage = UTType("com.crucible.deb")!
 }
 
 struct TweaksView: View {

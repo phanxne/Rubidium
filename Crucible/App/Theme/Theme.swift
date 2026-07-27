@@ -4,8 +4,8 @@
 //
 //  Appearance settings: colour scheme, accent colour, source display style.
 //
-//  The default accent (#16336B) is a deep navy that reads well on white but
-//  falls below usable contrast on a dark background, so each accent carries an
+//  The default accent (#316482) is a mid-tone blue. It reads fine on white as-is,
+//  and only needs a modest lift for dark backgrounds, so each accent carries an
 //  explicitly lightened dark-mode variant rather than being used raw in both.
 //
 
@@ -70,7 +70,7 @@ struct AccentPreset: Identifiable, Hashable {
     var light: Color { Color(hex: hex) }
     var dark: Color { Color(hex: hex).lightened(by: darkLift) }
 
-    static let crucible = AccentPreset(id: "crucible", name: "Crucible",  hex: "#16336B", darkLift: 0.45)
+    static let crucible = AccentPreset(id: "crucible", name: "Crucible",  hex: "#316482", darkLift: 0.28)
 
     static let all: [AccentPreset] = [
         .crucible,
@@ -189,9 +189,22 @@ struct AccentedRootModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let effective = theme.colorSchemePreference.colorScheme ?? systemScheme
+        let accent = theme.accent(for: effective)
         content
-            .tint(theme.accent(for: effective))
+            .tint(accent)
             .preferredColorScheme(theme.colorSchemePreference.colorScheme)
+            .onAppear { Self.syncUIKitAppearance(with: accent) }
+            .onChange(of: accent) { newValue in Self.syncUIKitAppearance(with: newValue) }
+    }
+
+    /// SwiftUI's .tint() only reaches SwiftUI-native controls. UISegmentedControl
+    /// (every .pickerStyle(.segmented) in the app) and UISwitch are UIKit views
+    /// bridged in, and don't read the environment tint - without this they stay
+    /// on the system default blue regardless of the selected accent.
+    private static func syncUIKitAppearance(with color: Color) {
+        let uiColor = UIColor(color)
+        UISegmentedControl.appearance().selectedSegmentTintColor = uiColor
+        UISwitch.appearance().onTintColor = uiColor
     }
 }
 

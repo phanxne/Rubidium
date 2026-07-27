@@ -9,9 +9,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension UTType {
-    /// .ipa has no system-declared type, so match on the extension.
-    static let ipa = UTType(filenameExtension: "ipa") ?? .data
-    static let mobileProvision = UTType(filenameExtension: "mobileprovision") ?? .data
+    /// Declared in Info.plist's UTImportedTypeDeclarations. Deriving these
+    /// from the extension at runtime (UTType(filenameExtension:)) produces
+    /// an ephemeral dyn.* identifier that the Files app's document-provider
+    /// process doesn't reliably resolve the same way, which silently makes
+    /// every matching file unselectable in the picker.
+    static let ipa = UTType("com.crucible.ipa")!
+    static let mobileProvision = UTType("com.crucible.mobileprovision")!
 }
 
 struct LibraryTab: View {
