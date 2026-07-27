@@ -127,8 +127,8 @@
 	     declaration, UTType(filenameExtension:) only produces an ephemeral
 	     dyn.* identifier computed fresh in-process - which does not reliably
 	     match what the Files app's document-provider process computes for
-	     the same file, so .fileImporter's allowedContentTypes filters
-	     everything out and nothing in the picker is selectable. -->
+	     the same file, so the picker's content-type filter matches nothing
+	     and every file appears unselectable. -->
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

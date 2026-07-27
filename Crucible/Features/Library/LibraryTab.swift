@@ -27,6 +27,8 @@ struct LibraryTab: View {
 
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var certificates: CertificateStore
+    @EnvironmentObject private var theme: ThemeManager
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var section: Section = .unsigned
     @State private var searchText = ""
@@ -59,15 +61,14 @@ struct LibraryTab: View {
                     }
                 }
             }
-            .fileImporter(isPresented: $importing,
-                          allowedContentTypes: [.ipa, .zip, .data],
-                          // Single-selection .fileImporter can silently fail
-                          // to respond to a tap on some iOS versions;
-                          // multi-select (with its explicit "Open" confirm)
-                          // is the reliable workaround. Only the first file
-                          // picked is used - see handleImport below.
-                          allowsMultipleSelection: true) { result in
-                handleImport(result)
+            // SwiftUI's .fileImporter proved unreliable here (see
+            // DocumentPicker.swift) - a plain UIKit document picker sidesteps
+            // it, and lets the type filter go back to just .ipa.
+            .sheet(isPresented: $importing) {
+                DocumentPicker(contentTypes: [.ipa],
+                              tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                    handleImport(urls)
+                }
             }
             .alert("Import failed",
                    isPresented: Binding(get: { errorMessage != nil },
@@ -169,16 +170,11 @@ struct LibraryTab: View {
 
     // MARK: Actions
 
-    private func handleImport(_ result: Result<[URL], Error>) {
-        switch result {
-        case .success(let urls):
-            guard let url = urls.first else { return }
-            do {
-                try library.importIPA(from: url)
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        case .failure(let error):
+    private func handleImport(_ urls: [URL]) {
+        guard let url = urls.first else { return }
+        do {
+            try library.importIPA(from: url)
+        } catch {
             errorMessage = error.localizedDescription
         }
     }

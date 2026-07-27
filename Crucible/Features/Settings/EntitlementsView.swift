@@ -28,6 +28,8 @@ struct EntitlementsSection: View {
     @Binding var customPath: String?
 
     @EnvironmentObject private var certificates: CertificateStore
+    @EnvironmentObject private var theme: ThemeManager
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var picking = false
     @State private var errorMessage: String?
@@ -85,19 +87,19 @@ struct EntitlementsSection: View {
                  : "A custom file replaces the profile's entitlements rather than adding to "
                  + "them. Anything you leave out, the app no longer has.")
         }
-        // Single-selection .fileImporter can silently fail to respond to a
-        // tap on some iOS versions; multi-select (with its explicit "Open"
-        // confirm) is the reliable workaround. Only the first file picked is
-        // used below.
-        .fileImporter(isPresented: $picking,
-                      allowedContentTypes: [.propertyList, .xml, .data],
-                      allowsMultipleSelection: true) { result in
-            errorMessage = nil
-            guard let url = try? result.get().first else { return }
-            do {
-                customPath = try copyIntoStorage(url).path
-            } catch {
-                errorMessage = error.localizedDescription
+        // SwiftUI's .fileImporter proved unreliable here (see
+        // DocumentPicker.swift) - a plain UIKit document picker sidesteps it,
+        // and lets the type filter go back to just the real types.
+        .sheet(isPresented: $picking) {
+            DocumentPicker(contentTypes: [.propertyList, .xml],
+                          tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                errorMessage = nil
+                guard let url = urls.first else { return }
+                do {
+                    customPath = try copyIntoStorage(url).path
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
             }
         }
     }

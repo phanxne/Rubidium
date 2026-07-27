@@ -24,6 +24,8 @@ struct TweaksView: View {
 
     @EnvironmentObject private var tweaks: TweakStore
     @EnvironmentObject private var options: SigningOptionsStore
+    @EnvironmentObject private var theme: ThemeManager
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var importing = false
     @State private var errorMessage: String?
@@ -79,16 +81,20 @@ struct TweaksView: View {
         }
         .navigationTitle("Tweaks")
         .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $importing,
-                      allowedContentTypes: [.dylib, .debianPackage, .data],
-                      allowsMultipleSelection: true) { result in
-            errorMessage = nil
-            guard let urls = try? result.get() else { return }
-            for url in urls {
-                do {
-                    try tweaks.importTweak(from: url)
-                } catch {
-                    errorMessage = error.localizedDescription
+        // SwiftUI's .fileImporter proved unreliable elsewhere in the app (see
+        // DocumentPicker.swift) - a plain UIKit document picker sidesteps it,
+        // and lets the type filter go back to just the real types.
+        .sheet(isPresented: $importing) {
+            DocumentPicker(contentTypes: [.dylib, .debianPackage],
+                          allowsMultipleSelection: true,
+                          tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                errorMessage = nil
+                for url in urls {
+                    do {
+                        try tweaks.importTweak(from: url)
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
                 }
             }
         }

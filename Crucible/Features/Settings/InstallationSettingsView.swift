@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 struct InstallationSettingsView: View {
 
     @EnvironmentObject private var tls: TLSIdentityStore
+    @EnvironmentObject private var theme: ThemeManager
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var pickingBundle = false
     @State private var pendingBundleURL: URL?
@@ -40,17 +42,16 @@ struct InstallationSettingsView: View {
         }
         .navigationTitle("Installation")
         .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $pickingBundle,
-                      allowedContentTypes: [.pkcs12, .data],
-                      // Single-selection .fileImporter can silently fail to
-                      // respond to a tap on some iOS versions; multi-select
-                      // (with its explicit "Open" confirm) is the reliable
-                      // workaround. Only one file is ever used - see .first
-                      // below.
-                      allowsMultipleSelection: true) { result in
-            pendingBundleURL = (try? result.get())?.first
-            password = ""
-            errorMessage = nil
+        // SwiftUI's .fileImporter proved unreliable here (see
+        // DocumentPicker.swift) - a plain UIKit document picker sidesteps it,
+        // and lets the type filter go back to just the real type.
+        .sheet(isPresented: $pickingBundle) {
+            DocumentPicker(contentTypes: [.pkcs12],
+                          tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                pendingBundleURL = urls.first
+                password = ""
+                errorMessage = nil
+            }
         }
         .alert("Certificate password",
                isPresented: Binding(get: { pendingBundleURL != nil },

@@ -14,7 +14,9 @@ import UniformTypeIdentifiers
 struct ImportCertificateSheet: View {
 
     @EnvironmentObject private var certificates: CertificateStore
+    @EnvironmentObject private var theme: ThemeManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var p12URL: URL?
     @State private var profileURL: URL?
@@ -84,21 +86,22 @@ struct ImportCertificateSheet: View {
                         .fontWeight(.semibold)
                 }
             }
-            // Single-selection .fileImporter can silently fail to respond to
-            // a tap on some iOS versions; multi-select (with its explicit
-            // "Open" confirm) is the reliable workaround. Only the first
-            // file picked is used in both cases.
-            .fileImporter(isPresented: $pickingP12,
-                          allowedContentTypes: [.pkcs12, .data],
-                          allowsMultipleSelection: true) { result in
-                p12URL = (try? result.get())?.first
-                errorMessage = nil
+            // SwiftUI's .fileImporter proved unreliable here (see
+            // DocumentPicker.swift) - a plain UIKit document picker sidesteps
+            // it, and lets the type filter go back to just the real type.
+            .sheet(isPresented: $pickingP12) {
+                DocumentPicker(contentTypes: [.pkcs12],
+                              tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                    p12URL = urls.first
+                    errorMessage = nil
+                }
             }
-            .fileImporter(isPresented: $pickingProfile,
-                          allowedContentTypes: [.mobileProvision, .data],
-                          allowsMultipleSelection: true) { result in
-                profileURL = (try? result.get())?.first
-                errorMessage = nil
+            .sheet(isPresented: $pickingProfile) {
+                DocumentPicker(contentTypes: [.mobileProvision],
+                              tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                    profileURL = urls.first
+                    errorMessage = nil
+                }
             }
         }
     }
