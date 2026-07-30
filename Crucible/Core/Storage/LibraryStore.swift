@@ -35,6 +35,13 @@ struct LibraryItem: Identifiable, Equatable, Sendable {
 
     var fileExists: Bool { FileManager.default.fileExists(atPath: fileURL.path) }
 
+    /// Deterministic path for this item's extracted icon - not stored in
+    /// CoreData, just derived from the id. May not exist: IPAIconReader only
+    /// finds loose-file icons, not ones packed into an asset catalog.
+    var iconURL: URL {
+        Paths.libraryIcons.appendingPathComponent("\(id.uuidString).png")
+    }
+
     var formattedSize: String {
         ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)
     }
@@ -124,7 +131,8 @@ final class LibraryStore: ObservableObject {
                           fileURL: destination,
                           sourceName: sourceName,
                           originalItemID: nil,
-                          certificateID: nil)
+                          certificateID: nil,
+                          iconCandidates: metadata?.iconCandidates ?? [])
     }
 
     /// Records a freshly signed IPA, linking it back to the original it came from.
@@ -136,16 +144,23 @@ final class LibraryStore: ObservableObject {
                         originalItemID: UUID?,
                         certificateID: UUID?,
                         sourceName: String?) throws -> LibraryItem {
-        try insert(id: UUID(),
-                   displayName: displayName,
-                   bundleIdentifier: bundleIdentifier,
-                   version: version,
-                   kind: .signed,
-                   fileName: fileURL.lastPathComponent,
-                   fileURL: fileURL,
-                   sourceName: sourceName,
-                   originalItemID: originalItemID,
-                   certificateID: certificateID)
+        // Read fresh from the signed output rather than reusing the
+        // original's candidates - signing can change the bundle (icon
+        // overrides, ElleKit swaps), so the original's icon may not be the
+        // signed app's icon.
+        let iconCandidates = (try? IPAMetadataReader.read(ipa: fileURL))?.iconCandidates ?? []
+
+        return try insert(id: UUID(),
+                          displayName: displayName,
+                          bundleIdentifier: bundleIdentifier,
+                          version: version,
+                          kind: .signed,
+                          fileName: fileURL.lastPathComponent,
+                          fileURL: fileURL,
+                          sourceName: sourceName,
+                          originalItemID: originalItemID,
+                          certificateID: certificateID,
+                          iconCandidates: iconCandidates)
     }
 
     // MARK: Deleting
@@ -159,6 +174,7 @@ final class LibraryStore: ObservableObject {
         }
         stack.saveViewContext()
         try? FileManager.default.removeItem(at: item.fileURL)
+        try? FileManager.default.removeItem(at: item.iconURL)
         reload()
     }
 
@@ -179,10 +195,20 @@ final class LibraryStore: ObservableObject {
                         fileURL: URL,
                         sourceName: String?,
                         originalItemID: UUID?,
-                        certificateID: UUID?) throws -> LibraryItem {
+                        certificateID: UUID?,
+                        iconCandidates: [String] = []) throws -> LibraryItem {
 
         let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
         let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+
+        // Best-effort: many apps pack their icon into an asset catalog this
+        // can't read, and that's an expected miss, not a failure worth
+        // surfacing - the row just falls back to a placeholder.
+        if !iconCandidates.isEmpty,
+           let data = IPAIconReader.iconData(ipa: fileURL, candidates: iconCandidates) {
+            let destination = Paths.libraryIcons.appendingPathComponent("\(id.uuidString).png")
+            try? data.write(to: destination, options: .atomic)
+        }
 
         let row = CDLibraryItem(context: stack.viewContext)
         row.id = id

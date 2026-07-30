@@ -53,6 +53,11 @@ enum Paths {
     /// Cached repository icons and screenshots.
     static var imageCache: URL { subdirectory("Images", in: caches) }
 
+    /// Icons extracted from imported/signed IPAs, one PNG per Library item
+    /// named after its id. Regenerable from the IPA, so this lives in Caches
+    /// rather than alongside the originals.
+    static var libraryIcons: URL { subdirectory("LibraryIcons", in: caches) }
+
     /// Exported signing logs.
     static var logs: URL { subdirectory("Logs") }
 

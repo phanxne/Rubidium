@@ -122,6 +122,27 @@ int crucible_copy_app_info_plist(const char *archivePath,
                                  void **outBytes,
                                  size_t *outLength);
 
+/**
+ Reads an app icon PNG out of an IPA's `Payload/<name>.app/` directory.
+
+ `iconBaseName` is the icon's base filename with no extension or scale suffix
+ (e.g. "AppIcon60x60", read out of Info.plist's CFBundleIconFiles by the
+ caller) - this looks for `<iconBaseName>@3x.png`, then `@2x`, then the bare
+ name, and returns whichever is found first. Only files directly inside the
+ app bundle are considered, not a nested framework's or extension's.
+
+ Fails with CRZErrorReadArchive if the app has no matching loose PNG - which
+ is expected and not a bug for apps that pack their icon into an asset
+ catalog (Assets.car) instead; the caller falls back to a placeholder.
+
+ On success `*outBytes` holds a malloc'd buffer the caller must release with
+ `crucible_free`, and `*outLength` its size.
+ */
+int crucible_copy_app_icon(const char *archivePath,
+                           const char *iconBaseName,
+                           void **outBytes,
+                           size_t *outLength);
+
 void crucible_free(void *bytes);
 
 #ifdef __cplusplus

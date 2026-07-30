@@ -13,6 +13,10 @@ struct IPAMetadata: Sendable {
     let version: String?
     let buildVersion: String?
     let minimumOSVersion: String?
+    /// Candidate icon base filenames (no extension or scale suffix), largest
+    /// declared size first. Most specific source first: CFBundleIcons'
+    /// primary icon, then the legacy top-level keys older apps still use.
+    let iconCandidates: [String]
 }
 
 enum IPAMetadataError: LocalizedError {
@@ -58,6 +62,28 @@ enum IPAMetadataReader {
                            bundleIdentifier: info["CFBundleIdentifier"] as? String,
                            version: info["CFBundleShortVersionString"] as? String,
                            buildVersion: info["CFBundleVersion"] as? String,
-                           minimumOSVersion: info["MinimumOSVersion"] as? String)
+                           minimumOSVersion: info["MinimumOSVersion"] as? String,
+                           iconCandidates: iconCandidates(from: info))
+    }
+
+    /// Icon base names are listed smallest-first by convention when an app
+    /// declares more than one, so this is reversed to try the largest first.
+    private static func iconCandidates(from info: [String: Any]) -> [String] {
+        var candidates: [String] = []
+
+        if let icons = info["CFBundleIcons"] as? [String: Any],
+           let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
+           let files = primary["CFBundleIconFiles"] as? [String] {
+            candidates.append(contentsOf: files.reversed())
+        }
+        if let files = info["CFBundleIconFiles"] as? [String] {
+            candidates.append(contentsOf: files.reversed())
+        }
+        if let file = info["CFBundleIconFile"] as? String {
+            candidates.append(file)
+        }
+
+        var seen = Set<String>()
+        return candidates.filter { seen.insert($0).inserted }
     }
 }

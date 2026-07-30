@@ -340,6 +340,108 @@ final class InstallCoordinator: ObservableObject {
                                     context: context)
     }
 
+    /// Serves and installs an already-signed IPA straight from the Library,
+    /// without re-signing it. Tapping a Signed item should offer to install
+    /// it, not just export the raw file - re-signing an already-signed IPA
+    /// would also be wrong, since it would strip the signature that was just
+    /// produced and re-derive a fresh one from scratch.
+    @discardableResult
+    func install(_ item: LibraryItem, context: InstallContext) async -> InstallJob {
+        let job = InstallJob(displayName: item.displayName)
+        jobs.append(job)
+
+        guard context.tls.isConfigured else {
+            job.log("No TLS certificate or hostname is configured.")
+            job.set(stage: .failed(TLSIdentityError.notConfigured.localizedDescription))
+            return job
+        }
+
+        guard item.fileExists else {
+            let message = "The signed IPA is no longer in the Library."
+            job.log(message)
+            job.set(stage: .failed(message))
+            return job
+        }
+
+        guard let bundleIdentifier = item.bundleIdentifier, !bundleIdentifier.isEmpty else {
+            let message = "This signed app has no bundle identifier, so no install manifest "
+                        + "can be built."
+            job.log(message)
+            job.set(stage: .failed(message))
+            return job
+        }
+
+        job.set(stage: .serving)
+        job.set(fraction: 0.1, detail: "Starting local server")
+
+        do {
+            let identity = try context.tls.loadIdentity()
+            let hostname = context.tls.trimmedHostname
+            let ipaName = "payload-\(UUID().uuidString.prefix(8)).ipa"
+            let version = item.version ?? "1.0"
+
+            let port = try await server.start(
+                identity: identity,
+                payload: ServedPayload(manifest: Data(),
+                                       ipaURL: item.fileURL,
+                                       ipaName: String(ipaName)))
+
+            guard let ipaURL = URL(string: "https://\(hostname):\(port)/\(ipaName)"),
+                  let manifestURL = URL(string: "https://\(hostname):\(port)/manifest.plist"),
+                  let manifest = ManifestBuilder.make(bundleIdentifier: bundleIdentifier,
+                                                      bundleVersion: version,
+                                                      title: item.displayName,
+                                                      ipaURL: ipaURL) else {
+                throw LocalServerError.noPortAssigned
+            }
+
+            server.updatePayload(ServedPayload(manifest: manifest,
+                                               ipaURL: item.fileURL,
+                                               ipaName: String(ipaName)))
+
+            job.log("Serving \(manifestURL.absoluteString)")
+
+            guard let installURL = ManifestBuilder.installURL(manifestURL: manifestURL) else {
+                throw LocalServerError.noPortAssigned
+            }
+
+            job.set(stage: .awaitingSystem)
+            job.set(fraction: 0.9, detail: "Asking iOS to install")
+
+            beginBackgroundAssertion()
+            let opened = await UIApplication.shared.open(installURL)
+
+            guard opened else {
+                let message = "iOS refused to open the install URL."
+                job.log(message)
+                job.set(stage: .failed(message))
+                endBackgroundAssertion()
+                server.stop()
+                return job
+            }
+
+            job.log("Handed off to the system installer.")
+            job.set(stage: .handedOff)
+            job.set(fraction: 1, detail: "Confirm the prompt on your home screen")
+
+            context.installed.record(bundleIdentifier: bundleIdentifier,
+                                     displayName: item.displayName,
+                                     version: version,
+                                     sourceName: item.sourceName,
+                                     certificateID: item.certificateID,
+                                     libraryItemID: item.originalItemID)
+
+            startGracePeriod(job: job)
+        } catch {
+            job.log("FAILED: \(error.localizedDescription)")
+            job.set(stage: .failed(error.localizedDescription))
+            endBackgroundAssertion()
+            server.stop()
+        }
+
+        return job
+    }
+
     // MARK: Server lifetime
 
     /// Keeps the server alive while the system downloads, counting down so the

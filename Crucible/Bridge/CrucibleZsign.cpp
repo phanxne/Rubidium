@@ -517,6 +517,125 @@ extern "C" void crucible_free(void *bytes) {
     free(bytes);
 }
 
+/// True if `name` is a loose file directly inside a `Payload/<x>.app/`
+/// directory - not a nested framework/extension's own resources.
+static bool isDirectAppBundleChild(const std::string &name, std::string &tailOut) {
+    if (name.rfind("Payload/", 0) != 0 || name.size() <= 8) return false;
+
+    std::string rest = name.substr(8);
+    size_t slash = rest.find('/');
+    if (slash == std::string::npos) return false;
+
+    std::string bundle = rest.substr(0, slash);
+    std::string tail = rest.substr(slash + 1);
+    bool isAppBundle = bundle.size() > 4 && bundle.compare(bundle.size() - 4, 4, ".app") == 0;
+    bool directChild = tail.find('/') == std::string::npos;
+    if (!isAppBundle || !directChild) return false;
+
+    tailOut = tail;
+    return true;
+}
+
+extern "C" int crucible_copy_app_icon(const char *archivePath,
+                                      const char *iconBaseName,
+                                      void **outBytes,
+                                      size_t *outLength) {
+    if (!archivePath || !iconBaseName || !outBytes || !outLength) return CRZErrorBadArguments;
+
+    *outBytes = nullptr;
+    *outLength = 0;
+
+    unzFile archive = unzOpen64(archivePath);
+    if (!archive) return CRZErrorOpenArchive;
+
+    std::string base(iconBaseName);
+    std::string best3x, best2x, bestPlain;
+
+    int status = unzGoToFirstFile(archive);
+    while (status == UNZ_OK) {
+        unz_file_info64 info;
+        char rawName[4096];
+
+        if (unzGetCurrentFileInfo64(archive, &info, rawName, sizeof(rawName) - 1,
+                                    nullptr, 0, nullptr, 0) != UNZ_OK) {
+            break;
+        }
+        rawName[sizeof(rawName) - 1] = '\0';
+        std::string name(rawName);
+
+        std::string tail;
+        if (isDirectAppBundleChild(name, tail) &&
+            tail.size() > 4 &&
+            tail.compare(tail.size() - 4, 4, ".png") == 0 &&
+            tail.compare(0, base.size(), base) == 0) {
+            if (tail.find("@3x") != std::string::npos)      best3x = name;
+            else if (tail.find("@2x") != std::string::npos) best2x = name;
+            else if (bestPlain.empty())                     bestPlain = name;
+        }
+
+        status = unzGoToNextFile(archive);
+    }
+
+    std::string chosen = !best3x.empty() ? best3x : (!best2x.empty() ? best2x : bestPlain);
+    if (chosen.empty()) {
+        unzClose(archive);
+        return CRZErrorReadArchive;
+    }
+
+    // A second linear pass rather than unzLocateFile: everything else in this
+    // file already walks the archive with unzGoToFirstFile/unzGoToNextFile,
+    // so this reuses a path that is already known to work rather than
+    // introducing an unexercised minizip entry point.
+    int result = CRZErrorReadArchive;
+    status = unzGoToFirstFile(archive);
+    while (status == UNZ_OK) {
+        unz_file_info64 info;
+        char rawName[4096];
+        if (unzGetCurrentFileInfo64(archive, &info, rawName, sizeof(rawName) - 1,
+                                    nullptr, 0, nullptr, 0) != UNZ_OK) {
+            break;
+        }
+        rawName[sizeof(rawName) - 1] = '\0';
+
+        if (chosen == rawName) {
+            if (unzOpenCurrentFile(archive) != UNZ_OK) { result = CRZErrorReadArchive; break; }
+
+            std::string contents;
+            std::vector<char> chunk(kCopyChunk);
+            bool failed = false;
+
+            for (;;) {
+                int n = unzReadCurrentFile(archive, chunk.data(),
+                                           static_cast<unsigned>(chunk.size()));
+                if (n < 0)  { failed = true; break; }
+                if (n == 0) break;
+                contents.append(chunk.data(), static_cast<size_t>(n));
+            }
+            unzCloseCurrentFile(archive);
+
+            if (failed || contents.empty()) {
+                result = CRZErrorReadArchive;
+            } else {
+                void *buffer = malloc(contents.size());
+                if (!buffer) {
+                    result = CRZErrorReadArchive;
+                } else {
+                    memcpy(buffer, contents.data(), contents.size());
+                    *outBytes = buffer;
+                    *outLength = contents.size();
+                    result = CRZOk;
+                }
+            }
+            break;
+        }
+
+        status = unzGoToNextFile(archive);
+    }
+
+    unzClose(archive);
+    return result;
+}
+
 extern "C" int crucible_copy_app_info_plist(const char *archivePath,
                                             void **outBytes,
                                             size_t *outLength) {

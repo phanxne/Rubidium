@@ -28,6 +28,10 @@ struct LibraryTab: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var theme: ThemeManager
+    @EnvironmentObject private var tls: TLSIdentityStore
+    @EnvironmentObject private var installed: InstalledStore
+    @EnvironmentObject private var installer: InstallCoordinator
+    @EnvironmentObject private var tweaks: TweakStore
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var section: Section = .unsigned
@@ -36,6 +40,7 @@ struct LibraryTab: View {
     @State private var errorMessage: String?
     @State private var pendingSign: LibraryItem?
     @State private var shareURL: URL?
+    @State private var activeInstallJob: InstallJob?
 
     var body: some View {
         NavigationStack {
@@ -88,6 +93,9 @@ struct LibraryTab: View {
                                  set: { shareURL = $0?.url })) { item in
                 ShareSheet(items: [item.url])
             }
+            .sheet(item: $activeInstallJob) { job in
+                InstallSheet(job: job)
+            }
         }
     }
 
@@ -123,7 +131,7 @@ struct LibraryTab: View {
                             if item.kind == .unsigned {
                                 pendingSign = item
                             } else {
-                                shareURL = item.fileURL
+                                installSigned(item)
                             }
                         }
                         .swipeActions(edge: .trailing) {
@@ -182,6 +190,17 @@ struct LibraryTab: View {
             errorMessage = error.localizedDescription
         }
     }
+
+    private func installSigned(_ item: LibraryItem) {
+        let context = InstallContext(tls: tls,
+                                     certificates: certificates,
+                                     library: library,
+                                     installed: installed,
+                                     tweaks: tweaks)
+        Task { @MainActor in
+            activeInstallJob = await installer.install(item, context: context)
+        }
+    }
 }
 
 // MARK: - Row
@@ -191,10 +210,7 @@ private struct LibraryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: item.kind == .signed ? "checkmark.seal.fill" : "shippingbox.fill")
-                .font(.title3)
-                .foregroundStyle(item.kind == .signed ? Color.green : Color.secondary)
-                .frame(width: 30)
+            LibraryItemIconView(item: item)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.displayName)
@@ -230,6 +246,29 @@ private struct LibraryRow: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// The icon extracted from the item's IPA, if IPAIconReader found one, with
+/// the old symbol-tile look as a fallback for the common case where it
+/// didn't (an asset-catalog-packed icon, which this can't read).
+private struct LibraryItemIconView: View {
+    let item: LibraryItem
+
+    var body: some View {
+        Group {
+            if let image = UIImage(contentsOfFile: item.iconURL.path) {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            } else {
+                Image(systemName: item.kind == .signed ? "checkmark.seal.fill" : "shippingbox.fill")
+                    .font(.title3)
+                    .foregroundStyle(item.kind == .signed ? Color.green : Color.secondary)
+            }
+        }
+        .frame(width: 30, height: 30)
     }
 }
 
