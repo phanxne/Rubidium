@@ -15,7 +15,7 @@ struct CertificatesView: View {
             if certificates.certificates.isEmpty {
                 EmptyStateView(icon: "checkmark.seal",
                                title: "No certificates",
-                               message: "Import a certificate and its .mobileprovision to start signing.") {
+                               message: "Import a .p12 and its .mobileprovision to start signing.") {
                     Button("Import certificate") { importing = true }
                         .buttonStyle(.borderedProminent)
                 }

@@ -60,7 +60,7 @@ struct InstallationSettingsView: View {
             Button("Import") { performImport() }
             Button("Cancel", role: .cancel) { pendingBundleURL = nil }
         } message: {
-            Text("Enter the export password for this PKCS#12 bundle.")
+            Text("Enter the export password for this .p12.")
         }
         .confirmationDialog("Remove the TLS certificate?",
                             isPresented: $confirmingRemoval,
@@ -106,7 +106,7 @@ struct InstallationSettingsView: View {
                 Button {
                     pickingBundle = true
                 } label: {
-                    Label("Import PKCS#12 bundle", systemImage: "square.and.arrow.down")
+                    Label("Import .p12", systemImage: "square.and.arrow.down")
                 }
             }
 
@@ -152,7 +152,7 @@ struct InstallationSettingsView: View {
                        + "issues a certificate for a domain that does not resolve publicly "
                        + "to a reachable server.")
 
-                    step(3, "Bundle it as PKCS#12",
+                    step(3, "Bundle it as a .p12",
                          "openssl pkcs12 -export -out server.p12 \\\n"
                        + "  -inkey privkey.pem -in fullchain.pem")
 

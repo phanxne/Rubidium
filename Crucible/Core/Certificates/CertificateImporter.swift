@@ -48,14 +48,6 @@ enum SigningIdentityFormat: String, Sendable {
         case .derKey: return "key"
         }
     }
-
-    var displayName: String {
-        switch self {
-        case .pkcs12: return "PKCS#12"
-        case .pem:    return "PEM"
-        case .derKey: return "DER private key"
-        }
-    }
 }
 
 /// What came out of the file the user chose.

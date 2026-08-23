@@ -66,7 +66,7 @@ final class InstallDiagnostics: ObservableObject {
                 title: "TLS certificate",
                 outcome: .failed(
                     detail: error.localizedDescription,
-                    advice: "Import a PKCS#12 bundle in Settings › Installation.")))
+                    advice: "Import a .p12 in Settings › Installation.")))
             appendSkipped(["Hostname", "DNS resolution", "Local server", "TLS handshake"],
                           reason: "No certificate to test.")
             return
@@ -200,7 +200,7 @@ final class InstallDiagnostics: ObservableObject {
                     detail: error.localizedDescription,
                     advice: "The certificate was rejected for this hostname. Check that it is "
                           + "issued by a publicly trusted CA, that it covers \(hostname) exactly, "
-                          + "that it has not expired, and that the PKCS#12 bundle includes any "
+                          + "that it has not expired, and that the .p12 includes any "
                           + "intermediate certificates."))
         }
     }

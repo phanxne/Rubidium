@@ -42,7 +42,7 @@ struct ImportCertificateSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    filePicker(title: "Certificate",
+                    filePicker(title: "Certificate (.p12)",
                                systemImage: "key.fill",
                                url: identityURL) { pickingIdentity = true }
 

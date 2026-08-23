@@ -1,0 +1,4 @@
+[submodule "Vendor/zsign"]
+	path = Vendor/zsign
+	url = https://github.com/zhlynn/zsign.git
+	branch = master
