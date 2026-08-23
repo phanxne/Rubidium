@@ -204,6 +204,8 @@ final class CertificateStore: ObservableObject {
         stack.saveViewContext()
         reload()
 
+        SideloadStatsStore.shared.recordCertificateImport()
+
         guard let created = certificates.first(where: { $0.id == id }) else {
             throw CertificateStoreError.saveFailed
         }

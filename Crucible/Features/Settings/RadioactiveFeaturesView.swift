@@ -62,6 +62,13 @@ struct RadioactiveFeaturesView: View {
                 Section {
                     ForEach(group.features) { feature in
                         row(for: feature)
+
+                        // A meta feature is not a gate - it is a place to go.
+                        // The link only appears once armed, so the screen and
+                        // the switch never disagree about whether it is on.
+                        if radioactive.isOn(feature) {
+                            destination(for: feature)
+                        }
                     }
                 } header: {
                     Text(group.rawValue)
@@ -82,6 +89,28 @@ struct RadioactiveFeaturesView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Disarms every radioactive feature. Your other settings are untouched.")
+        }
+    }
+
+    /// The screen an armed meta feature opens, when it has one.
+    @ViewBuilder private func destination(for feature: RadioactiveFeature) -> some View {
+        switch feature {
+        case .achievements:
+            NavigationLink {
+                AchievementsScreen()
+            } label: {
+                Label("Open Achievements", systemImage: "chevron.right.circle")
+                    .font(.callout.weight(.medium))
+            }
+        case .leaderboards:
+            NavigationLink {
+                LeaderboardsScreen()
+            } label: {
+                Label("Open Leaderboards", systemImage: "chevron.right.circle")
+                    .font(.callout.weight(.medium))
+            }
+        default:
+            EmptyView()
         }
     }
 

@@ -98,6 +98,13 @@ final class SignJob: ObservableObject {
                                            sourceName: item.sourceName)
             }
 
+            // A dry run produces no output and is not a sign, so it must not
+            // count toward records or achievements.
+            if !result.wasDryRun {
+                SideloadStatsStore.shared.recordSign(bytes: fileSize(of: result.outputIPA),
+                                                     duration: result.duration)
+            }
+
             state = .succeeded(SigningSummary(outputURL: result.outputIPA,
                                               bundleCount: result.bundles.count,
                                               mutationCount: result.mutations.count,
@@ -117,6 +124,13 @@ final class SignJob: ObservableObject {
     }
 
     /// Writes the log to a file for sharing out of the app.
+    private func fileSize(of url: URL?) -> Int64 {
+        guard let url,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        else { return 0 }
+        return (attributes[.size] as? Int64) ?? 0
+    }
+
     func exportLog() -> URL? {
         guard !fullLogText.isEmpty else { return nil }
         let stamp = ISO8601DateFormatter().string(from: Date())

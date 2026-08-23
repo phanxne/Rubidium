@@ -64,7 +64,10 @@ struct RitualGate: View {
         }
     }
 
-    private func advance() { index += 1 }
+    private func advance() {
+        SideloadStatsStore.shared.recordRitual()
+        index += 1
+    }
 }
 
 // MARK: - Shared chrome

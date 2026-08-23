@@ -269,7 +269,8 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
     /// silently does nothing is worse than one that says so.
     var isImplemented: Bool {
         switch self {
-        case .jerkToInstall, .batteryTax, .thermalThrottle: return true
+        case .jerkToInstall, .batteryTax, .thermalThrottle,
+             .achievements, .leaderboards: return true
         default: return false
         }
     }

@@ -22,6 +22,8 @@ struct CrucibleApp: App {
     // relationship exists between these stores.
     @StateObject private var installer = InstallCoordinator()
     @StateObject private var radioactive = RadioactiveStore()
+    @StateObject private var sideloadStats = SideloadStatsStore.shared
+    @StateObject private var achievements = SideloadAchievementStore()
 
     init() {
         // A sign that was killed mid-run leaves an extracted IPA behind, which
@@ -41,6 +43,8 @@ struct CrucibleApp: App {
             RootTabView()
                 .environmentObject(theme)
                 .environmentObject(radioactive)
+                .environmentObject(sideloadStats)
+                .environmentObject(achievements)
                 .environmentObject(certificates)
                 .environmentObject(library)
                 .environmentObject(sources)

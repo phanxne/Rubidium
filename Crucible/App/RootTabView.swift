@@ -18,8 +18,11 @@ import UIKit
 ///   - a tall top inset         -> Dynamic Island
 ///   - anything else with a top -> a notch
 ///
-/// Read once at launch. The insets are stable for the life of the process, and
-/// looking them up per render would mean touching UIWindow from a view body.
+/// Resolved once and cached on the main actor. It must NOT be a plain
+/// `static let`: that is a global initialised through dispatch_once, and
+/// reaching UIApplication from inside it during the first view body deadlocks
+/// on the once token (EXC_BREAKPOINT in _dispatch_once_wait). A main-actor
+/// cache gets the same read-once behaviour without a global initialiser.
 enum DeviceChassis {
     case homeButton
     case notch
@@ -33,9 +36,16 @@ enum DeviceChassis {
         }
     }
 
-    static let current: DeviceChassis = detect()
+    @MainActor private static var cached: DeviceChassis?
 
-    private static func detect() -> DeviceChassis {
+    @MainActor static var current: DeviceChassis {
+        if let cached { return cached }
+        let resolved = detect()
+        cached = resolved
+        return resolved
+    }
+
+    @MainActor private static func detect() -> DeviceChassis {
         let insets = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
@@ -56,7 +66,39 @@ enum DeviceChassis {
 
 struct RootTabView: View {
 
+    @EnvironmentObject private var radioactive: RadioactiveStore
+    @EnvironmentObject private var sideloadStats: SideloadStatsStore
+    @EnvironmentObject private var achievements: SideloadAchievementStore
+
+    /// Mirrors the store's published value into local state.
+    ///
+    /// Binding the cover straight to `$achievements.newlyUnlocked` builds a
+    /// dependency cycle here - this same view also writes that property from
+    /// `onReceive` - and SwiftUI resolves it by simply never presenting
+    /// (AttributeGraph logs the cycle and moves on). Reading it into @State
+    /// makes the write and the read two separate passes.
+    @State private var celebrating: SideloadAchievement?
+
     var body: some View {
+        tabs
+            // Evaluated here rather than on the achievements screen: progress
+            // moves while signing, which happens on another tab, and an unlock
+            // nobody is looking at is not an unlock.
+            .onReceive(sideloadStats.$stats) { stats in
+                guard radioactive.isOn(.achievements) else { return }
+                achievements.evaluate(
+                    SideloadAchievementEngine.evaluate(
+                        stats: stats, armedRadioactive: radioactive.activeCount))
+            }
+            .onReceive(achievements.$newlyUnlocked) { celebrating = $0 }
+            .fullScreenCover(item: $celebrating) { achievement in
+                AchievementCelebration(achievement: achievement) {
+                    achievements.clearCelebration()
+                }
+            }
+    }
+
+    private var tabs: some View {
         TabView {
             SourcesTab()
                 .tabItem { Label("Sources", systemImage: "square.stack.3d.up") }

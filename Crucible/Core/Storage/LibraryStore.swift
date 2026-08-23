@@ -100,6 +100,7 @@ final class LibraryStore: ObservableObject {
     /// Copies an .ipa chosen in Files into the Library as an unsigned original.
     @discardableResult
     func importIPA(from url: URL, sourceName: String? = nil) throws -> LibraryItem {
+        SideloadStatsStore.shared.recordImport()
         guard url.pathExtension.lowercased() == "ipa" else {
             throw LibraryStoreError.notAnIPA
         }
