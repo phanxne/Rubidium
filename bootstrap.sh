@@ -105,6 +105,6 @@ echo
 echo "  Next:  open Crucible.xcodeproj"
 echo
 echo "  Set your development team on the Crucible target before building to a device."
-echo "  Crucible signs OTHER apps with your imported .p12; Xcode still needs its own"
-echo "  signing identity to install Crucible itself. These are unrelated."
+echo "  Crucible signs OTHER apps with the certificate you import into it; Xcode still"
+echo "  needs its own signing identity to install Crucible itself. These are unrelated."
 echo

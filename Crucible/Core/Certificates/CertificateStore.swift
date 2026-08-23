@@ -42,6 +42,9 @@ struct StoredCertificate: Identifiable, Equatable, Sendable {
     let expirationDate: Date?
     let createdAt: Date
     let keychainAccount: String
+    /// Wrapper the identity was imported in, which decides the filename its key
+    /// is staged under at sign time.
+    let format: SigningIdentityFormat
     let profileFilename: String
     let provisionedDeviceCount: Int
     let entitlementKeys: [String]
@@ -76,7 +79,7 @@ final class CertificateStore: ObservableObject {
 
     @Published private(set) var certificates: [StoredCertificate] = []
 
-    /// Raised at import when the p12's certificate is not listed in the
+    /// Raised at import when the identity's certificate is not listed in the
     /// profile's DeveloperCertificates. Not fatal - the user may have a reason -
     /// but it is the single most common cause of a confusing signing failure.
     @Published var lastImportWarning: String?
@@ -104,6 +107,9 @@ final class CertificateStore: ObservableObject {
                 expirationDate: row.expirationDate,
                 createdAt: row.createdAt,
                 keychainAccount: row.keychainAccount,
+                // Identities imported before Crucible read anything but a p12
+                // have no recorded format, and were all p12s.
+                format: row.keyFormat.flatMap(SigningIdentityFormat.init(rawValue:)) ?? .pkcs12,
                 profileFilename: row.profileFilename,
                 provisionedDeviceCount: Int(row.provisionedDeviceCount),
                 entitlementKeys: decodeEntitlementKeys(row.entitlementsJSON),
@@ -133,25 +139,39 @@ final class CertificateStore: ObservableObject {
 
     // MARK: Importing
 
+    /// Imports one signing identity and the profile it signs against.
+    ///
+    /// `identityURL` is whatever file the user actually has - a .p12, a PEM
+    /// bundle, or a bare private key. When it carries no certificate of its own
+    /// the profile supplies one, so the user is never forced to produce a .p12.
     @discardableResult
-    func importPair(p12URL: URL,
-                    password: String,
-                    profileURL: URL) throws -> StoredCertificate {
+    func importIdentity(identityURL: URL,
+                        password: String,
+                        profileURL: URL) throws -> StoredCertificate {
 
         // Read both files before writing anything, so a failure leaves no
         // half-imported state behind.
-        let p12Data = try readSecurityScoped(p12URL)
+        let identityData = try readSecurityScoped(identityURL)
         let profileData = try readSecurityScoped(profileURL)
 
-        let contents = try P12Importer.inspect(data: p12Data, password: password)
+        let identity = try CertificateImporter.inspect(data: identityData, password: password)
         let profile = try ProvisioningProfile.parse(data: profileData)
 
-        lastImportWarning = mismatchWarning(certificate: contents, profile: profile)
+        // Prefer whichever of the supplied certificates the profile actually
+        // authorises - a PEM bundle usually carries the WWDR intermediate as
+        // well, and picking that one would name the identity after Apple.
+        let leaf = identity.certificateDERs.first { profile.developerCertificates.contains($0) }
+            ?? identity.certificateDERs.first
+
+        lastImportWarning = mismatchWarning(identity: identity, profile: profile)
 
         let id = UUID()
         let account = id.uuidString
 
-        try KeychainStore.store(p12Data: p12Data, password: password, account: account)
+        try KeychainStore.store(keyData: identity.keyData,
+                                certificateDER: leaf,
+                                password: password,
+                                account: account)
 
         let profileFilename = "\(id.uuidString).mobileprovision"
         let storedProfileURL = Paths.profiles.appendingPathComponent(profileFilename)
@@ -167,8 +187,11 @@ final class CertificateStore: ObservableObject {
         row.id = id
         // Prefer the profile's name - it is what the user chose in the portal -
         // and fall back to the certificate's common name.
-        row.name = profile.name.isEmpty ? contents.commonName : profile.name
-        row.teamIdentifier = profile.teamIdentifier ?? contents.teamIdentifierHint
+        let commonName = leaf.flatMap(CertificateImporter.commonName(ofCertificateDER:))
+        row.name = profile.name.isEmpty ? (commonName ?? "Unnamed Certificate") : profile.name
+        row.keyFormat = identity.format.rawValue
+        row.teamIdentifier = profile.teamIdentifier
+            ?? commonName.flatMap(CertificateImporter.teamIdentifier(fromCommonName:))
         row.appIdentifier = profile.applicationIdentifier
         row.expirationDate = profile.expirationDate
         row.createdAt = Date()
@@ -224,10 +247,13 @@ final class CertificateStore: ObservableObject {
 
     /// Pulls the secrets out of the Keychain for one signing run.
     func material(for certificate: StoredCertificate) throws -> CertificateMaterial {
-        let (p12, password) = try KeychainStore.material(account: certificate.keychainAccount)
+        let (key, certificateDER, password) =
+            try KeychainStore.material(account: certificate.keychainAccount)
         let profileData = try Data(contentsOf: certificate.profileURL)
         return CertificateMaterial(displayName: certificate.name,
-                                   p12Data: p12,
+                                   keyData: key,
+                                   keyFileExtension: certificate.format.keyFileExtension,
+                                   certificateDER: certificateDER,
                                    password: password,
                                    profileData: profileData)
     }
@@ -246,20 +272,24 @@ final class CertificateStore: ObservableObject {
         return try Data(contentsOf: url)
     }
 
-    /// Checks the imported certificate against the profile's authorised list.
+    /// Checks the imported certificates against the profile's authorised list.
     ///
-    /// A mismatched .p12/.mobileprovision pair is the most common cause of an
-    /// otherwise inexplicable signing failure, and it is cheap to detect here
+    /// A mismatched identity/.mobileprovision pair is the most common cause of
+    /// an otherwise inexplicable signing failure, and it is cheap to detect here
     /// rather than after a 60-second sign.
-    private func mismatchWarning(certificate: P12Contents,
+    ///
+    /// An identity that arrived as a bare private key has nothing to compare, and
+    /// is not suspicious: zsign will pair it against the profile's own
+    /// certificates at sign time, which is the same check one step later.
+    private func mismatchWarning(identity: ImportedIdentity,
                                  profile: ProvisioningProfile) -> String? {
         let authorized = profile.developerCertificates
-        guard !authorized.isEmpty else { return nil }
-        guard !authorized.contains(certificate.certificateData) else { return nil }
+        guard !authorized.isEmpty, !identity.certificateDERs.isEmpty else { return nil }
+        guard !identity.certificateDERs.contains(where: authorized.contains) else { return nil }
 
         return "This certificate is not listed in the provisioning profile, so signing "
-             + "will probably fail. Check that the .p12 and .mobileprovision come from "
-             + "the same Apple Developer account."
+             + "will probably fail. Check that the certificate and .mobileprovision come "
+             + "from the same Apple Developer account."
     }
 
     private func encodeEntitlementKeys(_ keys: [String]) -> String? {

@@ -49,10 +49,17 @@ struct SignProgress: Sendable {
 // MARK: - Inputs and outputs
 
 /// The signing material for one run. Held in memory only for the duration of
-/// the sign; the p12 and password come from the Keychain.
+/// the sign; the identity and its password come from the Keychain.
 struct CertificateMaterial: Sendable {
     let displayName: String
-    let p12Data: Data
+    /// The identity file zsign is given as `-k`: a p12, a PEM bundle or a bare
+    /// private key, exactly as the user imported it.
+    let keyData: Data
+    let keyFileExtension: String
+    /// DER certificate for zsign's `-c`. `nil` when the identity arrived without
+    /// one, in which case zsign takes the matching certificate out of the
+    /// provisioning profile instead.
+    let certificateDER: Data?
     let password: String
     let profileData: Data
 }
@@ -147,10 +154,21 @@ actor SigningService {
         // zsign takes file paths, so the certificate has to touch the disk. It
         // lands in the scratch directory, which is removed on every exit path,
         // and never in a location the user or another app can reach.
-        let p12URL = materialDir.appendingPathComponent("certificate.p12")
+        let keyURL = materialDir
+            .appendingPathComponent("identity.\(request.certificate.keyFileExtension)")
         let profileURL = materialDir.appendingPathComponent("profile.mobileprovision")
-        try request.certificate.p12Data.write(to: p12URL, options: .completeFileProtection)
+        try request.certificate.keyData.write(to: keyURL, options: .completeFileProtection)
         try request.certificate.profileData.write(to: profileURL, options: .completeFileProtection)
+
+        // Only staged when the identity brought its own certificate. Without it
+        // zsign pairs the key against the profile's DeveloperCertificates, which
+        // is why a bare private key is a complete import.
+        var certificateURL: URL?
+        if let der = request.certificate.certificateDER {
+            let url = materialDir.appendingPathComponent("certificate.cer")
+            try der.write(to: url, options: .completeFileProtection)
+            certificateURL = url
+        }
 
         // ------------------------------------------------------------------
         // 2. Extract
@@ -239,7 +257,8 @@ actor SigningService {
 
         let arguments = request.options.zsignArguments(
             appDirectory: appDirectory,
-            p12: p12URL,
+            key: keyURL,
+            certificate: certificateURL,
             password: request.certificate.password,
             profile: profileURL,
             resolvedBundleID: resolvedBundleID,

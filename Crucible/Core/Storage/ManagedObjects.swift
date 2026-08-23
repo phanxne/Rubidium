@@ -21,8 +21,11 @@ final class CDCertificate: NSManagedObject {
     @NSManaged var appIdentifier: String?
     @NSManaged var expirationDate: Date?
     @NSManaged var createdAt: Date
-    /// Keychain account holding the p12 blob and its password.
+    /// Keychain account holding the key file, its certificate and its password.
     @NSManaged var keychainAccount: String
+    /// Raw value of `SigningIdentityFormat`. Absent on identities imported
+    /// before Crucible accepted anything but a p12, which were all p12s.
+    @NSManaged var keyFormat: String?
     /// Filename inside `Paths.profiles`.
     @NSManaged var profileFilename: String
     @NSManaged var provisionedDeviceCount: Int32

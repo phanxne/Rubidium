@@ -162,6 +162,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.crucible.app.tests
+        # The test bundle has no Info.plist of its own and does not need one of
+        # its own; without this, codesigning the bundle fails outright and
+        # `xcodebuild test` never gets as far as running a test.
+        GENERATE_INFOPLIST_FILE: YES
         SWIFT_OBJC_BRIDGING_HEADER: Crucible/Bridge/Crucible-Bridging-Header.h
         HEADER_SEARCH_PATHS:
           - "$(inherited)"

@@ -2,9 +2,10 @@
 //  KeychainStore.swift
 //  Crucible
 //
-//  Keychain storage for the .p12 blob and its password.
+//  Keychain storage for a signing identity: the key file, the certificate
+//  that pairs with it, and the password that unlocks the key.
 //
-//  Both are stored as kSecClassGenericPassword with
+//  All are stored as kSecClassGenericPassword with
 //  kSecAttrAccessibleWhenUnlockedThisDeviceOnly:
 //    - ThisDeviceOnly keeps the certificate out of iCloud Keychain and device
 //      backups, so an exported backup cannot leak a signing identity.
@@ -38,22 +39,45 @@ enum KeychainError: LocalizedError {
 
 enum KeychainStore {
 
-    private static let p12Service      = "app.crucible.certificate.p12"
+    // Named for the p12 it used to be able to hold only. Renaming the service
+    // would strand every identity imported before Crucible learned the other
+    // formats, and the name is not visible anywhere a user looks.
+    private static let keyService      = "app.crucible.certificate.p12"
+    private static let certService     = "app.crucible.certificate.cert"
     private static let passwordService = "app.crucible.certificate.password"
 
     // MARK: - Write
 
-    /// Stores a certificate and its password under one account identifier.
+    /// Stores one signing identity under a single account identifier.
     /// Overwrites any existing entry for that account.
-    static func store(p12Data: Data, password: String, account: String) throws {
-        try set(data: p12Data, service: p12Service, account: account)
+    ///
+    /// `certificateDER` is optional: an identity imported as a bare private key
+    /// takes its certificate from the provisioning profile at sign time.
+    static func store(keyData: Data,
+                      certificateDER: Data?,
+                      password: String,
+                      account: String) throws {
+        try set(data: keyData, service: keyService, account: account)
         try set(data: Data(password.utf8), service: passwordService, account: account)
+
+        if let certificateDER {
+            try set(data: certificateDER, service: certService, account: account)
+        } else {
+            // Clear any certificate left by a previous import on this account,
+            // so a re-import can genuinely drop back to the profile's copy.
+            deleteRaw(service: certService, account: account)
+        }
     }
 
     // MARK: - Read
 
-    static func p12Data(account: String) throws -> Data {
-        try get(service: p12Service, account: account)
+    static func keyData(account: String) throws -> Data {
+        try get(service: keyService, account: account)
+    }
+
+    /// `nil` when the identity was imported without a certificate of its own.
+    static func certificateDER(account: String) -> Data? {
+        try? get(service: certService, account: account)
     }
 
     static func password(account: String) throws -> String {
@@ -64,15 +88,17 @@ enum KeychainStore {
         return string
     }
 
-    /// Both halves at once, for handing to the signing pipeline.
-    static func material(account: String) throws -> (p12: Data, password: String) {
-        (try p12Data(account: account), try password(account: account))
+    /// Everything the signing pipeline needs, in one read.
+    static func material(account: String) throws -> (key: Data, certificateDER: Data?, password: String) {
+        (try keyData(account: account),
+         certificateDER(account: account),
+         try password(account: account))
     }
 
     // MARK: - Delete
 
     static func delete(account: String) {
-        for service in [p12Service, passwordService] {
+        for service in [keyService, certService, passwordService] {
             let query: [String: Any] = [
                 kSecClass as String:       kSecClassGenericPassword,
                 kSecAttrService as String: service,

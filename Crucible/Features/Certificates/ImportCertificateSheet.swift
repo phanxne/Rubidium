@@ -2,10 +2,15 @@
 //  ImportCertificateSheet.swift
 //  Crucible
 //
-//  Imports a .p12 + password + .mobileprovision as one pair.
+//  Imports a signing identity + .mobileprovision as one pair.
 //
-//  The password is validated by actually decrypting the p12 before anything is
-//  written, so a typo fails here rather than sixty seconds into a sign.
+//  The identity is whatever file the user actually has - a .p12, a PEM bundle,
+//  or a bare private key. Only the private key is required: when the file
+//  carries no certificate, zsign takes the matching one out of the profile, so
+//  nobody has to build a .p12 just to satisfy this screen.
+//
+//  The file is parsed before anything is written, so a wrong file or a mistyped
+//  password fails here rather than sixty seconds into a sign.
 //
 
 import SwiftUI
@@ -18,11 +23,11 @@ struct ImportCertificateSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var p12URL: URL?
+    @State private var identityURL: URL?
     @State private var profileURL: URL?
     @State private var password = ""
 
-    @State private var pickingP12 = false
+    @State private var pickingIdentity = false
     @State private var pickingProfile = false
 
     @State private var errorMessage: String?
@@ -30,24 +35,26 @@ struct ImportCertificateSheet: View {
     @State private var isImporting = false
 
     private var canImport: Bool {
-        p12URL != nil && profileURL != nil && !isImporting
+        identityURL != nil && profileURL != nil && !isImporting
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    filePicker(title: "Certificate (.p12)",
+                    filePicker(title: "Certificate",
                                systemImage: "key.fill",
-                               url: p12URL) { pickingP12 = true }
+                               url: identityURL) { pickingIdentity = true }
 
-                    SecureField("Certificate password", text: $password)
+                    SecureField("Password (leave blank if none)", text: $password)
                         .textContentType(.password)
                 } header: {
                     Text("Certificate")
                 } footer: {
-                    Text("Stored in the Keychain, marked this-device-only so it is never "
-                       + "written to a backup or synced to iCloud.")
+                    Text("A .p12, .pem, .key or .cer holding the private key. A password is "
+                       + "only needed if the file is encrypted.\n\nStored in the Keychain, "
+                       + "marked this-device-only so it is never written to a backup or "
+                       + "synced to iCloud.")
                 }
 
                 Section {
@@ -56,6 +63,9 @@ struct ImportCertificateSheet: View {
                                url: profileURL) { pickingProfile = true }
                 } header: {
                     Text("Provisioning profile")
+                } footer: {
+                    Text("Also supplies the certificate when the file above is a private "
+                       + "key on its own.")
                 }
 
                 if let warningMessage {
@@ -87,20 +97,23 @@ struct ImportCertificateSheet: View {
                 }
             }
             // SwiftUI's .fileImporter proved unreliable here (see
-            // DocumentPicker.swift) - a plain UIKit document picker sidesteps
-            // it, and lets the type filter go back to just the real type.
-            .sheet(isPresented: $pickingP12) {
-                DocumentPicker(contentTypes: [.pkcs12],
+            // DocumentPicker.swift) - a plain UIKit document picker sidesteps it.
+            //
+            // .data rides along because PEM keys have no system UTI at all and
+            // arrive as .pem/.key/.crt/.der, none of which LaunchServices maps
+            // to .pkcs12 or .x509Certificate. The file is classified by its
+            // contents at import, so widening the picker costs nothing.
+            .sheet(isPresented: $pickingIdentity) {
+                DocumentPicker(contentTypes: [.pkcs12, .x509Certificate, .data],
                               tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
-                    p12URL = urls.first
+                    identityURL = urls.first
                     errorMessage = nil
                 }
             }
             // .data rides along with .mobileProvision: another sideloading
             // tool (AltStore, SideStore, ...) commonly declares its own UTI
             // for this extension too, and LaunchServices arbitration doesn't
-            // guarantee ours wins - .p12 above doesn't need this fallback
-            // since .pkcs12 is a real system type, not a custom declaration.
+            // guarantee ours wins.
             .sheet(isPresented: $pickingProfile) {
                 DocumentPicker(contentTypes: [.mobileProvision, .data],
                               tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
@@ -142,16 +155,16 @@ struct ImportCertificateSheet: View {
     // MARK: Import
 
     private func performImport() {
-        guard let p12URL, let profileURL else { return }
+        guard let identityURL, let profileURL else { return }
 
         isImporting = true
         errorMessage = nil
         warningMessage = nil
 
         do {
-            try certificates.importPair(p12URL: p12URL,
-                                        password: password,
-                                        profileURL: profileURL)
+            try certificates.importIdentity(identityURL: identityURL,
+                                            password: password,
+                                            profileURL: profileURL)
 
             if let warning = certificates.lastImportWarning {
                 // Imported, but flag the mismatch rather than dismissing silently.

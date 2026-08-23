@@ -187,6 +187,76 @@ struct SigningOptions: Codable, Equatable, Sendable {
     static let `default` = SigningOptions()
 }
 
+// MARK: - Decoding
+
+extension SigningOptions {
+
+    /// Decoded key by key instead of by the synthesized initialiser.
+    ///
+    /// Swift's synthesized `init(from:)` treats a non-optional property as a
+    /// required key even when it carries a default, so adding one option here
+    /// would make every defaults file, preset and per-app override written
+    /// before it fail to decode - and a thrown error at that point silently
+    /// resets the user's whole configuration. Reading each key through
+    /// `decodeIfPresent` and falling back to the property's own default is what
+    /// makes an older file, up to and including `{}`, still decode.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let fallback = SigningOptions()
+
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) throws -> T {
+            try container.decodeIfPresent(T.self, forKey: key) ?? fallback
+        }
+
+        // Optionals decode straight through: absent and null mean the same
+        // thing for these, which is "leave the IPA's own value alone".
+        bundleIdentifier       = try container.decodeIfPresent(String.self, forKey: .bundleIdentifier)
+        displayName            = try container.decodeIfPresent(String.self, forKey: .displayName)
+        bundleVersion          = try container.decodeIfPresent(String.self, forKey: .bundleVersion)
+        customEntitlementsPath = try container.decodeIfPresent(String.self, forKey: .customEntitlementsPath)
+        replacementIconPath    = try container.decodeIfPresent(String.self, forKey: .replacementIconPath)
+        forcedInterfaceStyle   = try container.decodeIfPresent(InterfaceStyle.self, forKey: .forcedInterfaceStyle)
+        minimumOSVersion       = try container.decodeIfPresent(String.self, forKey: .minimumOSVersion)
+
+        randomizeBundleIdentifier  = try value(.randomizeBundleIdentifier, fallback.randomizeBundleIdentifier)
+        randomizeDisplayName       = try value(.randomizeDisplayName, fallback.randomizeDisplayName)
+
+        enableFileSharing          = try value(.enableFileSharing, fallback.enableFileSharing)
+        enableProMotion            = try value(.enableProMotion, fallback.enableProMotion)
+        enableGameMode             = try value(.enableGameMode, fallback.enableGameMode)
+        enableIPadFullscreen       = try value(.enableIPadFullscreen, fallback.enableIPadFullscreen)
+        enableLiquidGlass          = try value(.enableLiquidGlass, fallback.enableLiquidGlass)
+
+        removeProvisioningProfile  = try value(.removeProvisioningProfile, fallback.removeProvisioningProfile)
+        removeURLSchemes           = try value(.removeURLSchemes, fallback.removeURLSchemes)
+        removeAppExtensions        = try value(.removeAppExtensions, fallback.removeAppExtensions)
+        removeWatchApp             = try value(.removeWatchApp, fallback.removeWatchApp)
+        removeSupportedDevices     = try value(.removeSupportedDevices, fallback.removeSupportedDevices)
+        removeDeviceCapabilities   = try value(.removeDeviceCapabilities, fallback.removeDeviceCapabilities)
+        removeATSRestrictions      = try value(.removeATSRestrictions, fallback.removeATSRestrictions)
+        removeMetadataJunk         = try value(.removeMetadataJunk, fallback.removeMetadataJunk)
+
+        plistOverrides             = try value(.plistOverrides, fallback.plistOverrides)
+        removedPlistKeys           = try value(.removedPlistKeys, fallback.removedPlistKeys)
+        forceLocalize              = try value(.forceLocalize, fallback.forceLocalize)
+
+        injectedTweakIDs           = try value(.injectedTweakIDs, fallback.injectedTweakIDs)
+        removedDylibNames          = try value(.removedDylibNames, fallback.removedDylibNames)
+        injectWeakly               = try value(.injectWeakly, fallback.injectWeakly)
+        injectIntoExtensions       = try value(.injectIntoExtensions, fallback.injectIntoExtensions)
+        replaceSubstrateWithElleKit = try value(.replaceSubstrateWithElleKit, fallback.replaceSubstrateWithElleKit)
+
+        adhocSign                  = try value(.adhocSign, fallback.adhocSign)
+        sha256Only                 = try value(.sha256Only, fallback.sha256Only)
+        compressionLevel           = try value(.compressionLevel, fallback.compressionLevel)
+        verboseLogging             = try value(.verboseLogging, fallback.verboseLogging)
+
+        installAfterSigning        = try value(.installAfterSigning, fallback.installAfterSigning)
+        deleteSignedAfterInstall   = try value(.deleteSignedAfterInstall, fallback.deleteSignedAfterInstall)
+        dryRun                     = try value(.dryRun, fallback.dryRun)
+    }
+}
+
 // MARK: - Plist overrides
 
 /// One arbitrary `Info.plist` edit.
@@ -285,13 +355,18 @@ extension SigningOptions {
     ///
     /// - Parameters:
     ///   - appDirectory: the `.app` inside the extracted `Payload/`.
-    ///   - p12: certificate file on disk (written to a temporary location).
-    ///   - password: the p12 password.
+    ///   - key: identity file on disk (written to a temporary location) - a
+    ///     p12, a PEM bundle or a bare private key.
+    ///   - certificate: DER/PEM certificate on disk, when the identity did not
+    ///     carry one. Omitted, zsign takes the certificate that pairs with the
+    ///     key out of the provisioning profile.
+    ///   - password: the password that unlocks `key`, or "" when it has none.
     ///   - profile: the `.mobileprovision` on disk.
     ///   - resolvedBundleID: bundle ID after randomisation has been applied.
     ///   - resolvedDisplayName: display name after randomisation has been applied.
     func zsignArguments(appDirectory: URL,
-                        p12: URL,
+                        key: URL,
+                        certificate: URL? = nil,
                         password: String,
                         profile: URL,
                         resolvedBundleID: String?,
@@ -299,7 +374,10 @@ extension SigningOptions {
                         injectedDylibs: [URL]) -> [String] {
         var arguments: [String] = []
 
-        arguments += ["-k", p12.path]
+        arguments += ["-k", key.path]
+        if let certificate {
+            arguments += ["-c", certificate.path]
+        }
         arguments += ["-p", password]
         arguments += ["-m", profile.path]
 
@@ -348,7 +426,7 @@ extension SigningOptions {
         return arguments
     }
 
-    /// argv with the p12 password replaced, for display in the log UI.
+    /// argv with the identity password replaced, for display in the log UI.
     func redactedArguments(_ arguments: [String]) -> [String] {
         var redacted = arguments
         if let index = redacted.firstIndex(of: "-p"), index + 1 < redacted.count {

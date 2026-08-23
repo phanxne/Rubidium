@@ -13,7 +13,8 @@ first time — use Xcode or an existing AltStore/SideStore for the initial insta
 **All four phases are implemented.** What works today:
 
 - zsign vendored and bridged to Swift, with full log capture
-- Certificate + provisioning profile import, Keychain storage, expiry dashboard
+- Certificate + provisioning profile import (`.p12`, PEM bundle or bare private
+  key), Keychain storage, expiry dashboard
 - Repositories: add AltStore/SideStore sources, browse and search apps across
   all of them, app detail with screenshots and version history, download into
   the Library
@@ -50,7 +51,7 @@ xcframework — then generates the Xcode project.
 Set your development team on the `Crucible` target before building to a device.
 
 > This is Xcode's own signing identity for installing Crucible itself. It is
-> unrelated to the `.p12` you import *into* Crucible to sign other apps.
+> unrelated to the certificate you import *into* Crucible to sign other apps.
 
 ### Run the bridge tests first
 
@@ -87,7 +88,7 @@ Crucible/
   Core/
     Signing/    SigningService, SigningOptions(+Store), IPAMutator, MachOScanner,
                 DebExtractor, Decompressor, TweakStore, ElleKitSwapper
-    Certificates/  Keychain, .p12 import, .mobileprovision parsing
+    Certificates/  Keychain, identity import (.p12/PEM/key), .mobileprovision parsing
     Sources/    AltStore schema, fetching, image cache, downloads
     Install/    LocalHTTPSServer, ManifestBuilder, TLS identity, diagnostics
     Storage/    Core Data stack, Paths, LibraryStore, InstalledStore
@@ -255,5 +256,5 @@ Feather was an architectural reference only.
 ## Non-goals
 
 No custom Mach-O or CMS signing implementation — zsign only. No Apple Developer
-Portal API integration; you supply your own `.p12` and `.mobileprovision`. No
+Portal API integration; you supply your own certificate and `.mobileprovision`. No
 App Store distribution path, no telemetry, no cert auto-renewal.

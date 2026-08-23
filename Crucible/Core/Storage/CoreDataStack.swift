@@ -54,7 +54,8 @@ final class CoreDataStack {
         container.loadPersistentStores { _, error in
             if let error {
                 // A corrupt store must not brick the app: the only truly
-                // irreplaceable data (the p12 and its password) lives in the
+                // irreplaceable data (the signing identity and its password)
+                // lives in the
                 // Keychain, and repositories re-fetch. Rebuild and carry on.
                 assertionFailure("Core Data load failed: \(error)")
                 Self.destroyStore()
@@ -108,6 +109,7 @@ final class CoreDataStack {
             attribute("expirationDate",        .dateAttributeType,   optional: true),
             attribute("createdAt",             .dateAttributeType),
             attribute("keychainAccount",       .stringAttributeType),
+            attribute("keyFormat",             .stringAttributeType, optional: true),
             attribute("profileFilename",       .stringAttributeType),
             attribute("provisionedDeviceCount", .integer32AttributeType, defaultValue: 0),
             attribute("entitlementsJSON",      .stringAttributeType, optional: true),

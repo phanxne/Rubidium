@@ -12,15 +12,18 @@ import XCTest
 final class SigningArgumentTests: XCTestCase {
 
     private let appDirectory = URL(fileURLWithPath: "/tmp/Payload/Example.app")
-    private let p12 = URL(fileURLWithPath: "/tmp/certificate.p12")
+    private let key = URL(fileURLWithPath: "/tmp/identity.p12")
+    private let certificate = URL(fileURLWithPath: "/tmp/certificate.cer")
     private let profile = URL(fileURLWithPath: "/tmp/profile.mobileprovision")
 
     private func arguments(_ options: SigningOptions,
+                           certificate: URL? = nil,
                            bundleID: String? = nil,
                            displayName: String? = nil,
                            dylibs: [URL] = []) -> [String] {
         options.zsignArguments(appDirectory: appDirectory,
-                               p12: p12,
+                               key: key,
+                               certificate: certificate,
                                password: "hunter2",
                                profile: profile,
                                resolvedBundleID: bundleID,
@@ -34,11 +37,26 @@ final class SigningArgumentTests: XCTestCase {
         let argv = arguments(.default)
 
         XCTAssertEqual(argv[0], "-k")
-        XCTAssertEqual(argv[1], p12.path)
+        XCTAssertEqual(argv[1], key.path)
         XCTAssertTrue(argv.contains("-m"))
         XCTAssertTrue(argv.contains(profile.path))
         XCTAssertEqual(argv.last, appDirectory.path,
                        "The path to sign must be the final positional argument.")
+    }
+
+    /// A bare private key is a complete identity: zsign pairs it against the
+    /// profile's DeveloperCertificates, so `-c` must not be invented here.
+    func testOmitsCertificateFlagWhenTheIdentityCarriesItsOwn() {
+        XCTAssertFalse(arguments(.default).contains("-c"))
+    }
+
+    func testPassesTheCertificateFileWhenOneWasStagedSeparately() {
+        let argv = arguments(.default, certificate: certificate)
+
+        guard let index = argv.firstIndex(of: "-c") else {
+            return XCTFail("Expected -c when a certificate file was staged.")
+        }
+        XCTAssertEqual(argv[index + 1], certificate.path)
     }
 
     func testOmitsIdentityFlagsWhenNothingIsBeingChanged() {
