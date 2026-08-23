@@ -12,8 +12,9 @@
 //  work no matter how it is presented.
 //
 //  The workable arrangement is a genuinely CA-signed certificate for a real
-//  domain whose public DNS A record points at 127.0.0.1. The user owns the
-//  domain and supplies the certificate here.
+//  domain whose public DNS A record points at 127.0.0.1. That can either be a
+//  domain the user owns and supplies a certificate for, or the shared one from
+//  backloop.dev - see BackloopProvisioner. Both end up here as the same p12.
 //
 
 import Foundation
@@ -74,6 +75,8 @@ final class TLSIdentityStore: ObservableObject {
         static let hostname = "install.tls.hostname"
         static let commonName = "install.tls.commonName"
         static let importedAt = "install.tls.importedAt"
+        static let isShared = "install.tls.isShared"
+        static let expiresAt = "install.tls.expiresAt"
     }
 
     private static let keychainAccount = "app.crucible.tls.server"
@@ -89,6 +92,15 @@ final class TLSIdentityStore: ObservableObject {
     @Published private(set) var commonName: String?
     @Published private(set) var importedAt: Date?
 
+    /// True when the identity came from backloop.dev rather than the user. Kept
+    /// so the UI can say whose certificate this is, and so a stale shared one
+    /// can be refreshed silently while a user's own is never touched.
+    @Published private(set) var isShared: Bool
+
+    /// Leaf expiry, when known. Only recorded for the shared certificate, which
+    /// is the one Crucible is responsible for renewing.
+    @Published private(set) var expiresAt: Date?
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -96,6 +108,17 @@ final class TLSIdentityStore: ObservableObject {
         self.hostname = defaults.string(forKey: Key.hostname) ?? ""
         self.commonName = defaults.string(forKey: Key.commonName)
         self.importedAt = defaults.object(forKey: Key.importedAt) as? Date
+        self.isShared = defaults.bool(forKey: Key.isShared)
+        self.expiresAt = defaults.object(forKey: Key.expiresAt) as? Date
+    }
+
+    /// A shared certificate within a day of expiry, or already past it. The
+    /// published pair rotates about weekly, so this is routine rather than an
+    /// error state.
+    var sharedCertificateNeedsRefresh: Bool {
+        guard isShared else { return false }
+        guard let expiresAt else { return true }
+        return expiresAt.timeIntervalSinceNow < 24 * 60 * 60
     }
 
     var isConfigured: Bool {
@@ -131,8 +154,12 @@ final class TLSIdentityStore: ObservableObject {
 
         commonName = identity.commonName
         importedAt = Date()
+        isShared = false
+        expiresAt = nil
         defaults.set(identity.commonName, forKey: Key.commonName)
         defaults.set(importedAt, forKey: Key.importedAt)
+        defaults.set(false, forKey: Key.isShared)
+        defaults.removeObject(forKey: Key.expiresAt)
 
         // Pre-fill the hostname from the certificate when the user has not set
         // one; a wildcard leaf still needs a concrete subdomain, so only take
@@ -144,13 +171,64 @@ final class TLSIdentityStore: ObservableObject {
         return identity.commonName
     }
 
+    /// Fetches the shared backloop.dev certificate and adopts it.
+    ///
+    /// This is the zero-setup path: the hostname it configures already resolves
+    /// to 127.0.0.1 for everyone, so there is no domain to buy and no DNS record
+    /// to add. A certificate the user imported themselves is left alone unless
+    /// they ask for this explicitly - `importBundle` clears `isShared`, and the
+    /// automatic refresh below only ever touches a shared one.
+    @discardableResult
+    func adoptSharedCertificate() async throws -> String {
+        let backloop = try await BackloopProvisioner.fetch()
+
+        // Validate before storing, so a bad download cannot replace a working
+        // certificate with one that will fail at handshake time.
+        let identity = try Self.parse(data: backloop.p12Data, password: backloop.password)
+
+        try KeychainStore.storeRaw(data: backloop.p12Data,
+                                   service: Self.p12Service,
+                                   account: Self.keychainAccount)
+        try KeychainStore.storeRaw(data: Data(backloop.password.utf8),
+                                   service: Self.passwordService,
+                                   account: Self.keychainAccount)
+
+        hostname = backloop.hostname
+        commonName = identity.commonName
+        importedAt = Date()
+        isShared = true
+        expiresAt = backloop.expiresAt
+
+        defaults.set(identity.commonName, forKey: Key.commonName)
+        defaults.set(importedAt, forKey: Key.importedAt)
+        defaults.set(true, forKey: Key.isShared)
+        defaults.set(backloop.expiresAt, forKey: Key.expiresAt)
+
+        return identity.commonName
+    }
+
+    /// Re-fetches the shared certificate when it is close to expiring.
+    ///
+    /// Silent by design: this runs before an install, and a user who never
+    /// opted into managing a certificate should not be shown one expiring.
+    /// A failure here is not raised - the install proceeds and fails with the
+    /// handshake error, which is the accurate thing to report.
+    func refreshSharedCertificateIfNeeded() async {
+        guard sharedCertificateNeedsRefresh else { return }
+        try? await adoptSharedCertificate()
+    }
+
     func removeBundle() {
         KeychainStore.deleteRaw(service: Self.p12Service, account: Self.keychainAccount)
         KeychainStore.deleteRaw(service: Self.passwordService, account: Self.keychainAccount)
         commonName = nil
         importedAt = nil
+        isShared = false
+        expiresAt = nil
         defaults.removeObject(forKey: Key.commonName)
         defaults.removeObject(forKey: Key.importedAt)
+        defaults.removeObject(forKey: Key.isShared)
+        defaults.removeObject(forKey: Key.expiresAt)
     }
 
     // MARK: Loading

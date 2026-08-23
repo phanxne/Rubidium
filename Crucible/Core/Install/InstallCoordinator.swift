@@ -229,6 +229,11 @@ final class InstallCoordinator: ObservableObject {
             return job
         }
 
+        // The shared certificate rotates about weekly. Renewing it here rather
+        // than on a timer means it is always checked at the one moment it has
+        // to be valid, and never for a user who has imported their own.
+        await tls.refreshSharedCertificateIfNeeded()
+
         do {
             let identity = try tls.loadIdentity()
             let hostname = tls.trimmedHostname
@@ -373,6 +378,8 @@ final class InstallCoordinator: ObservableObject {
 
         job.set(stage: .serving)
         job.set(fraction: 0.1, detail: "Starting local server")
+
+        await context.tls.refreshSharedCertificateIfNeeded()
 
         do {
             let identity = try context.tls.loadIdentity()

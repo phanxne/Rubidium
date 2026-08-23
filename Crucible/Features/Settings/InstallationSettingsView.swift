@@ -19,6 +19,7 @@ struct InstallationSettingsView: View {
     @State private var password = ""
     @State private var errorMessage: String?
     @State private var confirmingRemoval = false
+    @State private var isProvisioning = false
 
     var body: some View {
         List {
@@ -103,11 +104,23 @@ struct InstallationSettingsView: View {
                     Text("Remove certificate")
                 }
             } else {
+                Button(action: provisionShared) {
+                    HStack {
+                        Label("Set up automatically", systemImage: "wand.and.stars")
+                        if isProvisioning {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(isProvisioning)
+
                 Button {
                     pickingBundle = true
                 } label: {
-                    Label("Import .p12", systemImage: "square.and.arrow.down")
+                    Label("Import .p12 instead", systemImage: "square.and.arrow.down")
                 }
+                .disabled(isProvisioning)
             }
 
             if let errorMessage {
@@ -118,8 +131,33 @@ struct InstallationSettingsView: View {
         } header: {
             Text("TLS certificate")
         } footer: {
-            Text("A .p12 containing the certificate, its private key and any intermediates. "
-               + "This is unrelated to the signing certificate in Settings › Certificates.")
+            if tls.commonName == nil {
+                Text("Set up automatically uses backloop.dev, a public certificate for a "
+                   + "domain that resolves to this device. Nothing to buy, nothing to "
+                   + "configure.\n\nOr import a .p12 for a domain you own. Either way, this "
+                   + "is unrelated to the signing certificate in Settings › Certificates.")
+            } else if tls.isShared {
+                Text("Using the shared backloop.dev certificate. It is renewed automatically "
+                   + "before each install.\n\nThis is unrelated to the signing certificate in "
+                   + "Settings › Certificates.")
+            } else {
+                Text("A .p12 containing the certificate, its private key and any intermediates. "
+                   + "This is unrelated to the signing certificate in Settings › Certificates.")
+            }
+        }
+    }
+
+    private func provisionShared() {
+        isProvisioning = true
+        errorMessage = nil
+
+        Task {
+            do {
+                try await tls.adoptSharedCertificate()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isProvisioning = false
         }
     }
 

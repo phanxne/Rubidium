@@ -36,7 +36,9 @@ typedef enum {
     CRZErrorWriteFile        = -8,
     CRZErrorUnsafeEntryPath  = -9,   ///< Zip-slip: entry tried to escape the destination.
     CRZErrorCancelled        = -10,
-    CRZErrorBusy             = -11   ///< Another signing operation is already running.
+    CRZErrorBusy             = -11,  ///< Another signing operation is already running.
+    CRZErrorBadPEM           = -12,  ///< A PEM certificate or key would not parse.
+    CRZErrorPKCS12Failed     = -13   ///< PKCS#12 assembly failed.
 } CRZResult;
 
 /// Human-readable name for a CRZResult. Never NULL.
@@ -142,6 +144,44 @@ int crucible_copy_app_icon(const char *archivePath,
                            const char *iconBaseName,
                            void **outBytes,
                            size_t *outLength);
+
+#pragma mark - Certificates
+
+/**
+ Packs a PEM certificate and its PEM private key into a PKCS#12 blob.
+
+ iOS will only build a SecIdentity - the thing NWProtocolTLS needs to serve
+ HTTPS - out of a PKCS#12, via SecPKCS12Import. There is no API that pairs a
+ loose certificate with a loose key without round-tripping both through the
+ Keychain. Since OpenSSL is already linked in for zsign, assembling the p12 here
+ is cheaper than that round trip and leaves nothing behind in the Keychain.
+
+ `caPEM` may be NULL; when given, every certificate in it is added to the
+ bundle's chain so the installer sees a complete path to the root.
+
+ `password` may be empty but must not be NULL - it is the passphrase the caller
+ will hand back to SecPKCS12Import.
+
+ On success `*outBytes` holds a malloc'd buffer the caller must release with
+ `crucible_free`, and `*outLength` its size.
+ */
+int crucible_pem_to_pkcs12(const char *certPEM,
+                           const char *keyPEM,
+                           const char *caPEM,
+                           const char *password,
+                           void **outBytes,
+                           size_t *outLength);
+
+/**
+ Reads a PEM certificate's notAfter as seconds since the Unix epoch.
+
+ SecCertificate exposes validity dates only through SecCertificateCopyValues,
+ which is macOS-only, and hand-rolling the ASN.1 walk to get one field is not
+ worth it when OpenSSL is already linked in.
+
+ @return CRZOk, or CRZErrorBadPEM if the certificate would not parse.
+ */
+int crucible_pem_certificate_not_after(const char *certPEM, long long *outUnixSeconds);
 
 void crucible_free(void *bytes);
 

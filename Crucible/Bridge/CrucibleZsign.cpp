@@ -25,6 +25,11 @@
 #include "unzip.h"
 #include "zip.h"
 
+#include <openssl/err.h>
+#include <openssl/pem.h>
+#include <openssl/pkcs12.h>
+#include <openssl/x509.h>
+
 // zsign.cpp is compiled with -Dmain=zsign_main. It is C++, so this declaration
 // must have C++ linkage to match the mangled symbol - do not wrap in extern "C".
 int zsign_main(int argc, char *argv[]);
@@ -323,6 +328,8 @@ extern "C" const char *crucible_zsign_error_string(int code) {
         case CRZErrorUnsafeEntryPath: return "archive contains an unsafe entry path";
         case CRZErrorCancelled:       return "cancelled";
         case CRZErrorBusy:            return "another signing operation is in progress";
+        case CRZErrorBadPEM:          return "a PEM certificate or key could not be parsed";
+        case CRZErrorPKCS12Failed:    return "could not assemble a PKCS#12 bundle";
         default:                      return "unknown error";
     }
 }
@@ -798,5 +805,140 @@ extern "C" int crucible_zip(const char *sourceDir,
     if (zipClose(archive, nullptr) != ZIP_OK && result == CRZOk) {
         result = CRZErrorWriteArchive;
     }
+    return result;
+}
+
+#pragma mark - Certificates
+
+extern "C" int crucible_pem_to_pkcs12(const char *certPEM,
+                                      const char *keyPEM,
+                                      const char *caPEM,
+                                      const char *password,
+                                      void **outBytes,
+                                      size_t *outLength) {
+    if (certPEM == nullptr || keyPEM == nullptr || password == nullptr ||
+        outBytes == nullptr || outLength == nullptr) {
+        return CRZErrorBadArguments;
+    }
+
+    *outBytes = nullptr;
+    *outLength = 0;
+
+    X509 *cert = nullptr;
+    EVP_PKEY *pkey = nullptr;
+    STACK_OF(X509) *caChain = nullptr;
+    PKCS12 *p12 = nullptr;
+    BIO *bio = nullptr;
+    int result = CRZErrorBadPEM;
+
+    bio = BIO_new_mem_buf(certPEM, -1);
+    if (bio == nullptr) { result = CRZErrorPKCS12Failed; goto cleanup; }
+    cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
+    BIO_free(bio);
+    bio = nullptr;
+    if (cert == nullptr) goto cleanup;
+
+    bio = BIO_new_mem_buf(keyPEM, -1);
+    if (bio == nullptr) { result = CRZErrorPKCS12Failed; goto cleanup; }
+    pkey = PEM_read_bio_PrivateKey(bio, nullptr, nullptr, (void *)password);
+    BIO_free(bio);
+    bio = nullptr;
+    if (pkey == nullptr) goto cleanup;
+
+    // A certificate that does not belong to this key would produce a p12 that
+    // imports cleanly and then fails the TLS handshake with nothing to point at.
+    if (!X509_check_private_key(cert, pkey)) goto cleanup;
+
+    // Intermediates are optional but nearly always necessary in practice: a
+    // leaf on its own validates on hosts that have cached the issuer and fails
+    // on ones that have not.
+    if (caPEM != nullptr && caPEM[0] != '\0') {
+        bio = BIO_new_mem_buf(caPEM, -1);
+        if (bio != nullptr) {
+            caChain = sk_X509_new_null();
+            if (caChain != nullptr) {
+                X509 *issuer = nullptr;
+                while ((issuer = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr)) != nullptr) {
+                    if (!sk_X509_push(caChain, issuer)) {
+                        X509_free(issuer);
+                        break;
+                    }
+                }
+                // Trailing parse failure just means the last block ended; the
+                // certificates already collected are still good.
+                ERR_clear_error();
+            }
+            BIO_free(bio);
+            bio = nullptr;
+        }
+    }
+
+    // 3DES rather than the OpenSSL 3 default of AES-256: SecPKCS12Import has
+    // accepted this pairing for as long as it has existed, and this blob is
+    // read back immediately by that exact API, so there is nothing to gain from
+    // a stronger cipher and a compatibility cliff to lose.
+    p12 = PKCS12_create(password,
+                        "Crucible TLS",
+                        pkey,
+                        cert,
+                        caChain,
+                        NID_pbe_WithSHA1And3_Key_TripleDES_CBC,
+                        NID_pbe_WithSHA1And3_Key_TripleDES_CBC,
+                        0, 0, 0);
+    if (p12 == nullptr) { result = CRZErrorPKCS12Failed; goto cleanup; }
+
+    bio = BIO_new(BIO_s_mem());
+    if (bio == nullptr) { result = CRZErrorPKCS12Failed; goto cleanup; }
+    if (i2d_PKCS12_bio(bio, p12) != 1) { result = CRZErrorPKCS12Failed; goto cleanup; }
+
+    {
+        char *data = nullptr;
+        long length = BIO_get_mem_data(bio, &data);
+        if (length <= 0 || data == nullptr) { result = CRZErrorPKCS12Failed; goto cleanup; }
+
+        void *buffer = malloc(static_cast<size_t>(length));
+        if (buffer == nullptr) { result = CRZErrorPKCS12Failed; goto cleanup; }
+
+        memcpy(buffer, data, static_cast<size_t>(length));
+        *outBytes = buffer;
+        *outLength = static_cast<size_t>(length);
+        result = CRZOk;
+    }
+
+cleanup:
+    if (bio != nullptr) BIO_free(bio);
+    if (p12 != nullptr) PKCS12_free(p12);
+    if (caChain != nullptr) sk_X509_pop_free(caChain, X509_free);
+    if (pkey != nullptr) EVP_PKEY_free(pkey);
+    if (cert != nullptr) X509_free(cert);
+    ERR_clear_error();
+    return result;
+}
+
+extern "C" int crucible_pem_certificate_not_after(const char *certPEM,
+                                                  long long *outUnixSeconds) {
+    if (certPEM == nullptr || outUnixSeconds == nullptr) return CRZErrorBadArguments;
+    *outUnixSeconds = 0;
+
+    BIO *bio = BIO_new_mem_buf(certPEM, -1);
+    if (bio == nullptr) return CRZErrorBadPEM;
+
+    X509 *cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
+    BIO_free(bio);
+    if (cert == nullptr) { ERR_clear_error(); return CRZErrorBadPEM; }
+
+    int result = CRZErrorBadPEM;
+    struct tm expiry;
+    memset(&expiry, 0, sizeof(expiry));
+
+    if (ASN1_TIME_to_tm(X509_get0_notAfter(cert), &expiry) == 1) {
+        // ASN1_TIME_to_tm yields UTC, so timegm is correct here and mktime
+        // (which assumes local time) would be off by the device's offset.
+        *outUnixSeconds = static_cast<long long>(timegm(&expiry));
+        result = CRZOk;
+    }
+
+    X509_free(cert);
+    ERR_clear_error();
     return result;
 }
