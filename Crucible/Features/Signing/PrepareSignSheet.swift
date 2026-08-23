@@ -22,6 +22,7 @@ struct PrepareSignSheet: View {
     @EnvironmentObject private var installer: InstallCoordinator
     @EnvironmentObject private var tweaks: TweakStore
     @EnvironmentObject private var optionsStore: SigningOptionsStore
+    @EnvironmentObject private var radioactive: RadioactiveStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedCertificate: StoredCertificate?
@@ -29,6 +30,8 @@ struct PrepareSignSheet: View {
     @State private var displayName: String = ""
     @State private var options = SigningOptions.default
     @State private var startSigning = false
+    @State private var runningRituals = false
+    @State private var ritualsPassed = false
     @State private var installJob: InstallJob?
 
     var body: some View {
@@ -68,6 +71,17 @@ struct PrepareSignSheet: View {
             }
             .fullScreenCover(item: $installJob) { job in
                 InstallSheet(job: job)
+            }
+            .fullScreenCover(isPresented: $runningRituals) {
+                RitualGate(rituals: pendingRituals) {
+                    // Passed. Remember it, so dismissing the gate and landing
+                    // back here does not immediately re-present it.
+                    ritualsPassed = true
+                    runningRituals = false
+                    beginWork()
+                } onAbandon: {
+                    runningRituals = false
+                }
             }
         }
     }
@@ -202,7 +216,29 @@ struct PrepareSignSheet: View {
         willInstall ? "Sign & Install" : "Sign"
     }
 
+    /// Rituals that have to be satisfied before this run, in pipeline order.
+    /// Install-stage ones only apply when an install is actually going to
+    /// happen - shaking the phone to install something that will not be
+    /// installed is obstruction without a punchline.
+    private var pendingRituals: [RadioactiveFeature] {
+        radioactive.rituals(for: .beforeSigning)
+            + (willInstall ? radioactive.rituals(for: .beforeInstalling) : [])
+    }
+
     private func start() {
+        guard selectedCertificate != nil else { return }
+
+        // Everything here runs before any work begins, so abandoning the gate
+        // leaves nothing to clean up.
+        if !pendingRituals.isEmpty && !ritualsPassed {
+            runningRituals = true
+            return
+        }
+
+        beginWork()
+    }
+
+    private func beginWork() {
         guard let certificate = selectedCertificate else { return }
 
         guard willInstall else {

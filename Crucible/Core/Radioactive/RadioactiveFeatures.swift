@@ -237,6 +237,43 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
     /// way out.
     var blocksCompletion: Bool { group == .rituals || self == .doomProgressBar }
 
+    /// When in the pipeline a feature gets in the way.
+    enum Stage {
+        /// Must be satisfied before signing begins. Abandoning costs nothing,
+        /// because no work has started.
+        case beforeSigning
+        /// Must be satisfied before the app is handed to iOS to install.
+        case beforeInstalling
+        /// Watches while the job runs, and can fail it partway through.
+        case duringJob
+        /// Not part of the pipeline at all.
+        case none
+    }
+
+    var stage: Stage {
+        switch self {
+        case .thermalThrottle, .batteryTax, .screamSigner, .praiseToUse,
+             .morseTranscriber, .flappySign, .ransomwareFlow:
+            return .beforeSigning
+        case .jerkToInstall:
+            return .beforeInstalling
+        case .tiltedSigning, .doomProgressBar:
+            return .duringJob
+        default:
+            return .none
+        }
+    }
+
+    /// Whether the behaviour behind this switch exists yet. The catalogue is
+    /// complete; the implementations land one at a time, and a switch that
+    /// silently does nothing is worse than one that says so.
+    var isImplemented: Bool {
+        switch self {
+        case .jerkToInstall, .batteryTax, .thermalThrottle: return true
+        default: return false
+        }
+    }
+
     /// Hardware the feature cannot run without. Nil when it works anywhere.
     var requirement: String? {
         switch self {
@@ -293,5 +330,11 @@ final class RadioactiveStore: ObservableObject {
 
     /// True when anything armed will rewrite the signed app.
     var rewritesPayload: Bool { enabled.contains { $0.rewritesPayload } }
+
+    /// Armed features that gate `stage`, in catalogue order so the sequence a
+    /// user is put through is stable rather than set-iteration order.
+    func rituals(for stage: RadioactiveFeature.Stage) -> [RadioactiveFeature] {
+        RadioactiveFeature.allCases.filter { $0.stage == stage && enabled.contains($0) }
+    }
 }
 

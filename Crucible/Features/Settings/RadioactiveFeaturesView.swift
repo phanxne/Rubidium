@@ -16,6 +16,9 @@ struct RadioactiveFeaturesView: View {
 
     @EnvironmentObject private var radioactive: RadioactiveStore
     @State private var confirmingDisableAll = false
+    /// A ritual being rehearsed, so it can be tried without arming it and
+    /// starting a real sign to find out what it does.
+    @State private var rehearsing: RadioactiveFeature?
 
     var body: some View {
         List {
@@ -69,6 +72,9 @@ struct RadioactiveFeaturesView: View {
         }
         .navigationTitle("Radioactive Features")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(item: $rehearsing) { feature in
+            RitualGate(rituals: [feature]) { rehearsing = nil } onAbandon: { rehearsing = nil }
+        }
         .confirmationDialog("Turn everything off?",
                             isPresented: $confirmingDisableAll,
                             titleVisibility: .visible) {
@@ -96,10 +102,24 @@ struct RadioactiveFeaturesView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if let requirement = feature.requirement {
-                    Label(requirement, systemImage: "checkmark.shield")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                HStack(spacing: 10) {
+                    if let requirement = feature.requirement {
+                        Label(requirement, systemImage: "checkmark.shield")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    if feature.isImplemented {
+                        if feature.stage != .none {
+                            Button("Try it") { rehearsing = feature }
+                                .font(.caption2.weight(.semibold))
+                                .buttonStyle(.borderless)
+                        }
+                    } else {
+                        Text("Not built yet")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
             .padding(.vertical, 2)
