@@ -25,6 +25,13 @@ struct AppIconOption: Identifiable, Hashable {
     /// Base filename in the bundle, used both to preview the art and to check
     /// whether it has been supplied yet.
     let fileName: String
+    /// The icon's dominant colour, so the Settings row can be tinted to match
+    /// whichever icon is currently set. Declared rather than sampled from the
+    /// PNG: sampling would make the row's colour change silently if the artwork
+    /// were ever swapped, and these are picked to read against both appearances.
+    let tintHex: String
+
+    var tint: Color { Color(hex: tintHex) }
 
     var id: String { alternateName ?? "primary" }
 
@@ -37,24 +44,38 @@ struct AppIconOption: Identifiable, Hashable {
         AppIconOption(alternateName: nil,
                       title: "Ember",
                       detail: "Warm, high contrast — the default",
-                      fileName: "AltIcon-Ember"),
+                      fileName: "AltIcon-Ember",
+                      tintHex: "#F0562E"),
         AppIconOption(alternateName: "Crucible",
                       title: "Crucible",
                       detail: "The original mark",
-                      fileName: "AppIcon"),
+                      fileName: "AppIcon",
+                      tintHex: "#C2410C"),
         AppIconOption(alternateName: "Forge",
                       title: "Forge",
                       detail: "Dark, monochrome",
-                      fileName: "AltIcon-Forge"),
+                      fileName: "AltIcon-Forge",
+                      tintHex: "#8A8F98"),
         AppIconOption(alternateName: "Slate",
                       title: "Slate",
                       detail: "Muted, low key",
-                      fileName: "AltIcon-Slate"),
+                      fileName: "AltIcon-Slate",
+                      tintHex: "#5B7C99"),
         AppIconOption(alternateName: "Classic",
                       title: "Classic",
                       detail: "Flat, no gradient",
-                      fileName: "AltIcon-Classic")
+                      fileName: "AltIcon-Classic",
+                      tintHex: "#D6A21C")
     ]
+}
+
+extension AppIconOption {
+    /// The option matching the icon iOS currently has set, falling back to the
+    /// primary one. Read on the main actor because alternateIconName is.
+    @MainActor static var current: AppIconOption {
+        let name = UIApplication.shared.alternateIconName
+        return all.first { $0.alternateName == name } ?? all[0]
+    }
 }
 
 struct AppIconView: View {

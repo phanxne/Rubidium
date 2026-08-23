@@ -4,6 +4,55 @@
 //
 
 import SwiftUI
+import UIKit
+
+// MARK: - Device chassis
+
+/// Which iPhone front the app is running on, so the Installed tab can show a
+/// phone that looks like the one in the user's hand.
+///
+/// There is no API for "does this device have a Dynamic Island", so it is read
+/// off the safe area, which is the thing the cutout actually changes:
+///
+///   - no bottom inset          -> a home button
+///   - a tall top inset         -> Dynamic Island
+///   - anything else with a top -> a notch
+///
+/// Read once at launch. The insets are stable for the life of the process, and
+/// looking them up per render would mean touching UIWindow from a view body.
+enum DeviceChassis {
+    case homeButton
+    case notch
+    case dynamicIsland
+
+    var symbolName: String {
+        switch self {
+        case .homeButton:    return "iphone.gen1"
+        case .notch:         return "iphone.gen2"
+        case .dynamicIsland: return "iphone.gen3"
+        }
+    }
+
+    static let current: DeviceChassis = detect()
+
+    private static func detect() -> DeviceChassis {
+        let insets = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }?
+            .safeAreaInsets
+
+        guard let insets else { return .notch }
+
+        // Every notch/island device has a home indicator; no home-button device
+        // has one. That single bit separates gen1 from the rest.
+        guard insets.bottom > 0 else { return .homeButton }
+
+        // Notched devices sit at 44-48pt of top inset; every Dynamic Island
+        // device is 59pt or more. 51 splits them with room on both sides.
+        return insets.top >= 51 ? .dynamicIsland : .notch
+    }
+}
 
 struct RootTabView: View {
 
@@ -13,10 +62,10 @@ struct RootTabView: View {
                 .tabItem { Label("Sources", systemImage: "square.stack.3d.up") }
 
             LibraryTab()
-                .tabItem { Label("Library", systemImage: "shippingbox") }
+                .tabItem { Label("Library", systemImage: "books.vertical") }
 
             InstalledTab()
-                .tabItem { Label("Installed", systemImage: "iphone") }
+                .tabItem { Label("Installed", systemImage: DeviceChassis.current.symbolName) }
 
             SettingsTab()
                 .tabItem { Label("Settings", systemImage: "gearshape") }

@@ -9,14 +9,8 @@ import SwiftUI
 
 struct SourcesTab: View {
 
-    private enum Mode: String, CaseIterable {
-        case browse = "Browse"
-        case repositories = "Repositories"
-    }
-
     @EnvironmentObject private var sources: SourceStore
 
-    @State private var mode: Mode = .browse
     @State private var searchText = ""
     @State private var repoSearchText = ""
     @State private var compatibleOnly = false
@@ -27,17 +21,74 @@ struct SourcesTab: View {
             VStack(spacing: 0) {
                 CertificateExpiryBanner()
 
-                Picker("Mode", selection: $mode) {
-                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                // One list rather than a segmented control: browsing every
+                // repository at once and managing the repository list are not
+                // two views of the same thing, they are a destination and an
+                // index. A row that pushes reads that way; a segment does not.
+                List {
+                    Section {
+                        NavigationLink {
+                            AllRepositoriesView(compatibleOnly: $compatibleOnly)
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("All Repositories")
+                                    Text("See all apps from your sources")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: "globe")
+                            }
+                        }
+                        .disabled(sources.sources.isEmpty)
+                    }
 
-                switch mode {
-                case .browse:       browseList
-                case .repositories: repositoryList
+                    Section {
+                        if sources.sources.isEmpty {
+                            Button { addingSource = true } label: {
+                                Label("Add Repository", systemImage: "plus.circle")
+                            }
+                        } else {
+                            ForEach(filteredRepos) { source in
+                                NavigationLink {
+                                    SourceDetailView(source: source)
+                                } label: {
+                                    SourceRow(source: source,
+                                              isRefreshing: sources.refreshingSourceIDs
+                                                  .contains(source.id))
+                                }
+                                .swipeActions(edge: .trailing) {
+                                    Button(role: .destructive) {
+                                        sources.delete(source)
+                                    } label: {
+                                        Label("Delete", systemImage: "trash")
+                                    }
+                                }
+                            }
+                            // Reordering a filtered subset can't map cleanly back
+                            // onto the real array's indices, so only allow it with
+                            // no search active.
+                            .onMove(perform: repoSearchText.isEmpty
+                                    ? { sources.move(from: $0, to: $1) } : nil)
+                        }
+                    } header: {
+                        HStack {
+                            Text("Repositories")
+                            Spacer()
+                            if !sources.sources.isEmpty {
+                                Text("\(sources.sources.count)")
+                            }
+                        }
+                    } footer: {
+                        if sources.sources.isEmpty {
+                            Text("Repositories are JSON files in AltStore's format. "
+                               + "Paste the raw URL to add one.")
+                        }
+                    }
                 }
+                .searchable(text: $repoSearchText, prompt: "Search")
+                .refreshable { await sources.refreshAll(force: true) }
             }
             .navigationTitle("Sources")
             .toolbar {
@@ -46,16 +97,8 @@ struct SourcesTab: View {
                         Label("Add Repository", systemImage: "plus")
                     }
                 }
-                if mode == .browse && !sources.sources.isEmpty {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Menu {
-                            Toggle("Compatible with this device", isOn: $compatibleOnly)
-                        } label: {
-                            Image(systemName: compatibleOnly
-                                  ? "line.3.horizontal.decrease.circle.fill"
-                                  : "line.3.horizontal.decrease.circle")
-                        }
-                    }
+                if repoSearchText.isEmpty && !sources.sources.isEmpty {
+                    ToolbarItem(placement: .navigationBarLeading) { EditButton() }
                 }
             }
             .sheet(isPresented: $addingSource) {
@@ -71,20 +114,47 @@ struct SourcesTab: View {
         }
     }
 
-    // MARK: Browse
+    private var filteredRepos: [StoredSource] {
+        let query = repoSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return sources.sources }
+        return sources.sources.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+            || ($0.subtitle ?? "").localizedCaseInsensitiveContains(query)
+        }
+    }
+}
 
-    @ViewBuilder private var browseList: some View {
+// MARK: - All repositories
+
+/// The aggregated app list, pushed from the Sources index.
+struct AllRepositoriesView: View {
+
+    @EnvironmentObject private var sources: SourceStore
+    @Binding var compatibleOnly: Bool
+    @State private var searchText = ""
+
+    var body: some View {
+        content
+            .navigationTitle("All Repositories")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Toggle("Compatible with this device", isOn: $compatibleOnly)
+                    } label: {
+                        Image(systemName: compatibleOnly
+                              ? "line.3.horizontal.decrease.circle.fill"
+                              : "line.3.horizontal.decrease.circle")
+                    }
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
         let results = sources.aggregatedApps(searchText: searchText,
                                              compatibleOnly: compatibleOnly)
 
-        if sources.sources.isEmpty {
-            EmptyStateView(icon: "square.stack.3d.up",
-                           title: "No repositories",
-                           message: "Add an AltStore or SideStore repository to browse apps.") {
-                Button("Add Repository") { addingSource = true }
-                    .buttonStyle(.borderedProminent)
-            }
-        } else if results.isEmpty {
+        if results.isEmpty {
             EmptyStateView(icon: "magnifyingglass",
                            title: searchText.isEmpty ? "No apps" : "No matches",
                            message: searchText.isEmpty
@@ -101,64 +171,12 @@ struct SourcesTab: View {
                 }
             }
             .listStyle(.plain)
-            .searchable(text: $searchText, prompt: "Search apps and repositories")
+            .searchable(text: $searchText, prompt: "Search apps")
             .refreshable { await sources.refreshAll(force: true) }
-        }
-    }
-
-    // MARK: Repositories
-
-    private var filteredRepos: [StoredSource] {
-        let query = repoSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return sources.sources }
-        return sources.sources.filter {
-            $0.name.localizedCaseInsensitiveContains(query)
-            || ($0.subtitle ?? "").localizedCaseInsensitiveContains(query)
-        }
-    }
-
-    @ViewBuilder private var repositoryList: some View {
-        if sources.sources.isEmpty {
-            EmptyStateView(icon: "tray",
-                           title: "No repositories",
-                           message: "Repositories are JSON files in AltStore's format. "
-                                  + "Paste the raw URL to add one.") {
-                Button("Add Repository") { addingSource = true }
-                    .buttonStyle(.borderedProminent)
-            }
-        } else if filteredRepos.isEmpty {
-            EmptyStateView(icon: "magnifyingglass",
-                           title: "No matches",
-                           message: "Nothing matches \"\(repoSearchText)\".")
-                .searchable(text: $repoSearchText, prompt: "Search repositories")
-        } else {
-            List {
-                ForEach(filteredRepos) { source in
-                    NavigationLink {
-                        SourceDetailView(source: source)
-                    } label: {
-                        SourceRow(source: source,
-                                  isRefreshing: sources.refreshingSourceIDs.contains(source.id))
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            sources.delete(source)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
-                }
-                // Reordering a filtered subset can't map cleanly back onto the
-                // real array's indices, so only allow it with no search active.
-                .onMove(perform: repoSearchText.isEmpty ? { sources.move(from: $0, to: $1) } : nil)
-            }
-            .listStyle(.insetGrouped)
-            .searchable(text: $repoSearchText, prompt: "Search repositories")
-            .refreshable { await sources.refreshAll(force: true) }
-            .toolbar { if repoSearchText.isEmpty { EditButton() } }
         }
     }
 }
+
 
 // MARK: - Rows
 

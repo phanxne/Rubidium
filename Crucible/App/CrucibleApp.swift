@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 @main
 struct CrucibleApp: App {
@@ -20,17 +21,26 @@ struct CrucibleApp: App {
     // Takes its dependencies per call rather than at init, so no ordering
     // relationship exists between these stores.
     @StateObject private var installer = InstallCoordinator()
+    @StateObject private var radioactive = RadioactiveStore()
 
     init() {
         // A sign that was killed mid-run leaves an extracted IPA behind, which
         // can be gigabytes. Clear those before doing anything else.
         Paths.purgeStaleScratchDirectories()
+
+        // SwiftUI has no modifier for the selected segment's title colour, and
+        // the system default is the label colour, which reads as low contrast
+        // against a tinted selection. UISegmentedControl's appearance proxy is
+        // the only way to reach it.
+        UISegmentedControl.appearance().setTitleTextAttributes(
+            [.foregroundColor: UIColor.white], for: .selected)
     }
 
     var body: some Scene {
         WindowGroup {
             RootTabView()
                 .environmentObject(theme)
+                .environmentObject(radioactive)
                 .environmentObject(certificates)
                 .environmentObject(library)
                 .environmentObject(sources)

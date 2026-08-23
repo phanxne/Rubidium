@@ -2,7 +2,7 @@
 //  LibraryTab.swift
 //  Crucible
 //
-//  Unsigned originals and the signed output built from them.
+//  Imported originals and the signed output built from them.
 //
 
 import SwiftUI
@@ -21,7 +21,7 @@ extension UTType {
 struct LibraryTab: View {
 
     private enum Section: String, CaseIterable {
-        case unsigned = "Unsigned"
+        case unsigned = "Imported"
         case signed   = "Signed"
     }
 
@@ -176,7 +176,7 @@ struct LibraryTab: View {
         } else {
             EmptyStateView(icon: "signature",
                            title: "Nothing signed yet",
-                           message: "Sign an app from the Unsigned tab and it will appear here.")
+                           message: "Sign an app from the Imported tab and it will appear here.")
         }
     }
 

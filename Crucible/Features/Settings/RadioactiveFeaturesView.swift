@@ -1,0 +1,108 @@
+//
+//  RadioactiveFeaturesView.swift
+//  Crucible
+//
+//  Settings › Radioactive Features.
+//
+//  Every switch here makes the app worse on purpose. The screen's job is to be
+//  completely straight about what each one does before it is armed - the
+//  features are the joke, and a user who cannot tell what they just turned on
+//  is not in on it.
+//
+
+import SwiftUI
+
+struct RadioactiveFeaturesView: View {
+
+    @EnvironmentObject private var radioactive: RadioactiveStore
+    @State private var confirmingDisableAll = false
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("These are meant to be annoying", systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.yellow)
+
+                    Text("Everything below gets in the way of signing on purpose. Nothing here "
+                       + "is on unless you turn it on, and anything that can block a sign can "
+                       + "be abandoned without losing the app.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+            }
+
+            if radioactive.activeCount > 0 {
+                Section {
+                    HStack {
+                        Label("\(radioactive.activeCount) armed", systemImage: "bolt.fill")
+                            .foregroundStyle(.yellow)
+                        Spacer()
+                        Button("Stand down", role: .destructive) {
+                            confirmingDisableAll = true
+                        }
+                        .font(.callout.weight(.semibold))
+                    }
+
+                    if radioactive.rewritesPayload {
+                        Label("Something armed will rewrite the app you sign.",
+                              systemImage: "square.and.pencil")
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+
+            ForEach(RadioactiveFeature.Group.allCases) { group in
+                Section {
+                    ForEach(group.features) { feature in
+                        row(for: feature)
+                    }
+                } header: {
+                    Text(group.rawValue)
+                } footer: {
+                    Text(group.caption)
+                }
+            }
+        }
+        .navigationTitle("Radioactive Features")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Turn everything off?",
+                            isPresented: $confirmingDisableAll,
+                            titleVisibility: .visible) {
+            Button("Turn all off", role: .destructive) { radioactive.disableAll() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Disarms every radioactive feature. Your other settings are untouched.")
+        }
+    }
+
+    // MARK: Row
+
+    private func row(for feature: RadioactiveFeature) -> some View {
+        Toggle(isOn: radioactive.binding(for: feature)) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Image(systemName: feature.symbolName)
+                        .foregroundStyle(.yellow)
+                        .frame(width: 22)
+                    Text(feature.title)
+                }
+
+                Text(feature.blurb)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let requirement = feature.requirement {
+                    Label(requirement, systemImage: "checkmark.shield")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+}
