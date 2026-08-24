@@ -161,6 +161,9 @@ struct SignSheet: View {
     /// The loot box, when the ceremony is armed. Purely cosmetic: it opens
     /// after the signed app is already on disk and registered.
     @State private var unpacking = false
+    /// The shooter, when the ceremony is armed. It gates the reported
+    /// progress, never the work.
+    @State private var shooting = false
 
     var body: some View {
         NavigationStack {
@@ -187,6 +190,7 @@ struct SignSheet: View {
             }
             .task {
                 guard job.state == .idle else { return }
+                shooting = radioactive.isOn(.doomProgressBar)
                 await job.run(item: item,
                               certificate: certificate,
                               options: options,
@@ -208,6 +212,12 @@ struct SignSheet: View {
             }
             .fullScreenCover(isPresented: $unpacking) {
                 GachaReveal(appName: item.displayName) { unpacking = false }
+            }
+            .fullScreenCover(isPresented: $shooting) {
+                DoomProgressScreen(jobFraction: job.fraction,
+                                   jobFinished: !job.isRunning && job.state != .idle) {
+                    shooting = false
+                }
             }
         }
         .interactiveDismissDisabled(job.isRunning)

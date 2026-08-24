@@ -271,7 +271,7 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .jerkToInstall, .batteryTax, .thermalThrottle,
              .achievements, .leaderboards, .certificateRiskMarket,
-             .uncomfortableOnboarding, .gachaUnpacking: return true
+             .uncomfortableOnboarding, .gachaUnpacking, .doomProgressBar: return true
         default: return false
         }
     }

@@ -21,6 +21,9 @@ struct RadioactiveFeaturesView: View {
     @State private var rehearsing: RadioactiveFeature?
     /// The loot box, opened from here rather than by finishing a real sign.
     @State private var previewingGacha = false
+    /// The shooter, played on its own. There is no job behind it here, so the
+    /// signer half of the bar is already full and only the shooting is left.
+    @State private var previewingDoom = false
 
     var body: some View {
         List {
@@ -87,6 +90,9 @@ struct RadioactiveFeaturesView: View {
         .fullScreenCover(isPresented: $previewingGacha) {
             GachaReveal(appName: "Something You Signed") { previewingGacha = false }
         }
+        .fullScreenCover(isPresented: $previewingDoom) {
+            DoomProgressScreen(jobFraction: 1, jobFinished: true) { previewingDoom = false }
+        }
         .confirmationDialog("Turn everything off?",
                             isPresented: $confirmingDisableAll,
                             titleVisibility: .visible) {
@@ -135,6 +141,13 @@ struct RadioactiveFeaturesView: View {
                 Label("Preview the unpacking", systemImage: "chevron.right.circle")
                     .font(.callout.weight(.medium))
             }
+        case .doomProgressBar:
+            Button {
+                previewingDoom = true
+            } label: {
+                Label("Play it now", systemImage: "chevron.right.circle")
+                    .font(.callout.weight(.medium))
+            }
         default:
             EmptyView()
         }
@@ -165,7 +178,11 @@ struct RadioactiveFeaturesView: View {
                     }
 
                     if feature.isImplemented {
-                        if feature.stage != .none {
+                        // Only rituals rehearse through the gate. A ceremony
+                        // feature has no pass/fail to walk through, so it gets
+                        // its own row once armed rather than a button that
+                        // opens a gate with nothing in it.
+                        if feature.group == .rituals {
                             Button("Try it") { rehearsing = feature }
                                 .font(.caption2.weight(.semibold))
                                 .buttonStyle(.borderless)
