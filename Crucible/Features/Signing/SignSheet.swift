@@ -164,6 +164,9 @@ struct SignSheet: View {
     /// The shooter, when the ceremony is armed. It gates the reported
     /// progress, never the work.
     @State private var shooting = false
+    /// The review, when the ceremony is armed. It reads the finished job, so
+    /// it can only appear once there is something to be rude about.
+    @State private var reviewing = false
 
     var body: some View {
         NavigationStack {
@@ -205,10 +208,20 @@ struct SignSheet: View {
                 ShareSheet(items: [item.url])
             }
             .onReceive(job.$state) { state in
-                guard radioactive.isOn(.gachaUnpacking),
-                      case .succeeded(let summary) = state,
-                      !summary.wasDryRun else { return }
-                unpacking = true
+                guard case .succeeded(let summary) = state, !summary.wasDryRun else { return }
+                // The review first, then the crate: being told the app is bad
+                // and then made to unwrap it is the right order.
+                if radioactive.isOn(.aiAppReview) {
+                    reviewing = true
+                } else if radioactive.isOn(.gachaUnpacking) {
+                    unpacking = true
+                }
+            }
+            .fullScreenCover(isPresented: $reviewing) {
+                AppReviewScreen(subject: reviewSubject) {
+                    reviewing = false
+                    if radioactive.isOn(.gachaUnpacking) { unpacking = true }
+                }
             }
             .fullScreenCover(isPresented: $unpacking) {
                 GachaReveal(appName: item.displayName) { unpacking = false }
@@ -221,6 +234,23 @@ struct SignSheet: View {
             }
         }
         .interactiveDismissDisabled(job.isRunning)
+    }
+
+    /// Everything the reviewer is allowed to know, taken off the finished job.
+    private var reviewSubject: ReviewSubject {
+        let duration: TimeInterval
+        if case .succeeded(let summary) = job.state { duration = summary.duration } else { duration = 0 }
+
+        return ReviewSubject(
+            name: item.displayName,
+            bundleIdentifier: item.bundleIdentifier,
+            sizeBytes: item.fileSize,
+            frameworkCount: job.bundles.filter { $0.kind == .framework }.count,
+            extensionCount: job.bundles.filter { $0.kind == .appExtension }.count,
+            bundleCount: job.bundles.count,
+            mutationCount: job.mutations.count,
+            signSeconds: duration,
+            version: item.version)
     }
 
     // MARK: Header

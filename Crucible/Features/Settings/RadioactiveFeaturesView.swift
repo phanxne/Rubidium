@@ -24,6 +24,9 @@ struct RadioactiveFeaturesView: View {
     /// The shooter, played on its own. There is no job behind it here, so the
     /// signer half of the bar is already full and only the shooting is left.
     @State private var previewingDoom = false
+    /// A review of an invented app, so the tone is visible before a real one
+    /// gets it.
+    @State private var previewingReview = false
 
     var body: some View {
         List {
@@ -93,6 +96,19 @@ struct RadioactiveFeaturesView: View {
         .fullScreenCover(isPresented: $previewingDoom) {
             DoomProgressScreen(jobFraction: 1, jobFinished: true) { previewingDoom = false }
         }
+        .fullScreenCover(isPresented: $previewingReview) {
+            AppReviewScreen(subject: ReviewSubject(name: "Sample App",
+                                                   bundleIdentifier: "com.example.demo.sample",
+                                                   sizeBytes: 612_000_000,
+                                                   frameworkCount: 17,
+                                                   extensionCount: 2,
+                                                   bundleCount: 21,
+                                                   mutationCount: 6,
+                                                   signSeconds: 41,
+                                                   version: "3.1.0")) {
+                previewingReview = false
+            }
+        }
         .confirmationDialog("Turn everything off?",
                             isPresented: $confirmingDisableAll,
                             titleVisibility: .visible) {
@@ -146,6 +162,13 @@ struct RadioactiveFeaturesView: View {
                 previewingDoom = true
             } label: {
                 Label("Play it now", systemImage: "chevron.right.circle")
+                    .font(.callout.weight(.medium))
+            }
+        case .aiAppReview:
+            Button {
+                previewingReview = true
+            } label: {
+                Label("Read a sample review", systemImage: "chevron.right.circle")
                     .font(.callout.weight(.medium))
             }
         default:

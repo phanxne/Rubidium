@@ -168,9 +168,10 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
                  + "pull holds the screen for a ten-second light show before you are allowed "
                  + "to have your app. The rarity changes nothing about the app."
         case .aiAppReview:
-            return "A local model reads the app's metadata and layout and reviews it like the "
-                 + "worst App Store reviewer alive: two paragraphs on why the developer made "
-                 + "poor life choices. It signs afterwards regardless."
+            return "After signing, the app gets two paragraphs from the worst App Store "
+                 + "reviewer alive - drawn from what the pipeline actually measured: its size, "
+                 + "its frameworks, its extensions, how long it took. A rule set, not a model. "
+                 + "It signs regardless."
         case .injectedAds:
             return "Patches fake retro popup ads into the app before signing. They appear at "
                  + "random inside the app, every launch, forever. Nothing is served from the "
@@ -211,7 +212,7 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
         case .jerkToInstall:          return "iphone.radiowaves.left.and.right"
         case .doomProgressBar:        return "gamecontroller.fill"
         case .gachaUnpacking:         return "sparkles"
-        case .aiAppReview:            return "brain.head.profile"
+        case .aiAppReview:            return "star.bubble.fill"
         case .injectedAds:            return "megaphone.fill"
         case .variableGravity:        return "arrow.down.circle.fill"
         case .randomColors:           return "paintbrush.pointed.fill"
@@ -271,7 +272,8 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .jerkToInstall, .batteryTax, .thermalThrottle,
              .achievements, .leaderboards, .certificateRiskMarket,
-             .uncomfortableOnboarding, .gachaUnpacking, .doomProgressBar: return true
+             .uncomfortableOnboarding, .gachaUnpacking, .doomProgressBar,
+             .aiAppReview: return true
         default: return false
         }
     }
