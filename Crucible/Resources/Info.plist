@@ -24,6 +24,17 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 
+	<!-- Both are for radioactive features, which are off until armed, so
+	     neither prompt can appear on an ordinary install. Scream Signer
+	     measures loudness off a live tap and discards every buffer; Praise To
+	     Use runs Speech with requiresOnDeviceRecognition forced on and refuses
+	     to run where that is unsupported, rather than falling back to Apple's
+	     servers. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Two of the radioactive features listen: one measures how loudly you shout, the other checks you said something nice. Audio is measured on the device and thrown away - nothing is recorded and nothing is uploaded.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Praise To Use transcribes what you say on the device only, matches it against a short word list, and discards it. Nothing is sent to Apple or anywhere else.</string>
+
 	<!-- Alternate app icons. Each slot expects loose PNGs in the bundle root at
 	     120px (@2x) and 180px (@3x), e.g. AltIcon-Ember@2x.png. Settings › App
 	     Icon greys out any slot whose files are missing rather than failing at

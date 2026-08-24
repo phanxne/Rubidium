@@ -273,7 +273,7 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
         case .jerkToInstall, .batteryTax, .thermalThrottle,
              .achievements, .leaderboards, .certificateRiskMarket,
              .uncomfortableOnboarding, .gachaUnpacking, .doomProgressBar,
-             .aiAppReview: return true
+             .aiAppReview, .screamSigner, .praiseToUse: return true
         default: return false
         }
     }
@@ -281,7 +281,8 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
     /// Hardware the feature cannot run without. Nil when it works anywhere.
     var requirement: String? {
         switch self {
-        case .screamSigner, .praiseToUse: return "Microphone"
+        case .screamSigner:  return "Microphone"
+        case .praiseToUse:   return "Microphone, speech"
         case .tiltedSigning, .jerkToInstall: return "Motion"
         default: return nil
         }
