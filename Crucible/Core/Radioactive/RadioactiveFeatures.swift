@@ -165,8 +165,8 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
                  + "while you are killing things. Stop shooting and the install stops with you."
         case .gachaUnpacking:
             return "Every install becomes a loot box. Common apps drop straight away; a rare "
-                 + "pull earns a ten-second light show and a legendary sound before you are "
-                 + "allowed to have your app."
+                 + "pull holds the screen for a ten-second light show before you are allowed "
+                 + "to have your app. The rarity changes nothing about the app."
         case .aiAppReview:
             return "A local model reads the app's metadata and layout and reviews it like the "
                  + "worst App Store reviewer alive: two paragraphs on why the developer made "
@@ -271,7 +271,7 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .jerkToInstall, .batteryTax, .thermalThrottle,
              .achievements, .leaderboards, .certificateRiskMarket,
-             .uncomfortableOnboarding: return true
+             .uncomfortableOnboarding, .gachaUnpacking: return true
         default: return false
         }
     }

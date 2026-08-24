@@ -19,6 +19,8 @@ struct RadioactiveFeaturesView: View {
     /// A ritual being rehearsed, so it can be tried without arming it and
     /// starting a real sign to find out what it does.
     @State private var rehearsing: RadioactiveFeature?
+    /// The loot box, opened from here rather than by finishing a real sign.
+    @State private var previewingGacha = false
 
     var body: some View {
         List {
@@ -82,6 +84,9 @@ struct RadioactiveFeaturesView: View {
         .fullScreenCover(item: $rehearsing) { feature in
             RitualGate(rituals: [feature]) { rehearsing = nil } onAbandon: { rehearsing = nil }
         }
+        .fullScreenCover(isPresented: $previewingGacha) {
+            GachaReveal(appName: "Something You Signed") { previewingGacha = false }
+        }
         .confirmationDialog("Turn everything off?",
                             isPresented: $confirmingDisableAll,
                             titleVisibility: .visible) {
@@ -121,6 +126,13 @@ struct RadioactiveFeaturesView: View {
                 UncomfortableOnboardingReview()
             } label: {
                 Label("Review your answers", systemImage: "chevron.right.circle")
+                    .font(.callout.weight(.medium))
+            }
+        case .gachaUnpacking:
+            Button {
+                previewingGacha = true
+            } label: {
+                Label("Preview the unpacking", systemImage: "chevron.right.circle")
                     .font(.callout.weight(.medium))
             }
         default:

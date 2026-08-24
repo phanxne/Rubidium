@@ -152,11 +152,15 @@ struct SignSheet: View {
     @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var tweaks: TweakStore
+    @EnvironmentObject private var radioactive: RadioactiveStore
     @Environment(\.dismiss) private var dismiss
 
     @StateObject private var job = SignJob()
     @State private var showingLog = false
     @State private var shareURL: URL?
+    /// The loot box, when the ceremony is armed. Purely cosmetic: it opens
+    /// after the signed app is already on disk and registered.
+    @State private var unpacking = false
 
     var body: some View {
         NavigationStack {
@@ -195,6 +199,15 @@ struct SignSheet: View {
                 set: { shareURL = $0?.url }
             )) { item in
                 ShareSheet(items: [item.url])
+            }
+            .onReceive(job.$state) { state in
+                guard radioactive.isOn(.gachaUnpacking),
+                      case .succeeded(let summary) = state,
+                      !summary.wasDryRun else { return }
+                unpacking = true
+            }
+            .fullScreenCover(isPresented: $unpacking) {
+                GachaReveal(appName: item.displayName) { unpacking = false }
             }
         }
         .interactiveDismissDisabled(job.isRunning)

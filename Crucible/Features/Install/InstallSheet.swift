@@ -12,9 +12,13 @@ struct InstallSheet: View {
     @ObservedObject var job: InstallJob
 
     @EnvironmentObject private var installer: InstallCoordinator
+    @EnvironmentObject private var radioactive: RadioactiveStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingLog = false
+    /// The loot box, when the ceremony is armed. It opens after the payload
+    /// has already been handed to iOS, so skipping it costs nothing.
+    @State private var unpacking = false
 
     var body: some View {
         NavigationStack {
@@ -44,6 +48,13 @@ struct InstallSheet: View {
             }
         }
         .interactiveDismissDisabled(job.stage == .signing)
+        .onReceive(job.$stage) { stage in
+            guard radioactive.isOn(.gachaUnpacking), stage == .handedOff else { return }
+            unpacking = true
+        }
+        .fullScreenCover(isPresented: $unpacking) {
+            GachaReveal(appName: job.displayName) { unpacking = false }
+        }
     }
 
     // MARK: Status
