@@ -109,6 +109,13 @@ struct RadioactiveFeaturesView: View {
                 Label("Open Leaderboards", systemImage: "chevron.right.circle")
                     .font(.callout.weight(.medium))
             }
+        case .certificateRiskMarket:
+            NavigationLink {
+                CertificateMarketScreen()
+            } label: {
+                Label("Open Risk Market", systemImage: "chevron.right.circle")
+                    .font(.callout.weight(.medium))
+            }
         default:
             EmptyView()
         }
