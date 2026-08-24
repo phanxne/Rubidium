@@ -116,6 +116,13 @@ struct RadioactiveFeaturesView: View {
                 Label("Open Risk Market", systemImage: "chevron.right.circle")
                     .font(.callout.weight(.medium))
             }
+        case .uncomfortableOnboarding:
+            NavigationLink {
+                UncomfortableOnboardingReview()
+            } label: {
+                Label("Review your answers", systemImage: "chevron.right.circle")
+                    .font(.callout.weight(.medium))
+            }
         default:
             EmptyView()
         }

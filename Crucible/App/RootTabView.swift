@@ -69,6 +69,7 @@ struct RootTabView: View {
     @EnvironmentObject private var radioactive: RadioactiveStore
     @EnvironmentObject private var sideloadStats: SideloadStatsStore
     @EnvironmentObject private var achievements: SideloadAchievementStore
+    @EnvironmentObject private var onboarding: UncomfortableOnboardingStore
 
     /// Mirrors the store's published value into local state.
     ///
@@ -78,6 +79,9 @@ struct RootTabView: View {
     /// (AttributeGraph logs the cycle and moves on). Reading it into @State
     /// makes the write and the read two separate passes.
     @State private var celebrating: SideloadAchievement?
+
+    /// Whether the uncomfortable questionnaire is standing in front of the app.
+    @State private var interrogating = false
 
     var body: some View {
         tabs
@@ -90,12 +94,36 @@ struct RootTabView: View {
                     SideloadAchievementEngine.evaluate(
                         stats: stats, armedRadioactive: radioactive.activeCount))
             }
+            // Armed and unanswered: the questionnaire stands in front of the
+            // app, which is the whole idea. Answering it or leaving it both
+            // end it.
+            //
+            // Driven from local state for the same reason the celebration is:
+            // a cover bound to a derived Binding over these stores does not
+            // present. The published values are read from the events rather
+            // than the objects, because @Published fires on willSet and the
+            // property still holds the old value at that point.
+            .onAppear { interrogating = shouldInterrogate }
+            .onReceive(radioactive.$enabled) { armed in
+                interrogating = armed.contains(.uncomfortableOnboarding)
+                             && !onboarding.completed
+            }
+            .onReceive(onboarding.$completed) { done in
+                interrogating = radioactive.isOn(.uncomfortableOnboarding) && !done
+            }
+            .fullScreenCover(isPresented: $interrogating) {
+                UncomfortableOnboardingFlow { interrogating = false }
+            }
             .onReceive(achievements.$newlyUnlocked) { celebrating = $0 }
             .fullScreenCover(item: $celebrating) { achievement in
                 AchievementCelebration(achievement: achievement) {
                     achievements.clearCelebration()
                 }
             }
+    }
+
+    private var shouldInterrogate: Bool {
+        radioactive.isOn(.uncomfortableOnboarding) && !onboarding.completed
     }
 
     private var tabs: some View {

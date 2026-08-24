@@ -270,7 +270,8 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
     var isImplemented: Bool {
         switch self {
         case .jerkToInstall, .batteryTax, .thermalThrottle,
-             .achievements, .leaderboards, .certificateRiskMarket: return true
+             .achievements, .leaderboards, .certificateRiskMarket,
+             .uncomfortableOnboarding: return true
         default: return false
         }
     }

@@ -25,6 +25,7 @@ struct CrucibleApp: App {
     @StateObject private var sideloadStats = SideloadStatsStore.shared
     @StateObject private var achievements = SideloadAchievementStore()
     @StateObject private var market = CertificateMarketStore()
+    @StateObject private var onboarding = UncomfortableOnboardingStore()
 
     init() {
         // A sign that was killed mid-run leaves an extracted IPA behind, which
@@ -47,6 +48,7 @@ struct CrucibleApp: App {
                 .environmentObject(sideloadStats)
                 .environmentObject(achievements)
                 .environmentObject(market)
+                .environmentObject(onboarding)
                 .environmentObject(certificates)
                 .environmentObject(library)
                 .environmentObject(sources)
