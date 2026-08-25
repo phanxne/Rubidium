@@ -22,21 +22,6 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Palette
-
-private enum FlappyPalette {
-    static let sky = Color(red: 0.31, green: 0.75, blue: 0.79)
-    static let pipe = Color(red: 0.45, green: 0.75, blue: 0.18)
-    static let pipeLight = Color(red: 0.60, green: 0.87, blue: 0.32)
-    static let pipeDark = Color(red: 0.33, green: 0.50, blue: 0.13)
-    static let ground = Color(red: 0.87, green: 0.85, blue: 0.58)
-    static let groundDark = Color(red: 0.77, green: 0.74, blue: 0.44)
-    static let grass = Color(red: 0.45, green: 0.75, blue: 0.18)
-    static let body = Color(red: 0.97, green: 0.82, blue: 0.19)
-    static let bodyDark = Color(red: 0.87, green: 0.65, blue: 0.13)
-    static let beak = Color(red: 0.95, green: 0.53, blue: 0.15)
-}
-
 // MARK: - Driver
 
 /// Runs the clock at `FlappyWorld` and republishes it for SwiftUI.
@@ -178,8 +163,8 @@ struct FlappyRitual: View {
     private func draw(in context: inout GraphicsContext, width: Double, height: Double) {
         let sky = world.skyHeight
 
+        FlappyScenery.draw(in: &context, width: width, groundTop: sky)
         for pipe in world.pipes { draw(pipe, in: &context, skyHeight: sky) }
-
         drawGround(in: &context, width: width, top: sky, height: height - sky)
         // The score is hidden until a run is under way: it sits where the
         // "tap to begin" prompt does, and the two on top of each other is
@@ -188,109 +173,132 @@ struct FlappyRitual: View {
         drawBird(in: &context)
     }
 
-    /// A pipe is a column plus a wider lid at the mouth, which is the shape
-    /// that reads as a pipe rather than as a bar.
+    /// A pipe is a shaded column plus a wider lid at the mouth, both outlined.
+    /// The shading is a hard-stopped gradient rather than a smooth one - a
+    /// bright highlight a third of the way in, flat colour either side of it -
+    /// which is what the drawn-on-a-grid original looks like.
     private func draw(_ pipe: FlappyWorld.Pipe,
                       in context: inout GraphicsContext,
                       skyHeight: Double) {
         let lidHeight = 26.0
-        let lidOverhang = 4.0
+        let lidOverhang = 5.0
 
-        func column(_ rect: CGRect) {
-            context.fill(Path(rect), with: .color(FlappyPalette.pipe))
-            // A light stripe down the left and a dark one down the right is
-            // the whole of the original's shading.
-            context.fill(Path(CGRect(x: rect.minX + 4, y: rect.minY,
-                                     width: 6, height: rect.height)),
-                         with: .color(FlappyPalette.pipeLight))
-            context.fill(Path(CGRect(x: rect.maxX - 8, y: rect.minY,
-                                     width: 8, height: rect.height)),
-                         with: .color(FlappyPalette.pipeDark))
+        func shade(_ rect: CGRect) {
+            let gradient = Gradient(stops: [
+                .init(color: FlappyPalette.pipeEdge, location: 0.00),
+                .init(color: FlappyPalette.pipeEdge, location: 0.10),
+                .init(color: FlappyPalette.pipeHighlight, location: 0.14),
+                .init(color: FlappyPalette.pipeHighlight, location: 0.34),
+                .init(color: FlappyPalette.pipeMid, location: 0.38),
+                .init(color: FlappyPalette.pipeMid, location: 0.74),
+                .init(color: FlappyPalette.pipeShadow, location: 0.78),
+                .init(color: FlappyPalette.pipeShadow, location: 1.00),
+            ])
+            context.fill(Path(rect),
+                         with: .linearGradient(gradient,
+                                               startPoint: CGPoint(x: rect.minX, y: rect.midY),
+                                               endPoint: CGPoint(x: rect.maxX, y: rect.midY)))
+            context.stroke(Path(rect), with: .color(FlappyPalette.pipeOutline), lineWidth: 2)
         }
 
-        let top = CGRect(x: pipe.x, y: 0,
-                         width: FlappyWorld.pipeWidth,
-                         height: max(0, pipe.gapTop - lidHeight))
-        let topLid = CGRect(x: pipe.x - lidOverhang, y: max(0, pipe.gapTop - lidHeight),
-                            width: FlappyWorld.pipeWidth + lidOverhang * 2,
-                            height: min(lidHeight, pipe.gapTop))
-        let bottomLid = CGRect(x: pipe.x - lidOverhang, y: pipe.gapBottom,
-                               width: FlappyWorld.pipeWidth + lidOverhang * 2,
-                               height: lidHeight)
-        let bottom = CGRect(x: pipe.x, y: pipe.gapBottom + lidHeight,
-                            width: FlappyWorld.pipeWidth,
-                            height: max(0, skyHeight - pipe.gapBottom - lidHeight))
+        let topColumnHeight = max(0, pipe.gapTop - lidHeight)
+        let bottomLidTop = pipe.gapBottom
+        let bottomColumnTop = bottomLidTop + lidHeight
 
-        column(top)
-        column(bottom)
-        column(topLid)
-        column(bottomLid)
-        for lid in [topLid, bottomLid] {
-            context.stroke(Path(lid), with: .color(FlappyPalette.pipeDark), lineWidth: 2)
-        }
+        // Columns first, then lids over them, so the outline between a lid
+        // and its column does not show through.
+        shade(CGRect(x: pipe.x, y: -2,
+                     width: FlappyWorld.pipeWidth, height: topColumnHeight + 2))
+        shade(CGRect(x: pipe.x, y: bottomColumnTop,
+                     width: FlappyWorld.pipeWidth,
+                     height: max(0, skyHeight - bottomColumnTop + 2)))
+        shade(CGRect(x: pipe.x - lidOverhang, y: max(-2, pipe.gapTop - lidHeight),
+                     width: FlappyWorld.pipeWidth + lidOverhang * 2,
+                     height: min(lidHeight, pipe.gapTop + 2)))
+        shade(CGRect(x: pipe.x - lidOverhang, y: bottomLidTop,
+                     width: FlappyWorld.pipeWidth + lidOverhang * 2,
+                     height: lidHeight))
     }
 
-    /// Scrolls with the pipes, because a static floor under moving pipes is
-    /// the first thing that gives a clone away.
+    /// The base: a green hazard strip with diagonal stripes over a tan floor.
+    /// This is the only layer that scrolls, which is what makes the city look
+    /// far away and the ground look fast.
     private func drawGround(in context: inout GraphicsContext,
                             width: Double, top: Double, height: Double) {
+        let grassHeight = 16.0
+        let offset = world.groundOffset.truncatingRemainder(dividingBy: 24)
+
         context.fill(Path(CGRect(x: 0, y: top, width: width, height: height)),
                      with: .color(FlappyPalette.ground))
-        context.fill(Path(CGRect(x: 0, y: top, width: width, height: 8)),
+        context.fill(Path(CGRect(x: 0, y: top, width: width, height: grassHeight)),
                      with: .color(FlappyPalette.grass))
 
-        let stripe = 24.0
-        let offset = world.groundOffset.truncatingRemainder(dividingBy: stripe * 2)
-        var x = -offset
-        while x < width {
-            context.fill(Path(CGRect(x: x, y: top + 8, width: stripe, height: height - 8)),
-                         with: .color(FlappyPalette.groundDark))
-            x += stripe * 2
+        // Diagonal stripes, clipped to the grass strip.
+        context.drawLayer { layer in
+            layer.clip(to: Path(CGRect(x: 0, y: top, width: width, height: grassHeight)))
+            var x = -offset - grassHeight
+            while x < width + grassHeight {
+                var stripe = Path()
+                stripe.move(to: CGPoint(x: x, y: top + grassHeight))
+                stripe.addLine(to: CGPoint(x: x + grassHeight, y: top))
+                stripe.addLine(to: CGPoint(x: x + grassHeight + 10, y: top))
+                stripe.addLine(to: CGPoint(x: x + 10, y: top + grassHeight))
+                stripe.closeSubpath()
+                layer.fill(stripe, with: .color(FlappyPalette.grassStripe))
+                x += 24
+            }
+        }
+
+        // Hard lines top and bottom of the grass strip.
+        context.fill(Path(CGRect(x: 0, y: top - 2, width: width, height: 2)),
+                     with: .color(FlappyPalette.groundLine))
+        context.fill(Path(CGRect(x: 0, y: top + grassHeight, width: width, height: 2)),
+                     with: .color(FlappyPalette.groundLine))
+
+        // Tan below. Narrow dashes just under the grass rather than full-height
+        // bands: the floor should read as texture, not as a picket fence.
+        var tanX = -offset
+        while tanX < width {
+            context.fill(Path(CGRect(x: tanX, y: top + grassHeight + 2,
+                                     width: 10, height: 6)),
+                         with: .color(FlappyPalette.groundStripe))
+            tanX += 24
         }
     }
 
     private func drawScore(in context: inout GraphicsContext, width: Double) {
-        var text = context.resolve(
-            Text(verbatim: "\(world.score)")
-                .font(.system(size: 44, weight: .black, design: .rounded)))
-        text.shading = .color(.white)
-        let size = text.measure(in: CGSize(width: width, height: 100))
-        context.draw(text, at: CGPoint(x: width / 2, y: 60 + size.height / 2))
+        let label = Text(verbatim: "\(world.score)")
+            .font(.system(size: 40, weight: .black, design: .rounded))
+        var outline = context.resolve(label)
+        outline.shading = .color(FlappyPalette.pipeOutline)
+        var face = context.resolve(label)
+        face.shading = .color(.white)
+
+        let size = face.measure(in: CGSize(width: width, height: 120))
+        let centre = CGPoint(x: width / 2, y: 54 + size.height / 2)
+
+        // A black outline in the shape of the digits, drawn as four offset
+        // copies. The original's numerals are outlined, and white-on-sky
+        // without it is nearly invisible.
+        for dx in [-2.0, 2.0] {
+            for dy in [-2.0, 2.0] {
+                context.draw(outline, at: CGPoint(x: centre.x + dx, y: centre.y + dy))
+            }
+        }
+        context.draw(face, at: centre)
     }
 
     private func drawBird(in context: inout GraphicsContext) {
-        let x = FlappyWorld.birdX
         // A waiting bird bobs, as it does in the original. Purely cosmetic,
         // so it lives here rather than in the simulation.
         let bob = world.phase == .waiting
             ? sin(Double(driver.frame) / 9) * 5
             : 0
-        let y = world.birdY + bob
 
         context.drawLayer { layer in
-            layer.translateBy(x: x, y: y)
+            layer.translateBy(x: FlappyWorld.birdX, y: world.birdY + bob)
             layer.rotate(by: world.tilt)
-
-            let body = CGRect(x: -FlappyWorld.birdHalfWidth, y: -FlappyWorld.birdHalfHeight,
-                              width: FlappyWorld.birdHalfWidth * 2,
-                              height: FlappyWorld.birdHalfHeight * 2)
-            layer.fill(Path(ellipseIn: body), with: .color(FlappyPalette.body))
-            layer.fill(Path(ellipseIn: body.insetBy(dx: 3, dy: 3).offsetBy(dx: -1, dy: 3)),
-                       with: .color(FlappyPalette.bodyDark))
-
-            // Beak.
-            layer.fill(Path(CGRect(x: FlappyWorld.birdHalfWidth - 4, y: -2,
-                                   width: 8, height: 5)),
-                       with: .color(FlappyPalette.beak))
-            // Eye.
-            layer.fill(Path(ellipseIn: CGRect(x: 3, y: -7, width: 7, height: 7)),
-                       with: .color(.white))
-            layer.fill(Path(ellipseIn: CGRect(x: 6, y: -5, width: 3, height: 3)),
-                       with: .color(.black))
-            // Wing, held high or low depending on which way the bird is going.
-            let wingY = world.velocity < 0 ? -6.0 : 1.0
-            layer.fill(Path(ellipseIn: CGRect(x: -10, y: wingY, width: 11, height: 6)),
-                       with: .color(FlappyPalette.bodyDark))
+            FlappyBirdSprite.draw(in: &layer)
         }
     }
 
