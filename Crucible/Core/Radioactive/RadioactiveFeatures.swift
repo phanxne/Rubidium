@@ -152,7 +152,8 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
                  + "recognition decides whether you meant it. Nothing leaves the device, "
                  + "including your dignity."
         case .flappySign:
-            return "Clear a round of Flappy Bird before the sign begins. The pipes do not get "
+            return "Fly a bird through \(FlappyWorld.gapsToClear) gaps in a row before the "
+                 + "sign begins. Hitting anything puts you back to zero. The pipes do not get "
                  + "easier and there is no skip button."
         case .ransomwareFlow:
             return "Once the .ipa is extracted, it is locked behind a puzzle. Fail it and "
@@ -274,7 +275,7 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
         case .jerkToInstall, .batteryTax, .thermalThrottle,
              .achievements, .leaderboards, .certificateRiskMarket,
              .uncomfortableOnboarding, .gachaUnpacking, .doomProgressBar,
-             .aiAppReview, .screamSigner, .praiseToUse, .morseTranscriber: return true
+             .aiAppReview, .screamSigner, .praiseToUse, .morseTranscriber, .flappySign: return true
         default: return false
         }
     }

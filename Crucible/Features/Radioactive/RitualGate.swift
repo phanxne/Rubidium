@@ -64,6 +64,7 @@ struct RitualGate: View {
         case .screamSigner:    ScreamRitual(onPass: advance)
         case .praiseToUse:     PraiseRitual(onPass: advance)
         case .morseTranscriber: MorseRitual(subject: subject, onPass: advance)
+        case .flappySign:      FlappyRitual(onPass: advance)
         default:
             // Armed but not built yet. Passing straight through is the only
             // honest option: silently treating it as satisfied is better than
