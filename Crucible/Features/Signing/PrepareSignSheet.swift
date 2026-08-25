@@ -73,7 +73,7 @@ struct PrepareSignSheet: View {
                 InstallSheet(job: job)
             }
             .fullScreenCover(isPresented: $runningRituals) {
-                RitualGate(rituals: pendingRituals) {
+                RitualGate(rituals: pendingRituals, subject: item.displayName) {
                     // Passed. Remember it, so dismissing the gate and landing
                     // back here does not immediately re-present it.
                     ritualsPassed = true

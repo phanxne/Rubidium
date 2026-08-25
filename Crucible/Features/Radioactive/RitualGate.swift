@@ -16,6 +16,11 @@ import SwiftUI
 struct RitualGate: View {
 
     let rituals: [RadioactiveFeature]
+    /// What is about to be signed. Only the Morse ritual uses it - it takes
+    /// the characters to be tapped off this name - but it is passed to the
+    /// gate rather than looked up inside the ritual, because the gate is the
+    /// only place that knows what the job is.
+    var subject: String = "Crucible"
     let onPass: () -> Void
     let onAbandon: () -> Void
 
@@ -58,6 +63,7 @@ struct RitualGate: View {
         case .thermalThrottle: ThermalRitual(onPass: advance)
         case .screamSigner:    ScreamRitual(onPass: advance)
         case .praiseToUse:     PraiseRitual(onPass: advance)
+        case .morseTranscriber: MorseRitual(subject: subject, onPass: advance)
         default:
             // Armed but not built yet. Passing straight through is the only
             // honest option: silently treating it as satisfied is better than

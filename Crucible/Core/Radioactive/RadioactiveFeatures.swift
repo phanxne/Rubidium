@@ -135,9 +135,10 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
                  + "on any axis and it fails instantly, plays breaking glass, and deletes the "
                  + "extracted payload. Start again."
         case .morseTranscriber:
-            return "An imported .ipa will not be parsed until you tap out its filename in "
-                 + "Morse code. The Taptic Engine answers each character back so you can tell "
-                 + "how badly it is going."
+            return "Signing will not start until you tap out the first "
+                 + "\(MorseCode.requiredCharacters) characters of the app's name in Morse "
+                 + "code. The Taptic Engine answers each character back so you can tell how "
+                 + "badly it is going."
         case .thermalThrottle:
             return "Refuses to sign on a cool chip. Crucible runs a prime-number loop until "
                  + "the device reaches roughly 42°C, then declares the binary warm forged and "
@@ -273,7 +274,7 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
         case .jerkToInstall, .batteryTax, .thermalThrottle,
              .achievements, .leaderboards, .certificateRiskMarket,
              .uncomfortableOnboarding, .gachaUnpacking, .doomProgressBar,
-             .aiAppReview, .screamSigner, .praiseToUse: return true
+             .aiAppReview, .screamSigner, .praiseToUse, .morseTranscriber: return true
         default: return false
         }
     }
