@@ -59,12 +59,14 @@ struct RitualGate: View {
     @ViewBuilder private func ritual(_ feature: RadioactiveFeature) -> some View {
         switch feature {
         case .jerkToInstall:   JerkRitual(onPass: advance)
+        case .tiltedSigning:   TiltedSigningRitual(onPass: advance)
         case .batteryTax:      BatteryRitual(onPass: advance)
         case .thermalThrottle: ThermalRitual(onPass: advance)
         case .screamSigner:    ScreamRitual(onPass: advance)
         case .praiseToUse:     PraiseRitual(onPass: advance)
         case .morseTranscriber: MorseRitual(subject: subject, onPass: advance)
         case .flappySign:      FlappyRitual(onPass: advance)
+        case .ransomwareFlow:  RansomwareRitual(onPass: advance)
         default:
             // Armed but not built yet. Passing straight through is the only
             // honest option: silently treating it as satisfied is better than

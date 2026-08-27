@@ -275,7 +275,8 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
         case .jerkToInstall, .batteryTax, .thermalThrottle,
              .achievements, .leaderboards, .certificateRiskMarket,
              .uncomfortableOnboarding, .gachaUnpacking, .doomProgressBar,
-             .aiAppReview, .screamSigner, .praiseToUse, .morseTranscriber, .flappySign: return true
+             .aiAppReview, .screamSigner, .praiseToUse, .morseTranscriber, .flappySign,
+             .ransomwareFlow, .tiltedSigning: return true
         default: return false
         }
     }

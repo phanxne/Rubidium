@@ -127,13 +127,26 @@ actor SigningService {
     private init() {}
 
     /// Runs the full pipeline. `progress` is called on an arbitrary thread.
+    ///
+    /// `isCancelled`, when given, is polled at every stage boundary and inside
+    /// the extract/package archive callbacks, so a trip during those stages
+    /// stops the run within a fraction of a second. The zsign call itself has
+    /// no such checkpoint - it is one blocking C call with no progress hook -
+    /// so a trip during `.signing` is caught the moment that call returns,
+    /// before the result is packaged or handed back. Late, but never a lie
+    /// about having interrupted it.
     func sign(_ request: SigningRequest,
               onLogLine: (@Sendable (String) -> Void)? = nil,
+              isCancelled: (@Sendable () -> Bool)? = nil,
               progress: @escaping @Sendable (SignProgress) -> Void) async throws -> SigningResult {
 
         let started = Date()
         let scratch = Paths.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
+
+        func checkCancellation() throws {
+            if isCancelled?() == true { throw SigningError.cancelled }
+        }
 
         func report(_ stage: SignStage, _ within: Double, _ detail: String) {
             let range = stage.progressRange
@@ -175,9 +188,17 @@ actor SigningService {
         // ------------------------------------------------------------------
         report(.extracting, 0, "Reading \(request.inputIPA.lastPathComponent)")
 
-        try await ZsignBridge.unzip(archive: request.inputIPA, into: extractRoot) { fraction, entry in
-            report(.extracting, fraction, URL(fileURLWithPath: entry).lastPathComponent)
-            return true
+        do {
+            try await ZsignBridge.unzip(archive: request.inputIPA, into: extractRoot) { fraction, entry in
+                report(.extracting, fraction, URL(fileURLWithPath: entry).lastPathComponent)
+                return isCancelled?() != true
+            }
+        } catch {
+            // A trip mid-extract aborts inside the C layer, which surfaces as
+            // an archive error rather than the cancellation that caused it.
+            // The flag is the more honest reason.
+            try checkCancellation()
+            throw error
         }
 
         let payload = extractRoot.appendingPathComponent("Payload", isDirectory: true)
@@ -190,6 +211,7 @@ actor SigningService {
         // ------------------------------------------------------------------
         // 3. Inspect
         // ------------------------------------------------------------------
+        try checkCancellation()
         report(.inspecting, 0, "Scanning nested bundles")
 
         let bundles = MachOScanner.scan(appDirectory: appDirectory)
@@ -208,6 +230,7 @@ actor SigningService {
         // ------------------------------------------------------------------
         // 4. Mutate
         // ------------------------------------------------------------------
+        try checkCancellation()
         report(.mutating, 0, "Applying signing options")
 
         let mutator = IPAMutator(appDirectory: appDirectory,
@@ -236,6 +259,7 @@ actor SigningService {
         // ------------------------------------------------------------------
         // 5. Sign
         // ------------------------------------------------------------------
+        try checkCancellation()
         let log = ZsignLog(onLine: onLogLine)
 
         if request.options.dryRun {
@@ -270,6 +294,13 @@ actor SigningService {
 
         try await ZsignBridge.run(arguments: arguments, log: log)
 
+        // zsign itself has no cancellation hook - this is the earliest point
+        // a trip during `.signing` can be caught. The binary is already
+        // signed on disk at this point; it is simply never packaged or
+        // handed back, and the scratch directory holding it is removed on
+        // exit like every other path through this function.
+        try checkCancellation()
+
         // ------------------------------------------------------------------
         // 6. Package
         // ------------------------------------------------------------------
@@ -282,11 +313,16 @@ actor SigningService {
 
         // Zip the directory that CONTAINS Payload/, so the archive root is
         // Payload/ as an IPA requires.
-        try await ZsignBridge.zip(directory: extractRoot,
-                                  to: request.outputIPA,
-                                  compressionLevel: request.options.compressionLevel) { fraction, entry in
-            report(.packaging, fraction, URL(fileURLWithPath: entry).lastPathComponent)
-            return true
+        do {
+            try await ZsignBridge.zip(directory: extractRoot,
+                                      to: request.outputIPA,
+                                      compressionLevel: request.options.compressionLevel) { fraction, entry in
+                report(.packaging, fraction, URL(fileURLWithPath: entry).lastPathComponent)
+                return isCancelled?() != true
+            }
+        } catch {
+            try checkCancellation()
+            throw error
         }
 
         guard FileManager.default.fileExists(atPath: request.outputIPA.path) else {

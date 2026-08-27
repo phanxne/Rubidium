@@ -10,6 +10,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 @MainActor
 final class SignJob: ObservableObject {
@@ -46,7 +47,8 @@ final class SignJob: ObservableObject {
              options: SigningOptions,
              certificates: CertificateStore,
              library: LibraryStore,
-             tweaks: TweakStore) async {
+             tweaks: TweakStore,
+             tiltCancelFlag: SignCancelFlag? = nil) async {
 
         state = .running
         logLines = []
@@ -74,6 +76,7 @@ final class SignJob: ObservableObject {
                 onLogLine: { [weak self] line in
                     Task { @MainActor in self?.appendLog(line) }
                 },
+                isCancelled: tiltCancelFlag.map { flag in { flag.isTripped } },
                 progress: { [weak self] update in
                     Task { @MainActor in
                         self?.stage = update.stage
@@ -118,7 +121,7 @@ final class SignJob: ObservableObject {
         }
     }
 
-    private func appendLog(_ line: String) {
+    func appendLog(_ line: String) {
         logLines.append(line)
         fullLogText = logLines.joined(separator: "\n")
     }
@@ -168,6 +171,14 @@ struct SignSheet: View {
     /// it can only appear once there is something to be rude about.
     @State private var reviewing = false
 
+    /// The Tilted Signing Engine's monitor, live for the whole job when
+    /// armed. See `SigningService.sign`'s `isCancelled` doc for what a trip
+    /// during each stage actually does - it is not a lie about interrupting
+    /// the zsign call, only about how soon after it the run gives up.
+    @StateObject private var tilt = TiltReader()
+    private let tiltCancelFlag = SignCancelFlag()
+    @State private var tiltTripped = false
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -194,12 +205,29 @@ struct SignSheet: View {
             .task {
                 guard job.state == .idle else { return }
                 shooting = radioactive.isOn(.doomProgressBar)
+
+                let tilting = radioactive.isOn(.tiltedSigning)
+                if tilting { tilt.start() }
+                defer { if tilting { tilt.stop() } }
+
                 await job.run(item: item,
                               certificate: certificate,
                               options: options,
                               certificates: certificates,
                               library: library,
-                              tweaks: tweaks)
+                              tweaks: tweaks,
+                              tiltCancelFlag: tilting ? tiltCancelFlag : nil)
+            }
+            .onReceive(tilt.$degrees) { degrees in
+                guard radioactive.isOn(.tiltedSigning), job.isRunning, !tiltTripped,
+                      degrees > TiltedSigningRitual.limitDegrees
+                else { return }
+                tiltTripped = true
+                tiltCancelFlag.trip()
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                job.appendLog("")
+                job.appendLog("TILTED past \(Int(TiltedSigningRitual.limitDegrees))° - "
+                             + "the payload will be dropped at the next checkpoint.")
             }
             .sheet(item: Binding(
                 get: { shareURL.map(ShareItem.init) },

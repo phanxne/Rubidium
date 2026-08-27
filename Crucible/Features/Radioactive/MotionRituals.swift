@@ -2,7 +2,7 @@
 //  MotionRituals.swift
 //  Crucible
 //
-//  The rituals that read hardware: shaking, battery, and heat.
+//  The rituals that read hardware: shaking, battery, heat, and attitude.
 //
 //  CoreMotion's raw sensors (accelerometer, gyroscope, device motion) need no
 //  usage description and no permission prompt - only CMMotionActivityManager
@@ -86,6 +86,86 @@ struct JerkRitual: View {
         }
 
         if accumulated >= Self.requiredSeconds { pass() }
+    }
+
+    private func pass() {
+        guard !didPass else { return }
+        didPass = true
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        onPass()
+    }
+}
+
+// MARK: - Tilted Signing Engine
+
+/// A rehearsal of the real duringJob monitor - see `SigningService.sign`'s
+/// `isCancelled` parameter and `SignSheet` for what actually happens to a
+/// live job. This view has no job behind it, so it stands in a fake one: a
+/// progress bar that only moves while the device is flat, and resets with a
+/// crash the moment it is not.
+struct TiltedSigningRitual: View {
+
+    let onPass: () -> Void
+
+    static let limitDegrees = 5.0
+    private static let requiredSeconds = 6.0
+
+    @StateObject private var motion = TiltReader()
+    @State private var progress = 0.0
+    @State private var broken = false
+    @State private var didPass = false
+
+    private let clock = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
+
+    private var isFlat: Bool { motion.degrees <= Self.limitDegrees }
+
+    var body: some View {
+        RitualScaffold(feature: .tiltedSigning,
+                       headline: broken ? "Shattered" : (isFlat ? "Holding" : "Too far off flat"),
+                       explanation: broken
+                         ? "Past \(Int(Self.limitDegrees))°. Starting over."
+                         : "Keep the phone flat. \(Int(Self.limitDegrees))° of tilt on either "
+                         + "axis breaks it.") {
+            VStack(spacing: 14) {
+                ProgressView(value: progress / Self.requiredSeconds)
+                    .tint(broken ? .red : .yellow)
+
+                Text(motion.isAvailable
+                     ? "\(String(format: "%.1f", motion.degrees))° off flat"
+                     : "No motion sensor on this device.")
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(broken ? .red : (isFlat ? .primary : .orange))
+
+                if !motion.isAvailable {
+                    Button("Skip", action: pass)
+                        .buttonStyle(.bordered)
+                }
+            }
+        }
+        .onAppear { motion.start() }
+        .onDisappear { motion.stop() }
+        .onReceive(clock) { _ in tick() }
+    }
+
+    private func tick() {
+        guard !didPass, motion.isAvailable else { return }
+
+        if broken {
+            // The crash is shown for one beat before the attempt restarts,
+            // same as the real thing losing its extracted payload before it
+            // can be started again.
+            broken = false
+            progress = 0
+            return
+        }
+
+        if isFlat {
+            progress += 1.0 / 30
+            if progress >= Self.requiredSeconds { pass() }
+        } else {
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+            broken = true
+        }
     }
 
     private func pass() {
@@ -221,6 +301,31 @@ final class MotionReader: ObservableObject {
     }
 
     func stop() { manager.stopAccelerometerUpdates() }
+}
+
+/// How far off flat the device is, in degrees, off device-motion attitude
+/// rather than the raw accelerometer - attitude is gyro-fused and does not
+/// jitter with every small hand tremor the way raw acceleration does, which
+/// matters for a ritual whose whole premise is "small movements count".
+@MainActor
+final class TiltReader: ObservableObject {
+
+    @Published private(set) var degrees: Double = 0
+
+    private let manager = CMMotionManager()
+
+    var isAvailable: Bool { manager.isDeviceMotionAvailable }
+
+    func start() {
+        guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
+        manager.deviceMotionUpdateInterval = 1.0 / 30.0
+        manager.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
+            guard let self, let attitude = data?.attitude else { return }
+            self.degrees = TiltMath.maxTiltDegrees(roll: attitude.roll, pitch: attitude.pitch)
+        }
+    }
+
+    func stop() { manager.stopDeviceMotionUpdates() }
 }
 
 /// Battery level and charge state.
