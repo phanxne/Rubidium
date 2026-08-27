@@ -20,72 +20,12 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-
-	<!-- Both are for radioactive features, which are off until armed, so
-	     neither prompt can appear on an ordinary install. Scream Signer
-	     measures loudness off a live tap and discards every buffer; Praise To
-	     Use runs Speech with requiresOnDeviceRecognition forced on and refuses
-	     to run where that is unsupported, rather than falling back to Apple's
-	     servers. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Two of the radioactive features listen: one measures how loudly you shout, the other checks you said something nice. Audio is measured on the device and thrown away - nothing is recorded and nothing is uploaded.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Praise To Use transcribes what you say on the device only, matches it against a short word list, and discards it. Nothing is sent to Apple or anywhere else.</string>
-
-	<!-- Alternate app icons. Each slot expects loose PNGs in the bundle root at
-	     120px (@2x) and 180px (@3x), e.g. AltIcon-Ember@2x.png. Settings › App
-	     Icon greys out any slot whose files are missing rather than failing at
-	     tap time.
-
-	     Ember is the default (CFBundlePrimaryIcon) - the file the app is built
-	     with is what shows before the app is ever launched, so making Ember
-	     the default means pointing the primary slot at its files rather than
-	     switching icons at runtime. The original mark moves to an alternate
-	     slot named "Crucible" so it is still selectable. -->
-	<key>CFBundleIcons</key>
-	<dict>
-		<key>CFBundlePrimaryIcon</key>
-		<dict>
-			<key>CFBundleIconFiles</key>
-			<array><string>AltIcon-Ember</string></array>
-			<key>UIPrerenderedIcon</key>
-			<false/>
-		</dict>
-		<key>CFBundleAlternateIcons</key>
-		<dict>
-			<key>Crucible</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AppIcon</string></array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-			<key>Forge</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AltIcon-Forge</string></array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-			<key>Slate</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AltIcon-Slate</string></array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-			<key>Classic</key>
-			<dict>
-				<key>CFBundleIconFiles</key>
-				<array><string>AltIcon-Classic</string></array>
-				<key>UIPrerenderedIcon</key>
-				<false/>
-			</dict>
-		</dict>
-	</dict>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>
@@ -105,19 +45,12 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-
-	<!-- Lets IPAs be dropped straight into Crucible's folder in the Files app,
-	     and signed output be copied back out without a share sheet. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
-
-	<!-- No encryption beyond what Apple's own frameworks provide. zsign uses
-	     OpenSSL for code signing, which is exempt. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -133,13 +66,6 @@
 			</array>
 		</dict>
 	</array>
-
-	<!-- None of these extensions have a system-declared UTI. Without a real
-	     declaration, UTType(filenameExtension:) only produces an ephemeral
-	     dyn.* identifier computed fresh in-process - which does not reliably
-	     match what the Files app's document-provider process computes for
-	     the same file, so the picker's content-type filter matches nothing
-	     and every file appears unselectable. -->
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -155,7 +81,9 @@
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
-				<array><string>ipa</string></array>
+				<array>
+					<string>ipa</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>
@@ -164,11 +92,15 @@
 			<key>UTTypeDescription</key>
 			<string>Provisioning Profile</string>
 			<key>UTTypeConformsTo</key>
-			<array><string>public.data</string></array>
+			<array>
+				<string>public.data</string>
+			</array>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
-				<array><string>mobileprovision</string></array>
+				<array>
+					<string>mobileprovision</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>
@@ -177,11 +109,15 @@
 			<key>UTTypeDescription</key>
 			<string>Dynamic Library</string>
 			<key>UTTypeConformsTo</key>
-			<array><string>public.data</string></array>
+			<array>
+				<string>public.data</string>
+			</array>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
-				<array><string>dylib</string></array>
+				<array>
+					<string>dylib</string>
+				</array>
 			</dict>
 		</dict>
 		<dict>
@@ -190,11 +126,15 @@
 			<key>UTTypeDescription</key>
 			<string>Debian Package</string>
 			<key>UTTypeConformsTo</key>
-			<array><string>public.data</string></array>
+			<array>
+				<string>public.data</string>
+			</array>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
-				<array><string>deb</string></array>
+				<array>
+					<string>deb</string>
+				</array>
 			</dict>
 		</dict>
 	</array>
