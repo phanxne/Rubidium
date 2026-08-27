@@ -84,9 +84,13 @@ struct SettingsTab: View {
                         RadioactiveFeaturesView()
                     } label: {
                         HStack {
-                            Label("Radioactive Features",
-                                  systemImage: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Color.yellow)
+                            Label {
+                                Text("Radioactive Features")
+                                    .foregroundStyle(Color.primary)
+                            } icon: {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(Color.yellow)
+                            }
                             Spacer()
                             if radioactive.activeCount > 0 {
                                 Text("\(radioactive.activeCount)")
