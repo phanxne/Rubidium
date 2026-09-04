@@ -67,10 +67,16 @@ struct AccentPreset: Identifiable, Hashable {
     /// How far to lift the colour in dark mode. Dark accents need more.
     let darkLift: Double
 
-    var light: Color { Color(hex: hex) }
-    var dark: Color { Color(hex: hex).lightened(by: darkLift) }
+    var light: Color { id == "crucible" ? Self.fixedRed : Color(hex: hex) }
+    var dark: Color { id == "crucible" ? Self.fixedRed : Color(hex: hex).lightened(by: darkLift) }
 
-    static let crucible = AccentPreset(id: "crucible", name: "Crucible",  hex: "#FF002F", darkLift: 0.12)
+    // Explicitly NOT the dynamic Color.red: that auto-shifts to a lighter
+    // RGB in dark mode (FF3B30 -> FF453A), which is the exact behaviour
+    // asked to be removed - the accent should be one fixed colour
+    // regardless of colour scheme.
+    private static let fixedRed = Color(red: 0xFF / 255, green: 0x3B / 255, blue: 0x30 / 255)
+
+    static let crucible = AccentPreset(id: "crucible", name: "Crucible",  hex: "#FF3B30", darkLift: 0)
 
     static let all: [AccentPreset] = [
         .crucible,
@@ -133,7 +139,7 @@ final class ThemeManager: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.colorSchemePreference = ColorSchemePreference(
-            rawValue: defaults.string(forKey: Key.scheme) ?? "") ?? .system
+            rawValue: defaults.string(forKey: Key.scheme) ?? "") ?? .dark
         self.accentPresetID = defaults.object(forKey: Key.accentID) as? String
             ?? AccentPreset.crucible.id
         self.customAccentHex = defaults.string(forKey: Key.customAccent) ?? AccentPreset.crucible.hex
@@ -168,6 +174,25 @@ final class ThemeManager: ObservableObject {
 /// Applies the resolved accent, which needs the *effective* colour scheme -
 /// something only a view can read, since it depends on both the user's
 /// preference and the system setting.
+/// The resolved accent, as a concrete `Color`.
+///
+/// `.tint()` covers anything that can take a `ShapeStyle`, which is most of
+/// the app. It does not cover the cases that need to build something out of
+/// the colour - a gradient, or a colour with opacity applied - and the obvious
+/// stand-in there, `Color.accentColor`, is wrong: it reads the asset catalog,
+/// not the environment, so with no AccentColor asset in the bundle it silently
+/// resolves to the system blue regardless of the accent the user picked.
+private struct ThemeAccentKey: EnvironmentKey {
+    static let defaultValue = Color.accentColor
+}
+
+extension EnvironmentValues {
+    var themeAccent: Color {
+        get { self[ThemeAccentKey.self] }
+        set { self[ThemeAccentKey.self] = newValue }
+    }
+}
+
 struct AccentedRootModifier: ViewModifier {
     @ObservedObject var theme: ThemeManager
     @Environment(\.colorScheme) private var systemScheme
@@ -177,6 +202,7 @@ struct AccentedRootModifier: ViewModifier {
         let accent = theme.accent(for: effective)
         content
             .tint(accent)
+            .environment(\.themeAccent, accent)
             .preferredColorScheme(theme.colorSchemePreference.colorScheme)
             .onAppear { Self.syncUIKitAppearance(with: accent) }
             .onChange(of: accent) { newValue in Self.syncUIKitAppearance(with: newValue) }

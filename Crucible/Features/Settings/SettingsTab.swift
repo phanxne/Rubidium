@@ -111,13 +111,6 @@ struct SettingsTab: View {
                     }
 
                     NavigationLink {
-                        AppIconView()
-                    } label: {
-                        Label("App Icon", systemImage: "app.dashed")
-                            .foregroundStyle(AppIconOption.current.tint)
-                    }
-
-                    NavigationLink {
                         LogsView()
                     } label: {
                         Label("Signing Logs", systemImage: "doc.text.magnifyingglass")

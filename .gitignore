@@ -36,3 +36,6 @@ Secrets/
 
 # graphify codebase graph (regenerate with `graphify . --update`)
 graphify-out/
+
+# Local agent tooling (plugin skills, not project code).
+.claude/

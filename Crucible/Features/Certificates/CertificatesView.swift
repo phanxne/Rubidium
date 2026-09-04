@@ -64,7 +64,7 @@ struct CertificateRow: View {
         HStack(spacing: 12) {
             Image(systemName: certificate.isDefault ? "checkmark.seal.fill" : "seal")
                 .font(.title3)
-                .foregroundStyle(certificate.isDefault ? Color.accentColor : Color.secondary)
+                .foregroundStyle(certificate.isDefault ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
                 .frame(width: 28)
 
             VStack(alignment: .leading, spacing: 3) {

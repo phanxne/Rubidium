@@ -25,6 +25,7 @@ enum LocalServerError: LocalizedError {
     case listenerFailed(underlying: Error)
     case noPortAssigned
     case notRunning
+    case startTimedOut
 
     var errorDescription: String? {
         switch self {
@@ -36,6 +37,9 @@ enum LocalServerError: LocalizedError {
             return "The local server started but was not assigned a port."
         case .notRunning:
             return "The local server is not running."
+        case .startTimedOut:
+            return "The local server did not start in time. It may be blocked by another "
+                 + "process using the port, or by a network condition on this device."
         }
     }
 }
@@ -56,6 +60,10 @@ struct ServedPayload {
 // MARK: - Server
 
 final class LocalHTTPSServer {
+
+    /// How long `start()` waits for the listener to become `.ready` before
+    /// giving up. See the `.waiting` handling in `start()`.
+    private static let startTimeout: TimeInterval = 10
 
     private let queue = DispatchQueue(label: "app.crucible.httpserver")
     private var listener: NWListener?
@@ -126,28 +134,50 @@ final class LocalHTTPSServer {
         }
 
         let assignedPort: UInt16 = try await withCheckedThrowingContinuation { continuation in
+            // `resumed` is read and written from both the listener's state
+            // callback (serial on `queue`) and the timeout fallback below
+            // (also scheduled on `queue`), so both land on the same serial
+            // queue and never race each other - the lock is not needed for
+            // exclusion so much as it is for clarity that this is guarded.
             var resumed = false
-            listener.stateUpdateHandler = { state in
+            func resumeOnce(_ result: Result<UInt16, Error>) {
                 guard !resumed else { return }
+                resumed = true
+                switch result {
+                case .success(let port): continuation.resume(returning: port)
+                case .failure(let error): continuation.resume(throwing: error)
+                }
+            }
+
+            listener.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
-                    resumed = true
                     if let port = listener.port?.rawValue {
-                        continuation.resume(returning: port)
+                        resumeOnce(.success(port))
                     } else {
-                        continuation.resume(throwing: LocalServerError.noPortAssigned)
+                        resumeOnce(.failure(LocalServerError.noPortAssigned))
                     }
                 case .failed(let error):
-                    resumed = true
-                    continuation.resume(throwing: LocalServerError.listenerFailed(underlying: error))
+                    resumeOnce(.failure(LocalServerError.listenerFailed(underlying: error)))
                 case .cancelled:
-                    resumed = true
-                    continuation.resume(throwing: LocalServerError.notRunning)
-                default:
+                    resumeOnce(.failure(LocalServerError.notRunning))
+                case .waiting, .setup:
+                    break
+                @unknown default:
                     break
                 }
             }
             listener.start(queue: queue)
+
+            // `.waiting` (port exhaustion, a transient path condition) has no
+            // terminal follow-up of its own to catch in the switch above, so
+            // without a backstop the continuation - and the install job
+            // driving it - could hang forever with no error, no failure
+            // state and no way to cancel.
+            queue.asyncAfter(deadline: .now() + Self.startTimeout) {
+                resumeOnce(.failure(LocalServerError.startTimedOut))
+                listener.cancel()
+            }
         }
 
         port = assignedPort
@@ -452,7 +482,16 @@ struct HTTPRequest {
         } else {
             guard let parsedStart = Int64(startText) else { return nil }
             start = parsedStart
-            end = Int64(endText) ?? (totalSize - 1)
+            // An empty `endText` genuinely means "to EOF" ("bytes=100-"), but
+            // `?? (totalSize - 1)` treated anything unparseable the same way
+            // - "bytes=100-abc" answered with 206 covering byte 100 through
+            // the end instead of being rejected as malformed.
+            if endText.isEmpty {
+                end = totalSize - 1
+            } else {
+                guard let parsedEnd = Int64(endText) else { return nil }
+                end = parsedEnd
+            }
         }
 
         guard start >= 0, start < totalSize else { return nil }

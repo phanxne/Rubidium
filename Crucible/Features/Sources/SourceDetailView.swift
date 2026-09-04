@@ -28,14 +28,20 @@ struct SourceDetailView: View {
 
     var body: some View {
         List {
-            header
+            Text("\(apps.count) app\(apps.count == 1 ? "" : "s")")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
 
             if !source.featuredAppIDs.isEmpty {
                 let featured = apps.filter { source.featuredAppIDs.contains($0.app.bundleIdentifier) }
                 if !featured.isEmpty {
                     Section("Featured") {
                         ForEach(featured) { item in
-                            NavigationLink { AppDetailView(browseApp: item) } label: {
+                            ZStack {
+                                NavigationLink(destination: AppDetailView(browseApp: item)) { EmptyView() }
+                                    .opacity(0)
                                 AppRow(browseApp: item)
                             }
                         }
@@ -43,15 +49,23 @@ struct SourceDetailView: View {
                 }
             }
 
-            Section("\(apps.count) app\(apps.count == 1 ? "" : "s")") {
+            Section {
                 ForEach(apps) { item in
-                    NavigationLink { AppDetailView(browseApp: item) } label: {
+                    ZStack {
+                        NavigationLink(destination: AppDetailView(browseApp: item)) { EmptyView() }
+                            .opacity(0)
                         AppRow(browseApp: item)
                     }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                 }
             }
 
             Section {
+                if let description = source.localizedDescription {
+                    Text(description)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 DetailRow(label: "URL", value: source.url.absoluteString)
                 if let refreshed = source.lastRefreshed {
                     DetailRow(label: "Last refreshed",
@@ -75,7 +89,7 @@ struct SourceDetailView: View {
             }
         }
         .navigationTitle(source.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .searchable(text: $searchText, prompt: "Search this repository")
         .refreshable { await sources.refresh(source, force: true) }
         .toolbar {
@@ -101,46 +115,6 @@ struct SourceDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Apps already downloaded from this repository stay in your Library.")
-        }
-    }
-
-    @ViewBuilder private var header: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 10) {
-                if let headerURL = source.headerURL {
-                    RemoteImage(url: headerURL) {
-                        Rectangle().fill(Color.secondary.opacity(0.1))
-                    }
-                    .aspectRatio(3.0 / 2.0, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-
-                HStack(spacing: 12) {
-                    RemoteImage(url: source.iconURL) {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color.secondary.opacity(0.15))
-                    }
-                    .frame(width: 54, height: 54)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(source.name).font(.headline)
-                        if let subtitle = source.subtitle {
-                            Text(subtitle)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                if let description = source.localizedDescription {
-                    Text(description)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.vertical, 4)
         }
     }
 }

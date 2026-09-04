@@ -64,6 +64,19 @@ enum Paths {
     /// Imported tweaks - one subdirectory per tweak, plus index.json.
     static var tweaks: URL { subdirectory("Tweaks") }
 
+    /// Cached copy of the hosted tweak catalog (catalog.json) plus its
+    /// conditional-fetch validators. Regenerable from the network, so Caches.
+    static var tweakCatalog: URL { subdirectory("TweakCatalog", in: caches) }
+
+    /// Downloaded GitHub release assets for catalog tweaks, keyed by asset id.
+    /// Re-downloadable, so Caches.
+    static var tweakAssets: URL { subdirectory("TweakAssets", in: caches) }
+
+    /// Resolved bundle-identifier -> App Store category lookups. Regenerable
+    /// from iTunes, but re-earning 15k lookups on every launch is wasteful,
+    /// so this persists in Application Support rather than Caches.
+    static var appCategories: URL { subdirectory("AppCategories") }
+
     /// Signing option defaults, named presets and per-app overrides.
     static var options: URL { subdirectory("Options") }
 

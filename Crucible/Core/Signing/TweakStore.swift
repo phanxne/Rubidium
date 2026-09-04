@@ -36,6 +36,14 @@ struct Tweak: Identifiable, Codable, Equatable, Sendable {
     /// they do nothing here.
     var filterPlistNames: [String]
 
+    /// Set when this tweak was imported from the hosted catalog rather than a
+    /// user-picked file: the catalog tweak slug and the exact GitHub asset id
+    /// it came from, so a re-install reuses it instead of piling up duplicates.
+    /// Both nil for hand-imported tweaks. Optional so old index.json still
+    /// decodes.
+    var catalogTweakID: String? = nil
+    var catalogAssetID: Int? = nil
+
     var directory: URL {
         Paths.tweaks.appendingPathComponent(id.uuidString, isDirectory: true)
     }
@@ -132,6 +140,40 @@ final class TweakStore: ObservableObject {
         tweaks.insert(tweak, at: 0)
         persist()
         return tweak
+    }
+
+    /// Imports a tweak downloaded from the hosted catalog, tagging it with its
+    /// origin so a later install of the same asset reuses it. If an entry for
+    /// the same catalog tweak already exists, the old one (any build) is
+    /// replaced so only the freshest asset for that slug is kept.
+    @discardableResult
+    func importCatalogAsset(from url: URL,
+                            definitionID: String,
+                            assetID: Int) throws -> Tweak {
+        // Exact same asset already present: reuse as-is.
+        if let existing = tweaks.first(where: {
+            $0.catalogTweakID == definitionID && $0.catalogAssetID == assetID && $0.isPresent
+        }) {
+            return existing
+        }
+
+        var imported = try importTweak(from: url)
+        imported.catalogTweakID = definitionID
+        imported.catalogAssetID = assetID
+
+        // Drop any older build of the same catalog slug, then record the tags.
+        let staleIDs = tweaks
+            .filter { $0.catalogTweakID == definitionID && $0.id != imported.id }
+            .map(\.id)
+        for staleID in staleIDs {
+            if let stale = tweak(id: staleID) { delete(stale) }
+        }
+
+        if let index = tweaks.firstIndex(where: { $0.id == imported.id }) {
+            tweaks[index] = imported
+        }
+        persist()
+        return imported
     }
 
     private func importDylib(from url: URL, id: UUID, into directory: URL) throws -> Tweak {

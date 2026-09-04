@@ -21,7 +21,6 @@ struct AddSourceSheet: View {
                     TextField("https://example.com/apps.json", text: $urlText)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .keyboardType(.URL)
                         .disabled(isAdding)
                 } header: {
                     Text("Repository URL")

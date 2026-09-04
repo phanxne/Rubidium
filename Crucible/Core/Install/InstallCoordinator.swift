@@ -141,8 +141,29 @@ final class InstallCoordinator: ObservableObject {
         let job = InstallJob(displayName: item.displayName)
         jobs.append(job)
 
+        // There is exactly one server and exactly one grace timer, and
+        // starting a second one calls `LocalHTTPSServer.start()`, which
+        // begins with `stop()` - cancelling the listener and every live
+        // connection. A job that reached `.handedOff` is done as far as
+        // `activeJob` is concerned, but iOS may still be mid-transfer for the
+        // rest of its grace window, so `server.isRunning` - true from the
+        // moment serving starts until the grace period actually ends - is
+        // the signal that covers that window too.
+        guard !server.isRunning else {
+            let message = "Another install is still in progress. Wait for it to finish or "
+                        + "fail before starting a new one."
+            job.log(message)
+            job.set(stage: .failed(message))
+            return job
+        }
+
+        // Fetched before the guard, not after it: there is exactly one
+        // certificate and it is not the user's to supply, so "not configured
+        // yet" is a thing to fix silently rather than an error to report.
+        await tls.ensureCertificate()
+
         guard tls.isConfigured else {
-            job.log("No TLS certificate or hostname is configured.")
+            job.log("The install certificate could not be fetched.")
             job.set(stage: .failed(TLSIdentityError.notConfigured.localizedDescription))
             return job
         }
@@ -229,14 +250,9 @@ final class InstallCoordinator: ObservableObject {
             return job
         }
 
-        // The shared certificate rotates about weekly. Renewing it here rather
-        // than on a timer means it is always checked at the one moment it has
-        // to be valid, and never for a user who has imported their own.
-        await tls.refreshSharedCertificateIfNeeded()
-
         do {
             let identity = try tls.loadIdentity()
-            let hostname = tls.trimmedHostname
+            let hostname = tls.hostname
             let ipaName = "payload-\(UUID().uuidString.prefix(8)).ipa"
 
             // Start with a placeholder manifest to learn the port, then fill in
@@ -359,8 +375,21 @@ final class InstallCoordinator: ObservableObject {
         let job = InstallJob(displayName: item.displayName)
         jobs.append(job)
 
+        // See the matching guard in `signAndInstall` - one server, one grace
+        // timer, and `server.isRunning` covers the grace window a terminal
+        // `.handedOff` job stage does not.
+        guard !server.isRunning else {
+            let message = "Another install is still in progress. Wait for it to finish or "
+                        + "fail before starting a new one."
+            job.log(message)
+            job.set(stage: .failed(message))
+            return job
+        }
+
+        await context.tls.ensureCertificate()
+
         guard context.tls.isConfigured else {
-            job.log("No TLS certificate or hostname is configured.")
+            job.log("The install certificate could not be fetched.")
             job.set(stage: .failed(TLSIdentityError.notConfigured.localizedDescription))
             return job
         }
@@ -383,11 +412,9 @@ final class InstallCoordinator: ObservableObject {
         job.set(stage: .serving)
         job.set(fraction: 0.1, detail: "Starting local server")
 
-        await context.tls.refreshSharedCertificateIfNeeded()
-
         do {
             let identity = try context.tls.loadIdentity()
-            let hostname = context.tls.trimmedHostname
+            let hostname = context.tls.hostname
             let ipaName = "payload-\(UUID().uuidString.prefix(8)).ipa"
             let version = item.version ?? "1.0"
 
@@ -468,6 +495,15 @@ final class InstallCoordinator: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 remaining -= 1
             }
+
+            // Only a countdown that ran to completion may tear anything down.
+            // A cancelled one is being replaced: `extendGracePeriod` cancels
+            // this task and immediately starts another, and falling through
+            // here would stop the server and end the background assertion the
+            // replacement had just committed to holding - so "Give it more
+            // time" would kill the transfer it exists to rescue.
+            guard !Task.isCancelled else { return }
+
             job?.set(grace: 0)
             self?.server.stop()
             self?.endBackgroundAssertion()

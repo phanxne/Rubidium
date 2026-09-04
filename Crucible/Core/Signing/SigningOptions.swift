@@ -307,6 +307,20 @@ extension SigningOptions {
     var activeSummary: [String] {
         var active: [String] = []
 
+        // These four change what actually gets installed - a custom bundle
+        // ID, a renamed app, a replacement icon, or entitlements other than
+        // the profile's own - so a preset or override configuring them and
+        // showing "Default" here was the most misleading case this summary
+        // could produce.
+        if let bundleIdentifier, !bundleIdentifier.isEmpty {
+            active.append("Bundle ID: \(bundleIdentifier)")
+        }
+        if let displayName, !displayName.isEmpty { active.append("Name: \(displayName)") }
+        if let customEntitlementsPath, !customEntitlementsPath.isEmpty {
+            active.append("Custom entitlements")
+        }
+        if let replacementIconPath, !replacementIconPath.isEmpty { active.append("Custom icon") }
+
         if randomizeBundleIdentifier   { active.append("Random bundle ID") }
         if randomizeDisplayName        { active.append("Random name") }
         if enableFileSharing           { active.append("File sharing") }
@@ -332,10 +346,15 @@ extension SigningOptions {
         if let minimumOSVersion, !minimumOSVersion.isEmpty {
             active.append("Min iOS \(minimumOSVersion)")
         }
+        if let bundleVersion, !bundleVersion.isEmpty {
+            active.append("Version: \(bundleVersion)")
+        }
         if !injectedTweakIDs.isEmpty {
             active.append("\(injectedTweakIDs.count) tweak"
                           + (injectedTweakIDs.count == 1 ? "" : "s"))
         }
+        if injectWeakly && !injectedTweakIDs.isEmpty { active.append("Weak injection") }
+        if injectIntoExtensions        { active.append("Inject into extensions") }
         if !removedDylibNames.isEmpty  { active.append("\(removedDylibNames.count) removed") }
         if !plistOverrides.isEmpty     { active.append("\(plistOverrides.count) plist keys") }
         if !removedPlistKeys.isEmpty   { active.append("\(removedPlistKeys.count) keys removed") }

@@ -124,7 +124,7 @@ private struct TweakRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: tweak.kind == .deb ? "shippingbox.fill" : "curlybraces")
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.tint)
                 .frame(width: 26)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -148,7 +148,7 @@ private struct TweakRow: View {
                     .font(.caption2.weight(.medium))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.accentColor.opacity(0.15), in: Capsule())
+                    .background(.tint.opacity(0.15), in: Capsule())
             } else if !tweak.isPresent {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)

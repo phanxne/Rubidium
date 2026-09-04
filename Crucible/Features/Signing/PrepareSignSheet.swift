@@ -14,6 +14,10 @@ import SwiftUI
 struct PrepareSignSheet: View {
 
     let item: LibraryItem
+    /// Tweak ids already imported (e.g. by the catalog auto-merge pipeline)
+    /// that should start enabled, on top of whatever the user's own per-app
+    /// or global defaults already select.
+    var presetTweakIDs: [UUID] = []
 
     @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var library: LibraryStore
@@ -175,7 +179,7 @@ struct PrepareSignSheet: View {
                     Text("Saved for this app")
                         .font(.caption2)
                         .textCase(nil)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.tint)
                 }
             }
         } footer: {
@@ -303,9 +307,17 @@ struct PrepareSignSheet: View {
     private func prefill() {
         guard selectedCertificate == nil else { return }
         selectedCertificate = certificates.defaultCertificate
-        displayName = ""
         // Per-app settings if this app has them, global defaults otherwise.
         options = optionsStore.options(forBundleIdentifier: item.bundleIdentifier)
+        // Seeded from what just loaded, the same way `bundleIdentifier` is
+        // below - not reset to "". `resolvedOptions` always writes this
+        // field's current value back into `options.displayName`, so leaving
+        // it blank here silently discarded a saved name on every sign, even
+        // though the editor still showed it as set.
+        displayName = options.displayName ?? ""
+        for id in presetTweakIDs where !options.injectedTweakIDs.contains(id) {
+            options.injectedTweakIDs.append(id)
+        }
         prefillBundleIdentifier()
     }
 

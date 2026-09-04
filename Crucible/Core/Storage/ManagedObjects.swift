@@ -145,7 +145,26 @@ final class CDLibraryItem: NSManagedObject {
     @NSManaged var fileSize: Int64
     @NSManaged var createdAt: Date
     @NSManaged var sourceName: String?
-    @NSManaged var sourceAppBundleID: String?
+    /// The repository's own name for the listing this was downloaded from,
+    /// which is the only thing distinguishing two mods that share a bundle
+    /// identifier. Nil for a file the user picked out of Files, and for
+    /// anything imported before this was recorded.
+    ///
+    /// Stored under its original attribute name, `sourceAppBundleID` - the
+    /// model is built in code, so there is no .momd for Core Data to migrate
+    /// *from*, and renaming an attribute changes the entity's version hash.
+    /// Without a source model to infer a mapping against, that hash mismatch
+    /// fails `loadPersistentStores` outright and falls through to
+    /// `CoreDataStack.destroyStore()`, which deletes every certificate,
+    /// repository, Library and install row on the device. Keeping the on-disk
+    /// name unchanged and renaming only this accessor avoids that for anyone
+    /// who already has a store built from before this field existed.
+    @NSManaged private var sourceAppBundleID: String?
+
+    var sourceAppName: String? {
+        get { sourceAppBundleID }
+        set { sourceAppBundleID = newValue }
+    }
     /// For a signed item, the unsigned original it came from.
     @NSManaged var originalItemID: UUID?
     @NSManaged var certificateID: UUID?

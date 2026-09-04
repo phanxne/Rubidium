@@ -57,15 +57,27 @@ enum KeychainStore {
                       certificateDER: Data?,
                       password: String,
                       account: String) throws {
-        try set(data: keyData, service: keyService, account: account)
-        try set(data: Data(password.utf8), service: passwordService, account: account)
+        // No rollback on a failure partway through left the key (or the key
+        // plus password) behind under an account nothing references: only
+        // the *profile file* write failing was cleaned up, by the caller, in
+        // `CertificateStore.importIdentity` - not a failure here. An orphaned
+        // key is never reachable and never deleted, since deletion always
+        // goes through the Core Data row that would have pointed at it.
+        do {
+            try set(data: keyData, service: keyService, account: account)
+            try set(data: Data(password.utf8), service: passwordService, account: account)
 
-        if let certificateDER {
-            try set(data: certificateDER, service: certService, account: account)
-        } else {
-            // Clear any certificate left by a previous import on this account,
-            // so a re-import can genuinely drop back to the profile's copy.
-            deleteRaw(service: certService, account: account)
+            if let certificateDER {
+                try set(data: certificateDER, service: certService, account: account)
+            } else {
+                // Clear any certificate left by a previous import on this
+                // account, so a re-import can genuinely drop back to the
+                // profile's copy.
+                deleteRaw(service: certService, account: account)
+            }
+        } catch {
+            delete(account: account)
+            throw error
         }
     }
 

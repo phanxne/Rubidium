@@ -128,17 +128,26 @@ struct RootTabView: View {
 
     private var tabs: some View {
         TabView {
-            SourcesTab()
-                .tabItem { Label("Sources", systemImage: "square.stack.3d.up") }
+            // Discovery leads: repositories are plumbing, and asking "which
+            // repo?" before "which app?" is a question the user has no way to
+            // answer yet. Browse follows it with the same catalogue organised
+            // systematically rather than editorially; the repository index
+            // itself sits one row inside Browse, which is as much prominence
+            // as plumbing earns.
+            DiscoverTab()
+                .tabItem { Image(systemName: "square.grid.2x2.fill") }
+
+            BrowseTab()
+                .tabItem { Image(systemName: "square.stack.3d.up.fill") }
 
             LibraryTab()
-                .tabItem { Label("Library", systemImage: "books.vertical") }
+                .tabItem { Image(systemName: "books.vertical") }
 
             InstalledTab()
-                .tabItem { Label("Installed", systemImage: DeviceChassis.current.symbolName) }
+                .tabItem { Image(systemName: DeviceChassis.current.symbolName) }
 
             SettingsTab()
-                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tabItem { Image(systemName: "gearshape") }
         }
     }
 }

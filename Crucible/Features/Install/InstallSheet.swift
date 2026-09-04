@@ -36,6 +36,11 @@ struct InstallSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(job.stage.isTerminal ? "Done" : "Hide") {
+                        // Only once it is actually finished: `installer.jobs`
+                        // has no other cleanup path (`clearFinished()` had no
+                        // caller), so a running job dismissed here would be
+                        // the last anyone could reach it while it works.
+                        if job.stage.isTerminal { installer.dismiss(job) }
                         dismiss()
                     }
                 }

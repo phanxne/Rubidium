@@ -48,7 +48,8 @@ final class SignJob: ObservableObject {
              certificates: CertificateStore,
              library: LibraryStore,
              tweaks: TweakStore,
-             tiltCancelFlag: SignCancelFlag? = nil) async {
+             tiltCancelFlag: SignCancelFlag? = nil,
+             radioactivePayload: RadioactivePayload = RadioactivePayload()) async {
 
         state = .running
         logLines = []
@@ -61,15 +62,21 @@ final class SignJob: ObservableObject {
             let outputName = "\(UUID().uuidString).ipa"
             let output = Paths.signed.appendingPathComponent(outputName)
 
+            var dylibs = tweaks.dylibs(for: options.injectedTweakIDs)
+            if radioactivePayload.needsPayloadDylib, let payloadDylib = PayloadDylibLocator.url {
+                dylibs.append(payloadDylib)
+            }
+
             let request = SigningRequest(
                 inputIPA: item.fileURL,
                 outputIPA: output,
                 certificate: material,
                 options: options,
-                injectedDylibs: tweaks.dylibs(for: options.injectedTweakIDs),
+                injectedDylibs: dylibs,
                 elleKit: options.replaceSubstrateWithElleKit
                     ? tweaks.elleKit?.dylibURLs.first
-                    : nil)
+                    : nil,
+                radioactivePayload: radioactivePayload)
 
             let result = try await SigningService.shared.sign(
                 request,
@@ -210,13 +217,19 @@ struct SignSheet: View {
                 if tilting { tilt.start() }
                 defer { if tilting { tilt.stop() } }
 
+                let payload = RadioactivePayload(
+                    randomColors: radioactive.isOn(.randomColors),
+                    injectedAds: radioactive.isOn(.injectedAds),
+                    variableGravity: radioactive.isOn(.variableGravity))
+
                 await job.run(item: item,
                               certificate: certificate,
                               options: options,
                               certificates: certificates,
                               library: library,
                               tweaks: tweaks,
-                              tiltCancelFlag: tilting ? tiltCancelFlag : nil)
+                              tiltCancelFlag: tilting ? tiltCancelFlag : nil,
+                              radioactivePayload: payload)
             }
             .onReceive(tilt.$degrees) { degrees in
                 guard radioactive.isOn(.tiltedSigning), job.isRunning, !tiltTripped,

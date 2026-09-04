@@ -58,8 +58,14 @@ struct StoredCertificate: Identifiable, Equatable, Sendable {
     }
 
     var status: Status {
+        guard let expirationDate else { return .unknown }
+        // Checked against the date directly, before the day-count arithmetic:
+        // `Calendar.dateComponents([.day], ...)` truncates toward zero, so an
+        // expiry between one second and 24 hours in the past yields `0`, not
+        // `-1` - `days < 0` below never caught that window, and it reported
+        // as "Expires today" for a certificate that had already lapsed.
+        guard expirationDate > Date() else { return .expired }
         guard let days = daysRemaining else { return .unknown }
-        if days < 0 { return .expired }
         if days <= Self.warningThresholdDays { return .expiringSoon(daysRemaining: days) }
         return .valid(daysRemaining: days)
     }

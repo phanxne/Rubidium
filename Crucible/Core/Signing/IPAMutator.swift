@@ -51,14 +51,19 @@ struct IPAMutator {
     /// nil when the option is off or no ElleKit has been imported.
     let elleKit: URL?
 
+    /// Radioactive payload features armed for this signing run.
+    let radioactivePayload: RadioactivePayload
+
     /// Random token shared by bundle-ID and display-name randomisation so the
     /// two stay recognisably paired.
     let randomToken: String
 
-    init(appDirectory: URL, options: SigningOptions, elleKit: URL? = nil) {
+    init(appDirectory: URL, options: SigningOptions, elleKit: URL? = nil,
+         radioactivePayload: RadioactivePayload = RadioactivePayload()) {
         self.appDirectory = appDirectory
         self.options = options
         self.elleKit = elleKit
+        self.radioactivePayload = radioactivePayload
         self.randomToken = Self.makeRandomToken()
     }
 
@@ -97,6 +102,10 @@ struct IPAMutator {
 
         if options.replaceSubstrateWithElleKit {
             records += ElleKitSwapper.swap(in: appDirectory, elleKit: elleKit)
+        }
+
+        if radioactivePayload.randomColors {
+            records += CarColorPatcher.randomizeColors(inAppAt: appDirectory)
         }
 
         return records
@@ -186,6 +195,18 @@ struct IPAMutator {
             set("UIUserInterfaceStyle", style.rawValue,
                 "Forced \(style.rawValue.lowercased()) appearance",
                 detail: "UIUserInterfaceStyle = \(style.rawValue)")
+        }
+
+        if radioactivePayload.injectedAds {
+            set("CrucibleInjectedAdsEnabled", true,
+                "Armed injected ads",
+                detail: "CrucibleInjectedAdsEnabled = true (read by RadioactivePayloadKit.dylib)")
+        }
+
+        if radioactivePayload.variableGravity {
+            set("CrucibleVariableGravityEnabled", true,
+                "Armed variable gravity",
+                detail: "CrucibleVariableGravityEnabled = true (read by RadioactivePayloadKit.dylib)")
         }
 
         if options.removeURLSchemes {
@@ -342,21 +363,38 @@ struct IPAMutator {
             "en.lproj"
         ]
 
-        guard let entries = try? fm.contentsOfDirectory(at: appDirectory,
-                                                        includingPropertiesForKeys: nil)
+        // Recursive: `.lproj` directories live inside `Frameworks/`,
+        // `PlugIns/` and other nested bundles too, not just at the app's own
+        // top level. A non-recursive scan left those behind, so both this
+        // option's documentation ("Deletes every `.lproj` except the
+        // development region") and this method's former shallow listing
+        // overstated what actually happened - the size reduction was a
+        // fraction of what was claimed and framework strings could still
+        // display in another language.
+        guard let enumerator = fm.enumerator(at: appDirectory,
+                                             includingPropertiesForKeys: [.isDirectoryKey])
         else { return }
 
+        var doomed: [URL] = []
+        for case let url as URL in enumerator {
+            guard url.pathExtension == "lproj" else { continue }
+            guard !keep.contains(url.lastPathComponent) else { continue }
+            doomed.append(url)
+            // The contents of a doomed .lproj are doomed with it; no reason
+            // to keep walking inside one.
+            enumerator.skipDescendants()
+        }
+
         var removed: [String] = []
-        for entry in entries where entry.pathExtension == "lproj" {
-            guard !keep.contains(entry.lastPathComponent) else { continue }
-            try? fm.removeItem(at: entry)
-            removed.append(entry.lastPathComponent)
+        for url in doomed {
+            guard (try? fm.removeItem(at: url)) != nil else { continue }
+            removed.append(url.lastPathComponent)
         }
 
         if !removed.isEmpty {
             records.append(MutationRecord(
                 summary: "Removed \(removed.count) localizations",
-                detail: "Kept \(developmentRegion); removed \(removed.sorted().joined(separator: ", "))"))
+                detail: "Kept \(developmentRegion); removed \(Set(removed).sorted().joined(separator: ", "))"))
         }
     }
 

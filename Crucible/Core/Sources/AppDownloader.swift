@@ -139,6 +139,7 @@ final class AppDownloader: ObservableObject {
 
         let id: UUID
         let appName: String
+        let sourceName: String
         let bundleIdentifier: String
         var fraction: Double
         var bytesWritten: Int64
@@ -159,8 +160,20 @@ final class AppDownloader: ObservableObject {
 
     private var downloads: [UUID: FileDownload] = [:]
 
-    func job(forBundleIdentifier identifier: String) -> Job? {
-        jobs.first { $0.bundleIdentifier == identifier }
+    /// A bundle identifier alone does not identify a listing - dozens of
+    /// distinctly-named mods routinely share one, so keying on it let one
+    /// mod's download progress render on every other mod's row and, worse,
+    /// dropped a still-running job from `jobs` the moment a second mod of the
+    /// same app started downloading. Matching on the full (repository,
+    /// listing name, bundle identifier) triple, the same one
+    /// `LibraryStore.unsignedOriginals` matches downloads against, is what
+    /// makes a job belong to the listing that started it and no other.
+    func job(forListing listingName: String, sourceName: String, bundleIdentifier: String) -> Job? {
+        jobs.first {
+            $0.bundleIdentifier == bundleIdentifier
+                && $0.appName == listingName
+                && $0.sourceName == sourceName
+        }
     }
 
     var activeCount: Int {
@@ -174,10 +187,25 @@ final class AppDownloader: ObservableObject {
                   sourceName: String,
                   into library: LibraryStore) async -> Job.State {
 
+        // `clearFinished()` had no caller anywhere, so every terminal job -
+        // each one holding a completed or failed download's state - lived in
+        // `jobs` for the process lifetime. Nothing reads a terminal job back
+        // out of this array (every consumer only cares about `.downloading`),
+        // so sweeping them here costs nothing and needed no UI wiring.
+        clearFinished()
+
         let jobID = UUID()
-        jobs.removeAll { $0.bundleIdentifier == app.bundleIdentifier }
+        // Only this listing's own previous job, not every job sharing its
+        // bundle identifier - dropping a sibling mod's still-running job here
+        // is the other half of the row-mixup this type exists to prevent.
+        jobs.removeAll {
+            $0.bundleIdentifier == app.bundleIdentifier
+                && $0.appName == app.name
+                && $0.sourceName == sourceName
+        }
         jobs.append(Job(id: jobID,
                         appName: app.name,
+                        sourceName: sourceName,
                         bundleIdentifier: app.bundleIdentifier,
                         fraction: 0,
                         bytesWritten: 0,
@@ -213,7 +241,20 @@ final class AppDownloader: ObservableObject {
                 throw AppDownloadError.notAnIPA
             }
 
-            let item = try library.importIPA(from: file, sourceName: sourceName)
+            // `app.name` is the repository's name for this listing, not the
+            // app's - "IGRocketRegram_1.0-b7_338.0.0" rather than "Instagram".
+            // That is exactly why it is worth recording: it is the only thing
+            // that later distinguishes this download from the dozens of other
+            // mods sharing its bundle identifier.
+            let item = try library.importIPA(from: file,
+                                             sourceName: sourceName,
+                                             sourceAppName: app.name,
+                                             // `file` is this download's own
+                                             // scratch copy, removed by the
+                                             // `defer` below either way -
+                                             // there is no reason to also pay
+                                             // for a second full-size copy.
+                                             moveIfPossible: true)
             let state = Job.State.finished(libraryItemID: item.id)
             update(jobID) { $0.state = state }
             return state

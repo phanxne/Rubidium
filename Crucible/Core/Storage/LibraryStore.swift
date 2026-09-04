@@ -23,6 +23,10 @@ struct LibraryItem: Identifiable, Equatable, Sendable {
     let fileSize: Int64
     let createdAt: Date
     let sourceName: String?
+    /// The repository listing this came from, by the repository's own name for
+    /// it. Nil for a file imported from Files, and for rows written before
+    /// Crucible recorded it.
+    let sourceAppName: String?
     let originalItemID: UUID?
     let certificateID: UUID?
 
@@ -91,15 +95,47 @@ final class LibraryStore: ObservableObject {
         (unsigned + signed).first { $0.id == id }
     }
 
+    /// The unsigned originals downloaded for one specific repository listing,
+    /// newest first.
+    ///
+    /// Deliberately not "every unsigned item carrying this bundle identifier".
+    /// A bundle identifier is not an app here: `com.burbn.instagram` alone is
+    /// carried as dozens of separately curated mods, so that broader test
+    /// answers "somebody's build of this app is on disk", which is not the
+    /// question the screens asking it need answered. Answering it wrongly puts
+    /// a Sign button on one mod's page over another mod's file.
+    ///
+    /// A row with no recorded listing name never matches. That is the safe
+    /// direction: a miss costs a redundant download, while a false match signs
+    /// a stranger's build under the name the user was looking at, and those
+    /// costs are not comparable.
+    func unsignedOriginals(forListing listingName: String,
+                           sourceName: String,
+                           bundleIdentifier: String) -> [LibraryItem] {
+        unsigned.filter {
+            $0.bundleIdentifier == bundleIdentifier
+                && $0.sourceAppName == listingName
+                && $0.sourceName == sourceName
+        }
+    }
+
     var totalBytesOnDisk: Int64 {
         (unsigned + signed).reduce(0) { $0 + $1.fileSize }
     }
 
     // MARK: Importing
 
-    /// Copies an .ipa chosen in Files into the Library as an unsigned original.
+    /// Copies an .ipa into the Library as an unsigned original.
+    ///
+    /// `sourceAppName` is the repository's own name for the listing, which the
+    /// downloader knows and a file picked in Files does not. It is what later
+    /// tells two mods sharing a bundle identifier apart - see
+    /// `unsignedOriginals(forListing:sourceName:bundleIdentifier:)`.
     @discardableResult
-    func importIPA(from url: URL, sourceName: String? = nil) throws -> LibraryItem {
+    func importIPA(from url: URL,
+                   sourceName: String? = nil,
+                   sourceAppName: String? = nil,
+                   moveIfPossible: Bool = false) throws -> LibraryItem {
         SideloadStatsStore.shared.recordImport()
         guard url.pathExtension.lowercased() == "ipa" else {
             throw LibraryStoreError.notAnIPA
@@ -113,7 +149,18 @@ final class LibraryStore: ObservableObject {
         let destination = Paths.originals.appendingPathComponent(fileName)
 
         do {
-            try FileManager.default.copyItem(at: url, to: destination)
+            // `moveIfPossible` is only for a file this call already owns
+            // exclusively - `AppDownloader` writes into its own scratch
+            // directory and deletes it right after this returns either way,
+            // so copying first just doubled peak disk use (and the time to
+            // copy) for no benefit. A security-scoped pick from Files must
+            // still be copied: moving it would remove the user's file from
+            // wherever they picked it from, which they did not ask for.
+            if moveIfPossible {
+                try FileManager.default.moveItem(at: url, to: destination)
+            } else {
+                try FileManager.default.copyItem(at: url, to: destination)
+            }
         } catch {
             throw LibraryStoreError.copyFailed(underlying: error)
         }
@@ -131,6 +178,7 @@ final class LibraryStore: ObservableObject {
                           fileName: fileName,
                           fileURL: destination,
                           sourceName: sourceName,
+                          sourceAppName: sourceAppName,
                           originalItemID: nil,
                           certificateID: nil,
                           iconCandidates: metadata?.iconCandidates ?? [])
@@ -159,6 +207,9 @@ final class LibraryStore: ObservableObject {
                           fileName: fileURL.lastPathComponent,
                           fileURL: fileURL,
                           sourceName: sourceName,
+                          // A signed output is addressed by its own id, never
+                          // matched back to a listing, so this stays nil.
+                          sourceAppName: nil,
                           originalItemID: originalItemID,
                           certificateID: certificateID,
                           iconCandidates: iconCandidates)
@@ -195,6 +246,7 @@ final class LibraryStore: ObservableObject {
                         fileName: String,
                         fileURL: URL,
                         sourceName: String?,
+                        sourceAppName: String?,
                         originalItemID: UUID?,
                         certificateID: UUID?,
                         iconCandidates: [String] = []) throws -> LibraryItem {
@@ -221,6 +273,7 @@ final class LibraryStore: ObservableObject {
         row.fileSize = size
         row.createdAt = Date()
         row.sourceName = sourceName
+        row.sourceAppName = sourceAppName
         row.originalItemID = originalItemID
         row.certificateID = certificateID
 
@@ -241,6 +294,7 @@ final class LibraryStore: ObservableObject {
                     fileSize: row.fileSize,
                     createdAt: row.createdAt,
                     sourceName: row.sourceName,
+                    sourceAppName: row.sourceAppName,
                     originalItemID: row.originalItemID,
                     certificateID: row.certificateID)
     }

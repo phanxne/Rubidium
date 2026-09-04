@@ -42,6 +42,24 @@ struct LibraryTab: View {
     @State private var shareURL: URL?
     @State private var activeInstallJob: InstallJob?
 
+    /// Groups items that are the same app - same bundle ID, or same display
+    /// name when an item has no bundle ID yet (metadata read failed) - so
+    /// re-imports, re-signs, and old versions collapse into one row instead
+    /// of scattering across the list.
+    struct LibraryGroup: Identifiable {
+        let key: String
+        let items: [LibraryItem]
+        var id: String { key }
+        var newest: LibraryItem { items[0] }
+    }
+
+    private func grouped(_ items: [LibraryItem]) -> [LibraryGroup] {
+        let buckets = Dictionary(grouping: items) { $0.bundleIdentifier ?? "name:\($0.displayName)" }
+        return buckets.map { key, items in
+            LibraryGroup(key: key, items: items.sorted { $0.createdAt > $1.createdAt })
+        }.sorted { $0.newest.createdAt > $1.newest.createdAt }
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -113,55 +131,74 @@ struct LibraryTab: View {
 
     @ViewBuilder private var content: some View {
         let allItems = section == .unsigned ? library.unsigned : library.signed
-        let items = filteredItems
+        let groups = grouped(filteredItems)
 
         if allItems.isEmpty {
             emptyState
-        } else if items.isEmpty {
+        } else if groups.isEmpty {
             EmptyStateView(icon: "magnifyingglass",
                            title: "No matches",
                            message: "Nothing matches \"\(searchText)\".")
                 .searchable(text: $searchText, prompt: "Search Library")
         } else {
             List {
-                ForEach(items) { item in
-                    LibraryRow(item: item)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            if item.kind == .unsigned {
-                                pendingSign = item
-                            } else {
-                                installSigned(item)
-                            }
+                ForEach(groups) { group in
+                    if group.items.count == 1 {
+                        row(for: group.items[0])
+                    } else {
+                        NavigationLink {
+                            LibraryGroupDetailView(displayName: group.newest.displayName,
+                                                   items: group.items,
+                                                   pendingSign: $pendingSign,
+                                                   shareURL: $shareURL,
+                                                   onTap: handleTap,
+                                                   onDelete: library.delete)
+                        } label: {
+                            LibraryGroupRow(group: group)
                         }
-                        .swipeActions(edge: .trailing) {
-                            Button(role: .destructive) {
-                                library.delete(item)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
-                        .swipeActions(edge: .leading) {
-                            if item.kind == .unsigned {
-                                Button {
-                                    pendingSign = item
-                                } label: {
-                                    Label("Sign", systemImage: "signature")
-                                }
-                                .tint(.accentColor)
-                            } else {
-                                Button {
-                                    shareURL = item.fileURL
-                                } label: {
-                                    Label("Export", systemImage: "square.and.arrow.up")
-                                }
-                                .tint(.accentColor)
-                            }
-                        }
+                    }
                 }
             }
             .listStyle(.insetGrouped)
             .searchable(text: $searchText, prompt: "Search Library")
+        }
+    }
+
+    private func row(for item: LibraryItem) -> some View {
+        LibraryRow(item: item)
+            .contentShape(Rectangle())
+            .onTapGesture { handleTap(item) }
+            .swipeActions(edge: .trailing) {
+                Button(role: .destructive) {
+                    library.delete(item)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+            .swipeActions(edge: .leading) {
+                if item.kind == .unsigned {
+                    Button {
+                        pendingSign = item
+                    } label: {
+                        Label("Sign", systemImage: "signature")
+                    }
+                    .tint(.accentColor)
+                } else {
+                    Button {
+                        shareURL = item.fileURL
+                    } label: {
+                        Label("Export", systemImage: "square.and.arrow.up")
+                    }
+                    .tint(.accentColor)
+                }
+            }
+    }
+
+    private func handleTap(_ item: LibraryItem) {
+        if item.kind == .unsigned {
+            pendingSign = item
+        } else {
+            installSigned(item)
         }
     }
 
@@ -269,6 +306,91 @@ private struct LibraryItemIconView: View {
             }
         }
         .frame(width: 30, height: 30)
+    }
+}
+
+// MARK: - Grouped row
+
+private struct LibraryGroupRow: View {
+    let group: LibraryTab.LibraryGroup
+
+    var body: some View {
+        HStack(spacing: 12) {
+            LibraryItemIconView(item: group.newest)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(group.newest.displayName)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+
+                if let bundleIdentifier = group.newest.bundleIdentifier {
+                    Text(bundleIdentifier)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                Text("\(group.items.count) versions")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Grouped detail
+
+private struct LibraryGroupDetailView: View {
+    let displayName: String
+    let items: [LibraryItem]
+    @Binding var pendingSign: LibraryItem?
+    @Binding var shareURL: URL?
+    let onTap: (LibraryItem) -> Void
+    let onDelete: (LibraryItem) -> Void
+
+    var body: some View {
+        List {
+            ForEach(items) { item in
+                LibraryRow(item: item)
+                    .contentShape(Rectangle())
+                    .onTapGesture { onTap(item) }
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) {
+                            onDelete(item)
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+                    .swipeActions(edge: .leading) {
+                        if item.kind == .unsigned {
+                            Button {
+                                pendingSign = item
+                            } label: {
+                                Label("Sign", systemImage: "signature")
+                            }
+                            .tint(.accentColor)
+                        } else {
+                            Button {
+                                shareURL = item.fileURL
+                            } label: {
+                                Label("Export", systemImage: "square.and.arrow.up")
+                            }
+                            .tint(.accentColor)
+                        }
+                    }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(displayName)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

@@ -8,7 +8,8 @@ import SwiftUI
 struct ScreenshotCarousel: View {
 
     let screenshots: [Screenshot]
-    var height: CGFloat = 420
+    var height: CGFloat = 480
+    var cornerRadius: CGFloat = 26
 
     @State private var selected: Screenshot?
 
@@ -20,14 +21,14 @@ struct ScreenshotCarousel: View {
                         selected = screenshot
                     } label: {
                         RemoteImage(url: screenshot.url, contentMode: .fit) {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                                 .fill(Color.secondary.opacity(0.12))
                                 .frame(width: width(for: screenshot))
                         }
                         .frame(height: height)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                         )
                     }

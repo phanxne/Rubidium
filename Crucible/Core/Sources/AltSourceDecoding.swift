@@ -328,7 +328,11 @@ extension AltApp {
         iconURL = container.url("iconURL")
         tintColor = container.string("tintColor")
         category = container.string("category")
-        isPatreonGated = container.contains("patreon")
+        // `contains` only reports whether the key exists, so `"patreon":
+        // null`, `"patreon": false` and `"patreon": {}` all marked an app as
+        // gated on a repository that emits the key unconditionally. `bool(_:)`
+        // decodes the value and treats only a genuinely truthy one as gating.
+        isPatreonGated = container.bool("patreon") ?? false
 
         screenshots = Self.decodeScreenshots(container)
         permissions = Self.decodePermissions(container)

@@ -22,8 +22,6 @@
 //  so the only thing it can impersonate is a server on the attacker's own
 //  device. Nothing about the *signed app* depends on this key - it protects the
 //  transfer from Crucible to the iOS installer across localhost, and no further.
-//  Anyone who would rather not rely on a shared key can still import their own
-//  certificate in Settings > Installation, which takes precedence.
 //
 
 import Foundation
@@ -39,7 +37,7 @@ enum BackloopError: LocalizedError {
             return "Could not reach backloop.dev: \(detail)"
         case .malformedResponse:
             return "backloop.dev returned something that is not a certificate. "
-                 + "The service may have changed; import your own .p12 instead."
+                 + "The service may have changed. Try again later."
         case .conversionFailed(let code):
             let detail = String(cString: crucible_zsign_error_string(code))
             return "The downloaded certificate could not be prepared: \(detail)."
@@ -115,8 +113,10 @@ enum BackloopProvisioner {
         }
 
         var request = URLRequest(url: url)
-        // The published files rotate roughly weekly; a cached copy would keep
-        // serving an expired certificate long after the fix was published.
+        // The live certificate observed here is valid for over a year, not
+        // "roughly weekly" as an earlier version of this comment claimed -
+        // but a revoked or replaced certificate still must not be served
+        // from a stale local cache, so the policy stays.
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 20
 

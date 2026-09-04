@@ -73,7 +73,7 @@ final class InstallDiagnostics: ObservableObject {
         }
 
         // 2. Hostname configured.
-        let hostname = tls.trimmedHostname
+        let hostname = tls.hostname
         guard !hostname.isEmpty else {
             append(DiagnosticCheck(
                 title: "Hostname",

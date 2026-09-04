@@ -51,14 +51,24 @@ final class CoreDataStack {
         description?.shouldMigrateStoreAutomatically = true
         description?.shouldInferMappingModelAutomatically = true
 
-        container.loadPersistentStores { _, error in
+        container.loadPersistentStores { [container] _, error in
             if let error {
                 // A corrupt store must not brick the app: the only truly
                 // irreplaceable data (the signing identity and its password)
-                // lives in the
-                // Keychain, and repositories re-fetch. Rebuild and carry on.
+                // lives in the Keychain, and repositories re-fetch. Rebuild
+                // and carry on - which means actually loading the fresh store
+                // this deletes, not just deleting the old one and stopping.
+                // Without the second `loadPersistentStores` call, every
+                // `fetch` for the rest of the session silently returned an
+                // empty array and every `save()` threw, on top of the data
+                // that had already been deleted.
                 assertionFailure("Core Data load failed: \(error)")
                 Self.destroyStore()
+                container.loadPersistentStores { _, retryError in
+                    if let retryError {
+                        assertionFailure("Core Data load failed after rebuilding the store: \(retryError)")
+                    }
+                }
             }
         }
 
@@ -192,6 +202,9 @@ final class CoreDataStack {
             attribute("fileSize",           .integer64AttributeType, defaultValue: 0),
             attribute("createdAt",          .dateAttributeType),
             attribute("sourceName",         .stringAttributeType, optional: true),
+            // Backs `CDLibraryItem.sourceAppName` under its original attribute
+            // name - see that property's comment for why the on-disk name
+            // must not change.
             attribute("sourceAppBundleID",  .stringAttributeType, optional: true),
             attribute("originalItemID",     .UUIDAttributeType,   optional: true),
             attribute("certificateID",      .UUIDAttributeType,   optional: true),

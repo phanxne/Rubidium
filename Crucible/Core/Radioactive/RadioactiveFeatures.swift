@@ -276,7 +276,8 @@ enum RadioactiveFeature: String, CaseIterable, Identifiable, Sendable {
              .achievements, .leaderboards, .certificateRiskMarket,
              .uncomfortableOnboarding, .gachaUnpacking, .doomProgressBar,
              .aiAppReview, .screamSigner, .praiseToUse, .morseTranscriber, .flappySign,
-             .ransomwareFlow, .tiltedSigning: return true
+             .ransomwareFlow, .tiltedSigning,
+             .randomColors, .injectedAds, .variableGravity: return true
         default: return false
         }
     }

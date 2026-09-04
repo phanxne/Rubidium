@@ -64,13 +64,30 @@ struct CertificateMaterial: Sendable {
     let profileData: Data
 }
 
+/// Radioactive payload features armed for a signing run. Kept separate from
+/// `SigningOptions` (which mirrors real, user-facing signing knobs) since
+/// these gate joke/prank behaviour instead.
+struct RadioactivePayload: Sendable, Equatable {
+    var randomColors = false
+    var injectedAds = false
+    var variableGravity = false
+
+    var isEmpty: Bool { !randomColors && !injectedAds && !variableGravity }
+
+    /// Whether RadioactivePayloadKit.dylib needs to be injected for these to
+    /// do anything at runtime. `randomColors` is a build-time patch and needs
+    /// no injected code.
+    var needsPayloadDylib: Bool { injectedAds || variableGravity }
+}
+
 struct SigningRequest: Sendable {
     let inputIPA: URL
     let outputIPA: URL
     let certificate: CertificateMaterial
     var options: SigningOptions
 
-    /// Dylibs to inject, already resolved from `options.injectedTweakIDs`.
+    /// Dylibs to inject, already resolved from `options.injectedTweakIDs`
+    /// plus RadioactivePayloadKit.dylib when a payload feature needs it.
     ///
     /// Resolution happens on the caller's side because the tweak library is
     /// main-actor state and this service is not: passing URLs keeps the actor
@@ -79,6 +96,9 @@ struct SigningRequest: Sendable {
 
     /// ElleKit dylib for the substrate swap, when that option is on.
     var elleKit: URL?
+
+    /// Radioactive payload features to apply during mutation.
+    var radioactivePayload: RadioactivePayload = RadioactivePayload()
 }
 
 struct SigningResult: Sendable {
@@ -97,6 +117,7 @@ struct SigningResult: Sendable {
 enum SigningError: LocalizedError {
     case payloadNotFound
     case appBundleNotFound
+    case multipleAppBundles
     case cancelled
     case tweakMissing(String)
     case outputMissing
@@ -107,6 +128,8 @@ enum SigningError: LocalizedError {
             return "The archive has no Payload folder. It may not be a valid IPA."
         case .appBundleNotFound:
             return "No .app bundle was found inside Payload."
+        case .multipleAppBundles:
+            return "Payload contains more than one .app bundle. This is not a valid single-app IPA."
         case .cancelled:
             return "Signing was cancelled."
         case .tweakMissing(let name):
@@ -235,7 +258,8 @@ actor SigningService {
 
         let mutator = IPAMutator(appDirectory: appDirectory,
                                  options: request.options,
-                                 elleKit: request.elleKit)
+                                 elleKit: request.elleKit,
+                                 radioactivePayload: request.radioactivePayload)
         let mutations = try mutator.apply()
         for record in mutations {
             onLogLine?("• \(record.summary)")
@@ -244,6 +268,19 @@ actor SigningService {
 
         let resolvedBundleID = mutator.resolvedBundleIdentifier(originalBundleID: originalBundleID)
         let resolvedName = mutator.resolvedDisplayName(originalName: originalName)
+
+        // `version` above was read before zsign ever ran; when
+        // `options.bundleVersion` is set it is passed as `-r`, which
+        // overwrites CFBundleShortVersionString in the signed output, so the
+        // inspected value stops describing the app that was actually
+        // produced. Everything downstream - the OTA manifest's
+        // bundle-version and `InstalledStore`'s own record - has to agree
+        // with what was really written, or an update check ends up comparing
+        // an installed app against a version it never had.
+        let resolvedVersion = {
+            let requested = request.options.bundleVersion?.trimmingCharacters(in: .whitespaces)
+            return (requested?.isEmpty == false ? requested : nil) ?? version
+        }()
 
         // A tweak whose file has gone missing must stop the run: zsign would
         // otherwise sign a perfectly valid app that simply does not have the
@@ -272,7 +309,7 @@ actor SigningService {
                                  resolvedBundleIdentifier: resolvedBundleID,
                                  originalBundleIdentifier: originalBundleID,
                                  displayName: resolvedName ?? originalName,
-                                 version: version,
+                                 version: resolvedVersion,
                                  duration: Date().timeIntervalSince(started),
                                  wasDryRun: true)
         }
@@ -338,7 +375,7 @@ actor SigningService {
                              resolvedBundleIdentifier: resolvedBundleID,
                              originalBundleIdentifier: originalBundleID,
                              displayName: resolvedName ?? originalName,
-                             version: version,
+                             version: resolvedVersion,
                              duration: Date().timeIntervalSince(started),
                              wasDryRun: false)
     }
@@ -346,12 +383,21 @@ actor SigningService {
     // MARK: - Helpers
 
     /// Finds the single `.app` directly inside `Payload/`.
+    ///
+    /// `contentsOfDirectory`'s order is unspecified, so picking
+    /// `entries.first(where:)` over more than one `.app` chose
+    /// nondeterministically - a malformed IPA could sign a different bundle
+    /// on two runs over the same file. Failing outright when there is more
+    /// than one is the correct behaviour for what this method's own doc
+    /// comment already claims: "the single `.app`."
     private static func locateAppBundle(in payload: URL) throws -> URL {
         let entries = try FileManager.default.contentsOfDirectory(
             at: payload,
             includingPropertiesForKeys: [.isDirectoryKey])
 
-        guard let app = entries.first(where: { $0.pathExtension == "app" }) else {
+        let apps = entries.filter { $0.pathExtension == "app" }
+        guard apps.count <= 1 else { throw SigningError.multipleAppBundles }
+        guard let app = apps.first else {
             throw SigningError.appBundleNotFound
         }
         return app

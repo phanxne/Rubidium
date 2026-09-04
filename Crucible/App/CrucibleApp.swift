@@ -17,6 +17,8 @@ struct CrucibleApp: App {
     @StateObject private var tls = TLSIdentityStore()
     @StateObject private var installed = InstalledStore()
     @StateObject private var tweaks = TweakStore()
+    @StateObject private var tweakCatalog = TweakCatalogStore()
+    @StateObject private var appCategories = AppCategoryStore()
     @StateObject private var signingOptions = SigningOptionsStore()
     // Takes its dependencies per call rather than at init, so no ordering
     // relationship exists between these stores.
@@ -57,12 +59,17 @@ struct CrucibleApp: App {
                 .environmentObject(installed)
                 .environmentObject(installer)
                 .environmentObject(tweaks)
+                .environmentObject(tweakCatalog)
+                .environmentObject(appCategories)
                 .environmentObject(signingOptions)
                 .environment(\.managedObjectContext, CoreDataStack.shared.viewContext)
                 .accented(by: theme)
                 .task {
                     // Honours the TTL, so this is a no-op on a warm launch.
                     await sources.refreshAll()
+                }
+                .task {
+                    await tweakCatalog.refreshIfStale()
                 }
         }
     }

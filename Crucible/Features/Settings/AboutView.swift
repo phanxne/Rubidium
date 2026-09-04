@@ -13,7 +13,7 @@ struct AboutView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "flame.fill")
                         .font(.system(size: 44))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.tint)
                     Text(Config.appName)
                         .font(.title2.weight(.semibold))
                     Text(Config.versionString)

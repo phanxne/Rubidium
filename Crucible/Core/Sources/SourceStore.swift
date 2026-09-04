@@ -7,6 +7,7 @@
 
 import Combine
 import CoreData
+import CryptoKit
 import Foundation
 
 // MARK: - View models
@@ -32,8 +33,12 @@ struct BrowseApp: Identifiable, Equatable {
     let app: AltApp
     let sourceID: UUID
     let sourceName: String
+    /// The underlying CoreData row's own UUID - unique per listing, unlike
+    /// (sourceID, bundleIdentifier), which collides whenever a repo lists
+    /// more than one distinctly-named mod under the same bundle ID.
+    let rowID: UUID
 
-    var id: String { "\(sourceID.uuidString)-\(app.bundleIdentifier)" }
+    var id: UUID { rowID }
 
     static func == (lhs: BrowseApp, rhs: BrowseApp) -> Bool { lhs.id == rhs.id }
 }
@@ -102,17 +107,60 @@ final class SourceStore: ObservableObject {
             let name = row.name ?? row.url
             let stored = (row.apps as? Set<CDStoreApp>) ?? []
             return stored
-                .map { BrowseApp(app: Self.makeApp($0), sourceID: row.id, sourceName: name) }
+                .map { BrowseApp(app: Self.makeApp($0), sourceID: row.id, sourceName: name, rowID: $0.id) }
                 .sorted { $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending }
         }
     }
 
     func apps(inSource id: UUID) -> [BrowseApp] {
         apps.filter { $0.sourceID == id }
+            .sorted { Self.isNewer($0, than: $1) }
     }
 
     func source(id: UUID) -> StoredSource? {
         sources.first { $0.id == id }
+    }
+
+    /// Every build carrying this bundle identifier, across every repository.
+    ///
+    /// `aggregatedApps` deliberately collapses these down to one entry for
+    /// browsing, but they are not redundant copies: a single bundle
+    /// identifier routinely covers dozens of distinct mods (different
+    /// injected tweaks, different curators) each with their own versions.
+    /// The detail page uses this to show what the collapse hid.
+    func builds(forBundleIdentifier bundleIdentifier: String) -> [BrowseApp] {
+        apps.filter { $0.app.bundleIdentifier == bundleIdentifier }
+    }
+
+    /// The apps repositories themselves nominate as featured, in the order
+    /// their repository lists them. Repos publish this as a `featuredApps`
+    /// array of bundle identifiers; until now nothing outside a single
+    /// repository's own page read it.
+    ///
+    /// Resolved against the deduped list so a featured app opens the newest
+    /// build of itself rather than whichever repo happened to feature it.
+    func featuredApps(limit: Int = 12) -> [BrowseApp] {
+        let newest = Dictionary(aggregatedApps().map { ($0.app.bundleIdentifier, $0) },
+                                uniquingKeysWith: { first, _ in first })
+        var seen: Set<String> = []
+        var featured: [BrowseApp] = []
+
+        for source in sources {
+            for bundleIdentifier in source.featuredAppIDs {
+                guard seen.insert(bundleIdentifier).inserted,
+                      let app = newest[bundleIdentifier] else { continue }
+                featured.append(app)
+                if featured.count >= limit { return featured }
+            }
+        }
+        return featured
+    }
+
+    /// The most recently released builds across every repository. Already the
+    /// natural order of `aggregatedApps`, so this is a window onto it rather
+    /// than a second sort.
+    func recentlyUpdated(limit: Int = 12) -> [BrowseApp] {
+        Array(aggregatedApps().prefix(limit))
     }
 
     /// Every app across every repository, deduped by bundle identifier keeping
@@ -146,9 +194,7 @@ final class SourceStore: ObservableObject {
             results = results.filter { Self.matches($0, query: query) }
         }
 
-        return results.sorted {
-            $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending
-        }
+        return results.sorted { Self.isNewer($0, than: $1) }
     }
 
     private static func isNewer(_ lhs: BrowseApp, than rhs: BrowseApp) -> Bool {
@@ -215,6 +261,11 @@ final class SourceStore: ObservableObject {
 
         refreshingSourceIDs.insert(source.id)
         defer { refreshingSourceIDs.remove(source.id) }
+        // Cleared at the start of the attempt: left in place, a failed
+        // refresh's alert re-presented on the next body pass even after a
+        // later refresh of the same or another source had already succeeded,
+        // since the alert's own binding only clears it when dismissed.
+        lastError = nil
 
         let request = CDSource.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", source.id as CVarArg)
@@ -254,6 +305,20 @@ final class SourceStore: ObservableObject {
             // Apps and news cascade from the relationship delete rules.
             stack.viewContext.delete(row)
         }
+
+        // `add` assigns a new source `sources.count`, which after a delete is
+        // no longer one past every existing index - it collides with
+        // whichever row already held it. `reload()` sorts on `sortIndex`, so
+        // two tied rows come back in whatever order Core Data happens to
+        // return, and the list order drifts between launches for no visible
+        // reason. Renumbering the survivors sequentially closes the gap the
+        // delete left, so the next `add` lands on a genuinely free index.
+        let remaining = CDSource.fetchRequest()
+        remaining.sortDescriptors = [NSSortDescriptor(key: "sortIndex", ascending: true)]
+        for (index, row) in ((try? stack.viewContext.fetch(remaining)) ?? []).enumerated() {
+            row.sortIndex = Int32(index)
+        }
+
         stack.saveViewContext()
         reload()
     }
@@ -303,7 +368,19 @@ final class SourceStore: ObservableObject {
 
         for app in source.apps {
             let appRow = CDStoreApp(context: context)
-            appRow.id = UUID()
+            // Deterministic rather than random: this row is deleted and
+            // recreated on every refresh, and `BrowseApp.id` is this id, so a
+            // random one meant an unchanged listing still lost its identity
+            // hourly. Every `ForEach` watching the aggregated list diffed the
+            // whole thing as removed-and-reinserted, and anything holding a
+            // `BrowseApp` across a refresh - `AvailableUpdate`, the "Other
+            // builds" switch-in-progress state - silently stopped matching.
+            // Same (repository, bundle identifier, listing name) always
+            // yields the same id; a listing that is genuinely new or renamed
+            // still gets a fresh one, which is the correct outcome.
+            appRow.id = Self.deterministicID(sourceID: row.id,
+                                             bundleIdentifier: app.bundleIdentifier,
+                                             name: app.name)
             appRow.bundleIdentifier = app.bundleIdentifier
             appRow.name = app.name
             appRow.developerName = app.developerName
@@ -400,5 +477,21 @@ final class SourceStore: ObservableObject {
 
     private static func decodeStrings(_ json: String?) -> [String] {
         decode([String].self, from: json) ?? []
+    }
+
+    // MARK: Stable identity
+
+    /// A UUID that is always the same for the same (repository, bundle
+    /// identifier, listing name), so a row's id survives being deleted and
+    /// recreated on every refresh. Derived from a SHA-256 of the three
+    /// fields rather than `UUID()`, and stamped as version 5 (name-based) so
+    /// nothing downstream mistakes it for a randomly generated v4 id.
+    private static func deterministicID(sourceID: UUID, bundleIdentifier: String, name: String) -> UUID {
+        let key = "\(sourceID.uuidString)\u{0}\(bundleIdentifier)\u{0}\(name)"
+        let digest = SHA256.hash(data: Data(key.utf8))
+        var bytes = Array(digest.prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50 // version 5
+        bytes[8] = (bytes[8] & 0x3F) | 0x80 // RFC 4122 variant
+        return bytes.withUnsafeBufferPointer { NSUUID(uuidBytes: $0.baseAddress!) as UUID }
     }
 }
