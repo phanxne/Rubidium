@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# Crucible bootstrap
+# Rubidium bootstrap
 #
 # Fetches the two external dependencies that are deliberately NOT checked in:
 #   1. zsign  (github.com/zhlynn/zsign, MIT)  -> Vendor/zsign      [git submodule]
 #   2. OpenSSL xcframework                     -> Vendor/OpenSSL    [binary release]
 #
-# Then generates Crucible.xcodeproj with XcodeGen.
+# Then generates Rubidium.xcodeproj with XcodeGen.
 #
 # Usage:  ./bootstrap.sh
 
@@ -28,7 +28,7 @@ die()  { printf '\033[0;31m[x]\033[0m %s\n' "$1" >&2; exit 1; }
 # ---------------------------------------------------------------------------
 # Preflight
 # ---------------------------------------------------------------------------
-[[ "$(uname -s)" == "Darwin" ]] || die "Crucible can only be built on macOS."
+[[ "$(uname -s)" == "Darwin" ]] || die "Rubidium can only be built on macOS."
 command -v git >/dev/null      || die "git not found."
 command -v curl >/dev/null     || die "curl not found."
 command -v unzip >/dev/null    || die "unzip not found."
@@ -97,14 +97,14 @@ done
 # ---------------------------------------------------------------------------
 # 3. Generate the Xcode project
 # ---------------------------------------------------------------------------
-log "Generating Crucible.xcodeproj..."
+log "Generating Rubidium.xcodeproj..."
 xcodegen generate
 
 log "Done."
 echo
-echo "  Next:  open Crucible.xcodeproj"
+echo "  Next:  open Rubidium.xcodeproj"
 echo
-echo "  Set your development team on the Crucible target before building to a device."
-echo "  Crucible signs OTHER apps with the certificate you import into it; Xcode still"
-echo "  needs its own signing identity to install Crucible itself. These are unrelated."
+echo "  Set your development team on the Rubidium target before building to a device."
+echo "  Rubidium signs OTHER apps with the certificate you import into it; Xcode still"
+echo "  needs its own signing identity to install Rubidium itself. These are unrelated."
 echo

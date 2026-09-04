@@ -1,0 +1,103 @@
+//
+//  EmptyStateView.swift
+//  Rubidium
+//
+//  ContentUnavailableView equivalent. That API is iOS 17+ and Rubidium targets 16.
+//
+
+import SwiftUI
+
+struct EmptyStateView<Actions: View>: View {
+
+    let icon: String
+    let title: String
+    let message: String
+    @ViewBuilder var actions: () -> Actions
+
+    init(icon: String,
+         title: String,
+         message: String,
+         @ViewBuilder actions: @escaping () -> Actions = { EmptyView() }) {
+        self.icon = icon
+        self.title = title
+        self.message = message
+        self.actions = actions
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 46, weight: .light))
+                .foregroundStyle(.secondary)
+
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(.headline)
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            actions()
+                .padding(.top, 4)
+        }
+        .frame(maxWidth: 340)
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Badges
+
+/// Red / amber / green pill for certificate expiry.
+struct ExpiryBadge: View {
+
+    let status: StoredCertificate.Status
+
+    var body: some View {
+        Text(label)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(color.opacity(0.15), in: Capsule())
+            .foregroundStyle(color)
+    }
+
+    private var label: String {
+        switch status {
+        case .expired:                    return "Expired"
+        case .expiringSoon(let days):     return days <= 0 ? "Expires today" : "\(days)d left"
+        case .valid(let days):            return "\(days)d left"
+        case .unknown:                    return "Unknown"
+        }
+    }
+
+    private var color: Color {
+        switch status {
+        case .expired:      return .red
+        case .expiringSoon: return .orange
+        case .valid:        return .green
+        case .unknown:      return .secondary
+        }
+    }
+}
+
+/// Key/value row used throughout the detail screens.
+struct DetailRow: View {
+    let label: String
+    let value: String
+    var monospaced = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text(value)
+                .multilineTextAlignment(.trailing)
+                .font(monospaced ? .callout.monospaced() : .callout)
+                .textSelection(.enabled)
+        }
+    }
+}

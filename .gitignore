@@ -13,7 +13,7 @@ xcuserdata/
 *.dSYM
 
 # XcodeGen generates the project; it is not checked in.
-Crucible.xcodeproj/
+Rubidium.xcodeproj/
 
 # Swift Package Manager
 .build/

@@ -1,6 +1,6 @@
 .PHONY: bootstrap project test build clean
 
-SCHEME      := Crucible
+SCHEME      := Rubidium
 SIMULATOR   := platform=iOS Simulator,name=iPhone 15
 
 ## Fetch dependencies and generate the Xcode project.
@@ -21,4 +21,4 @@ build:
 	xcodebuild build -scheme $(SCHEME) -destination 'generic/platform=iOS'
 
 clean:
-	rm -rf build DerivedData Crucible.xcodeproj
+	rm -rf build DerivedData Rubidium.xcodeproj

@@ -1,9 +1,9 @@
-# Crucible
+# Rubidium
 
 On-device iOS app signer and installer. Import your own Apple Developer certificate,
 re-sign `.ipa` files, and install them without a Mac.
 
-Crucible is sideloaded, not App Store distributed. It cannot install itself for the
+Rubidium is sideloaded, not App Store distributed. It cannot install itself for the
 first time — use Xcode or an existing AltStore/SideStore for the initial install.
 
 ---
@@ -41,22 +41,22 @@ Requires **macOS** with Xcode. There is no Windows or Linux build.
 ```bash
 brew install xcodegen
 ./bootstrap.sh
-open Crucible.xcodeproj
+open Rubidium.xcodeproj
 ```
 
 `bootstrap.sh` fetches the two dependencies that are deliberately not checked in
 — [zsign](https://github.com/zhlynn/zsign) as a submodule and a prebuilt OpenSSL
 xcframework — then generates the Xcode project.
 
-Set your development team on the `Crucible` target before building to a device.
+Set your development team on the `Rubidium` target before building to a device.
 
-> This is Xcode's own signing identity for installing Crucible itself. It is
-> unrelated to the certificate you import *into* Crucible to sign other apps.
+> This is Xcode's own signing identity for installing Rubidium itself. It is
+> unrelated to the certificate you import *into* Rubidium to sign other apps.
 
 ### Run the bridge tests first
 
 ```bash
-xcodebuild test -scheme Crucible -destination 'platform=iOS Simulator,name=iPhone 15'
+xcodebuild test -scheme Rubidium -destination 'platform=iOS Simulator,name=iPhone 15'
 ```
 
 `BridgeTests.testZsignRespondsToVersionFlag` is the one that matters. If it
@@ -82,7 +82,7 @@ I could not compile this project while writing it, so budget time for these:
 ## Architecture
 
 ```
-Crucible/
+Rubidium/
   App/          Entry point, tab shell, theme, Config.swift
   Bridge/       C interface over zsign (compiled into the ZsignCore target)
   Core/
@@ -99,14 +99,14 @@ Vendor/zsign/   git submodule (MIT)
 ### Four things that are not obvious
 
 **zsign has no library API.** It only has `main()`. `zsign.cpp` is compiled with
-`-Dmain=zsign_main` and re-entered from `crucible_zsign_run`, which redirects the
+`-Dmain=zsign_main` and re-entered from `rubidium_zsign_run`, which redirects the
 process's stdout/stderr into a pipe to capture the log. That makes signing
 process-global and non-reentrant, so it is serialized behind a mutex and a second
 concurrent call returns `CRZErrorBusy`.
 
 **`CMSDecoder` is macOS-only.** The obvious way to read a `.mobileprovision` does
 not exist on iOS. The embedded plist is unencrypted, so it is located by its
-document bounds instead. Crucible does not verify the CMS signature — the file
+document bounds instead. Rubidium does not verify the CMS signature — the file
 came from the user's own Files app, and zsign re-validates the profile against
 the certificate at sign time.
 
@@ -157,7 +157,7 @@ produce a command line byte-identical to the default one.
 ## Tweaks
 
 `.deb` packages are unpacked on-device and the dylibs inside are handed to
-zsign's `-l`. **No Mach-O structure is parsed or rewritten anywhere in Crucible** —
+zsign's `-l`. **No Mach-O structure is parsed or rewritten anywhere in Rubidium** —
 that stays inside zsign, which is the whole reason it is vendored.
 
 A `.deb` is an `ar` archive containing `data.tar.{gz,xz}`, so `DebExtractor`
@@ -187,7 +187,7 @@ success rate. A custom plist **replaces** that set rather than merging into it,
 so `EntitlementDiffView` shows what would be lost — dropping an entitlement the
 app uses yields an app that installs cleanly and then misbehaves at runtime.
 
-Crucible does not read the entitlements already embedded in an app binary. Those
+Rubidium does not read the entitlements already embedded in an app binary. Those
 live inside the code signature, and extracting them would mean writing exactly
 the Mach-O and CMS code this project deliberately does not have.
 
@@ -196,7 +196,7 @@ the Mach-O and CMS code this project deliberately does not have.
 ## The install path
 
 Installing on-device means handing a manifest to `itms-services://`, which is
-processed by iOS's own installer — not by Crucible. That imposes constraints
+processed by iOS's own installer — not by Rubidium. That imposes constraints
 worth understanding before setting it up.
 
 **HTTPS from a publicly trusted certificate is mandatory.** Apps cannot add
@@ -212,16 +212,16 @@ self-signed certificate cannot be made to work. The arrangement that does work:
    `openssl pkcs12 -export -out server.p12 -inkey privkey.pem -in fullchain.pem`
 4. Import it in Settings › Installation and run diagnostics.
 
-Crucible's listener binds to `127.0.0.1`, so no traffic leaves the device — DNS
+Rubidium's listener binds to `127.0.0.1`, so no traffic leaves the device — DNS
 is only used to steer the installer back to loopback.
 
 **Two limits are structural, not bugs:**
 
 - *The handoff is one-way.* There is no completion callback and no error
-  channel. Crucible knows it handed the URL to iOS; it cannot know whether the
+  channel. Rubidium knows it handed the URL to iOS; it cannot know whether the
   install succeeded. The Installed tab is a log of handoffs, not a verified
   inventory, and it says so.
-- *The server must outlive the handoff.* Opening the URL backgrounds Crucible,
+- *The server must outlive the handoff.* Opening the URL backgrounds Rubidium,
   and a backgrounded app stops being scheduled — which would kill the server the
   installer is downloading from. A background task assertion buys roughly 30
   seconds. That is enough for a loopback transfer of most IPAs, but it is a
@@ -232,7 +232,7 @@ is only used to steer the installer back to loopback.
 at the wrong address, an expired certificate, a missing intermediate, DNS
 rebinding protection on your router — iOS reports all of them as "Unable to
 Install". The diagnostics screen tests each link separately and finishes with a
-real TLS handshake against Crucible's own listener using the system trust store,
+real TLS handshake against Rubidium's own listener using the system trust store,
 which is exactly what the installer does. Passing it means the certificate,
 chain, hostname match and expiry are all genuinely acceptable.
 
@@ -243,7 +243,7 @@ installs stop and diagnostics will name the reason.
 
 ## Licensing
 
-Crucible is MIT-compatible and shares no code with Feather, which is GPL-3.0.
+Rubidium is MIT-compatible and shares no code with Feather, which is GPL-3.0.
 Feather was an architectural reference only.
 
 | Component | License |
