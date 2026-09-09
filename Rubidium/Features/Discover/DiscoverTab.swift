@@ -13,7 +13,6 @@
 //
 
 import SwiftUI
-import UIKit
 
 struct DiscoverTab: View {
 
@@ -94,10 +93,16 @@ struct DiscoverTab: View {
             }
             .background(railDestination)
             // With the header scrolling away and no navigation bar behind it,
-            // rows ran straight under the clock. This gives scrolled content
-            // the same blur to pass under that a real navigation bar would
-            // have.
-            .overlay(alignment: .top) { StatusBarBlur() }
+            // rows ran straight under the clock. A zero-height strip that
+            // ignores the top inset fills exactly the status bar's band, and
+            // gives scrolled content the same blur to pass under that a real
+            // navigation bar would have.
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .frame(height: 0)
+                    .ignoresSafeArea(edges: .top)
+            }
             // The title is drawn in `header`, not by the navigation bar. A
             // large title puts the whole feed a nav bar's height further down
             // and strands the Sources button on a row of its own above it;
@@ -590,39 +595,5 @@ struct DiscoverTab: View {
             .sorted { $0.value.count > $1.value.count }
             .prefix(3)
             .map { UnlockBucket(unlock: $0.key, apps: $0.value) }
-    }
-}
-
-/// The blurred band behind the status bar.
-///
-/// Discover hides the navigation bar - see `navigationBarHidden` on the body -
-/// so nothing draws the band that a real bar would, and scrolled rows ran
-/// straight under the clock.
-///
-/// The height is measured rather than written down: the status bar is 59pt on
-/// a Dynamic Island phone, 47 on a notched one and 20 on a home-button one,
-/// and it is the window that knows which of those this is. A zero height -
-/// which is what this was - is not a thin band, it is no band at all.
-private struct StatusBarBlur: View {
-
-    @State private var height: CGFloat = 0
-
-    var body: some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .frame(height: height)
-            // Lets the band extend up out of the safe area it is measuring;
-            // without this it would sit below the status bar rather than
-            // behind it.
-            .ignoresSafeArea(edges: .top)
-            .onAppear { height = Self.statusBarHeight }
-    }
-
-    private static var statusBarHeight: CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first { $0.isKeyWindow }?
-            .safeAreaInsets.top ?? 0
     }
 }
