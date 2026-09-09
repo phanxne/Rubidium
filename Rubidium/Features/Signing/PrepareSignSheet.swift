@@ -26,7 +26,6 @@ struct PrepareSignSheet: View {
     @EnvironmentObject private var installer: InstallCoordinator
     @EnvironmentObject private var tweaks: TweakStore
     @EnvironmentObject private var optionsStore: SigningOptionsStore
-    @EnvironmentObject private var radioactive: RadioactiveStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedCertificate: StoredCertificate?
@@ -34,15 +33,22 @@ struct PrepareSignSheet: View {
     @State private var displayName: String = ""
     @State private var options = SigningOptions.default
     @State private var startSigning = false
-    @State private var runningRituals = false
-    @State private var ritualsPassed = false
     @State private var installJob: InstallJob?
+    /// Whether `prefill` has already run.
+    ///
+    /// It used to key off `selectedCertificate == nil`, which is only a proxy
+    /// for "first appearance" when a default certificate exists. With none
+    /// imported the guard never closed, so every return from a pushed screen -
+    /// the injector, all options - re-ran prefill and threw away everything
+    /// the user had just chosen.
+    @State private var hasPrefilled = false
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             Form {
                 certificateSection
                 identitySection
+                injectorSection
                 quickOptionsSection
 
                 if let warning = compatibilityWarning {
@@ -62,7 +68,7 @@ struct PrepareSignSheet: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button(primaryActionTitle) { start() }
                         .disabled(selectedCertificate == nil)
-                        .fontWeight(.semibold)
+                        .font(.body.weight(.semibold))
                 }
             }
             .onAppear(perform: prefill)
@@ -75,17 +81,6 @@ struct PrepareSignSheet: View {
             }
             .fullScreenCover(item: $installJob) { job in
                 InstallSheet(job: job)
-            }
-            .fullScreenCover(isPresented: $runningRituals) {
-                RitualGate(rituals: pendingRituals, subject: item.displayName) {
-                    // Passed. Remember it, so dismissing the gate and landing
-                    // back here does not immediately re-present it.
-                    ritualsPassed = true
-                    runningRituals = false
-                    beginWork()
-                } onAbandon: {
-                    runningRituals = false
-                }
             }
         }
     }
@@ -150,6 +145,45 @@ struct PrepareSignSheet: View {
         }
     }
 
+    /// Top level, not inside "All options".
+    ///
+    /// Injecting a tweak is the point of signing an app for most of the people
+    /// doing it, and it used to sit four taps deep behind a row labelled "All
+    /// options" - past appearance, capabilities, removals, hygiene, deployment
+    /// target and entitlements.
+    private var injectorSection: some View {
+        Section {
+            NavigationLink {
+                InjectorView(bundleIdentifier: item.bundleIdentifier,
+                             appName: item.displayName,
+                             appVersion: item.version,
+                             options: $options)
+            } label: {
+                HStack {
+                    Label("Injector", systemImage: "syringe")
+                    Spacer()
+                    Text(injectorSummary)
+                        .font(.caption)
+                        .foregroundStyle(injectorCount > 0 ? AnyShapeStyle(.tint)
+                                                           : AnyShapeStyle(.secondary))
+                }
+            }
+        } footer: {
+            Text(injectorCount > 0
+                 ? "Linked into the app during signing, in the order listed."
+                 : "Add a tweak to link into \(item.displayName) while it is signed.")
+        }
+    }
+
+    private var injectorCount: Int { options.injectedTweakIDs.count }
+
+    private var injectorSummary: String {
+        guard injectorCount > 0 else {
+            return options.replaceSubstrateWithElleKit ? "ElleKit only" : "Nothing"
+        }
+        return "\(injectorCount) tweak\(injectorCount == 1 ? "" : "s")"
+    }
+
     @ViewBuilder private var quickOptionsSection: some View {
         Section {
             Toggle("Randomize bundle ID", isOn: $options.randomizeBundleIdentifier)
@@ -160,6 +194,7 @@ struct PrepareSignSheet: View {
             NavigationLink {
                 AppSigningOptionsView(bundleIdentifier: item.bundleIdentifier,
                                       appName: item.displayName,
+                                      appVersion: item.version,
                                       options: $options)
             } label: {
                 HStack {
@@ -220,25 +255,8 @@ struct PrepareSignSheet: View {
         willInstall ? "Sign & Install" : "Sign"
     }
 
-    /// Rituals that have to be satisfied before this run, in pipeline order.
-    /// Install-stage ones only apply when an install is actually going to
-    /// happen - shaking the phone to install something that will not be
-    /// installed is obstruction without a punchline.
-    private var pendingRituals: [RadioactiveFeature] {
-        radioactive.rituals(for: .beforeSigning)
-            + (willInstall ? radioactive.rituals(for: .beforeInstalling) : [])
-    }
-
     private func start() {
         guard selectedCertificate != nil else { return }
-
-        // Everything here runs before any work begins, so abandoning the gate
-        // leaves nothing to clean up.
-        if !pendingRituals.isEmpty && !ritualsPassed {
-            runningRituals = true
-            return
-        }
-
         beginWork()
     }
 
@@ -305,7 +323,8 @@ struct PrepareSignSheet: View {
     // MARK: Prefill
 
     private func prefill() {
-        guard selectedCertificate == nil else { return }
+        guard !hasPrefilled else { return }
+        hasPrefilled = true
         selectedCertificate = certificates.defaultCertificate
         // Per-app settings if this app has them, global defaults otherwise.
         options = optionsStore.options(forBundleIdentifier: item.bundleIdentifier)

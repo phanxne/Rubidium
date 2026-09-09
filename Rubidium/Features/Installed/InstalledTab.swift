@@ -51,7 +51,7 @@ struct InstalledTab: View {
     @State private var updateAttemptStartedAt: Date?
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             VStack(spacing: 0) {
                 CertificateExpiryBanner()
                 content

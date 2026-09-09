@@ -44,14 +44,21 @@ actor IconPalette {
         return result
     }
 
-    /// Picks the most colourful pixel of a downscaled copy rather than the
-    /// average of all of them.
+    /// The colour the icon is mostly made of, not the most colourful pixel in it.
     ///
-    /// Averaging is the obvious approach and the wrong one: most icons are
-    /// mostly background, and mixing a saturated mark into a large flat field
-    /// returns a muddy grey that looks like a bug. Scoring by saturation, with
-    /// brightness kept in a usable band, finds the colour a person would name
-    /// if asked what colour the icon is.
+    /// Scoring pixels by saturation and keeping the single best one - which is
+    /// what this used to do - answers "what is the most vivid thing anywhere in
+    /// this artwork", and that is a different question. Finch's icon is a grey
+    /// bird on a pale ground with a small yellow beak; forty-two of two hundred
+    /// and fifty-six pixels carried any real colour, one of them scored a
+    /// perfect 1.0, and the card came out canary yellow behind a grey app.
+    ///
+    /// So area decides instead. Saturated pixels are binned by hue, adjacent
+    /// bins are counted together so a single colour split across a bin boundary
+    /// still wins, and the winning band has to cover a fifth of the icon before
+    /// it is allowed to speak for it. Below that the icon is not really a
+    /// coloured icon and its average is the honest answer - grey for Finch,
+    /// near-black for Threads, off-white for Notion.
     private static func dominantColor(of image: UIImage) -> Color? {
         let side = 16
         let bytesPerRow = side * 4
@@ -69,8 +76,10 @@ actor IconPalette {
 
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
 
-        var best: (score: Double, r: Double, g: Double, b: Double)?
-        var sum = (r: 0.0, g: 0.0, b: 0.0, n: 0.0)
+        let bucketCount = 24
+        var counts = [Int](repeating: 0, count: bucketCount)
+        var sums = [(r: Double, g: Double, b: Double)](repeating: (0, 0, 0), count: bucketCount)
+        var total = (r: 0.0, g: 0.0, b: 0.0, n: 0.0)
 
         for index in stride(from: 0, to: pixels.count, by: 4) {
             let alpha = Double(pixels[index + 3]) / 255
@@ -79,32 +88,71 @@ actor IconPalette {
             let r = Double(pixels[index]) / 255
             let g = Double(pixels[index + 1]) / 255
             let b = Double(pixels[index + 2]) / 255
-
-            sum = (sum.r + r, sum.g + g, sum.b + b, sum.n + 1)
+            total = (total.r + r, total.g + g, total.b + b, total.n + 1)
 
             let maxC = max(r, g, b), minC = min(r, g, b)
             let saturation = maxC <= 0 ? 0 : (maxC - minC) / maxC
-            // Near-black and near-white pixels have unreliable hue and make
-            // washed-out or muddy cards, so they lose to anything with colour.
-            let brightnessPenalty = maxC < 0.15 || maxC > 0.97 ? 0.25 : 1.0
-            let score = saturation * brightnessPenalty
+            // Washed-out, near-black and near-white pixels have unreliable hue,
+            // so they contribute to the average but never to a hue band.
+            guard saturation >= 0.25, maxC >= 0.15, maxC <= 0.97 else { continue }
 
-            if score > (best?.score ?? -1) {
-                best = (score, r, g, b)
+            let bucket = Int(hue(r: r, g: g, b: b) * Double(bucketCount)) % bucketCount
+            counts[bucket] += 1
+            sums[bucket] = (sums[bucket].r + r, sums[bucket].g + g, sums[bucket].b + b)
+        }
+
+        guard total.n > 0 else { return nil }
+
+        var bestBucket = 0
+        var bestWeight = -1
+        for bucket in 0..<bucketCount {
+            let neighbours = [(bucket + bucketCount - 1) % bucketCount, bucket, (bucket + 1) % bucketCount]
+            let weight = neighbours.reduce(0) { $0 + counts[$1] }
+            if weight > bestWeight {
+                bestWeight = weight
+                bestBucket = bucket
             }
         }
 
-        // A genuinely monochrome icon has no colourful pixel to find; its
-        // average is the honest answer there.
-        if let best, best.score > 0.18 {
-            return Color(.sRGB, red: best.r, green: best.g, blue: best.b, opacity: 1)
+        if Double(bestWeight) / total.n >= 0.20 {
+            let neighbours = [(bestBucket + bucketCount - 1) % bucketCount,
+                              bestBucket,
+                              (bestBucket + 1) % bucketCount]
+            let count = Double(neighbours.reduce(0) { $0 + counts[$1] })
+            let r = neighbours.reduce(0.0) { $0 + sums[$1].r } / count
+            let g = neighbours.reduce(0.0) { $0 + sums[$1].g } / count
+            let b = neighbours.reduce(0.0) { $0 + sums[$1].b } / count
+            return usable(r: r, g: g, b: b)
         }
-        guard sum.n > 0 else { return nil }
-        return Color(.sRGB,
-                     red: sum.r / sum.n,
-                     green: sum.g / sum.n,
-                     blue: sum.b / sum.n,
-                     opacity: 1)
+
+        return usable(r: total.r / total.n, g: total.g / total.n, b: total.b / total.n)
+    }
+
+    /// Keeps a sampled colour inside the band a card gradient can actually be
+    /// read on: dark enough not to blow out under white text, light enough not
+    /// to look like a hole in the feed, and never fully saturated.
+    private static func usable(r: Double, g: Double, b: Double) -> Color {
+        let maxC = max(r, g, b), minC = min(r, g, b)
+        let value = min(max(maxC, 0.30), 0.82)
+        let saturation = min(maxC <= 0 ? 0 : (maxC - minC) / maxC, 0.85)
+        return Color(hue: hue(r: r, g: g, b: b),
+                     saturation: saturation,
+                     brightness: value)
+    }
+
+    /// Hue in 0..<1, the same convention `Color(hue:saturation:brightness:)` takes.
+    private static func hue(r: Double, g: Double, b: Double) -> Double {
+        let maxC = max(r, g, b), minC = min(r, g, b)
+        let delta = maxC - minC
+        guard delta > 0 else { return 0 }
+        let raw: Double
+        switch maxC {
+        case r: raw = (g - b) / delta
+        case g: raw = 2 + (b - r) / delta
+        default: raw = 4 + (r - g) / delta
+        }
+        let degrees = raw * 60
+        return (degrees < 0 ? degrees + 360 : degrees) / 360
     }
 }
 

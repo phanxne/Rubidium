@@ -64,30 +64,13 @@ struct CertificateMaterial: Sendable {
     let profileData: Data
 }
 
-/// Radioactive payload features armed for a signing run. Kept separate from
-/// `SigningOptions` (which mirrors real, user-facing signing knobs) since
-/// these gate joke/prank behaviour instead.
-struct RadioactivePayload: Sendable, Equatable {
-    var randomColors = false
-    var injectedAds = false
-    var variableGravity = false
-
-    var isEmpty: Bool { !randomColors && !injectedAds && !variableGravity }
-
-    /// Whether RadioactivePayloadKit.dylib needs to be injected for these to
-    /// do anything at runtime. `randomColors` is a build-time patch and needs
-    /// no injected code.
-    var needsPayloadDylib: Bool { injectedAds || variableGravity }
-}
-
 struct SigningRequest: Sendable {
     let inputIPA: URL
     let outputIPA: URL
     let certificate: CertificateMaterial
     var options: SigningOptions
 
-    /// Dylibs to inject, already resolved from `options.injectedTweakIDs`
-    /// plus RadioactivePayloadKit.dylib when a payload feature needs it.
+    /// Dylibs to inject, already resolved from `options.injectedTweakIDs`.
     ///
     /// Resolution happens on the caller's side because the tweak library is
     /// main-actor state and this service is not: passing URLs keeps the actor
@@ -96,9 +79,6 @@ struct SigningRequest: Sendable {
 
     /// ElleKit dylib for the substrate swap, when that option is on.
     var elleKit: URL?
-
-    /// Radioactive payload features to apply during mutation.
-    var radioactivePayload: RadioactivePayload = RadioactivePayload()
 }
 
 struct SigningResult: Sendable {
@@ -258,8 +238,7 @@ actor SigningService {
 
         let mutator = IPAMutator(appDirectory: appDirectory,
                                  options: request.options,
-                                 elleKit: request.elleKit,
-                                 radioactivePayload: request.radioactivePayload)
+                                 elleKit: request.elleKit)
         let mutations = try mutator.apply()
         for record in mutations {
             onLogLine?("• \(record.summary)")

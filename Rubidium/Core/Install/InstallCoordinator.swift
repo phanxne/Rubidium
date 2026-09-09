@@ -307,7 +307,6 @@ final class InstallCoordinator: ObservableObject {
 
             // Handoff is the last thing this app can observe - iOS reports no
             // completion - so this is where an install is counted.
-            SideloadStatsStore.shared.recordInstall(bytes: item.fileSize)
 
             installed.record(bundleIdentifier: bundleIdentifier,
                              displayName: title,
@@ -462,7 +461,6 @@ final class InstallCoordinator: ObservableObject {
             job.set(stage: .handedOff)
             job.set(fraction: 1, detail: "Confirm the prompt on your home screen")
 
-            SideloadStatsStore.shared.recordInstall(bytes: item.fileSize)
 
             context.installed.record(bundleIdentifier: bundleIdentifier,
                                      displayName: item.displayName,

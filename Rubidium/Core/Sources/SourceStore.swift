@@ -67,13 +67,55 @@ final class SourceStore: ObservableObject {
     @Published private(set) var refreshingSourceIDs: Set<UUID> = []
     @Published var lastError: String?
 
+    /// Repositories the user has switched off.
+    ///
+    /// Kept in `UserDefaults` rather than as an attribute on `CDSource`. The
+    /// Core Data model is built in code, so the entity list *is* the schema:
+    /// adding one attribute changes the entity hash, `loadPersistentStores`
+    /// then fails against the existing file, and the recovery path destroys
+    /// the store - every repository and every download with it. A toggle is
+    /// not worth that trade.
+    ///
+    /// A disabled repository still appears in `sources` (it has to, or there
+    /// would be nothing to switch back on) but contributes no rows to `apps`,
+    /// which is what every feed, search and count is built from.
+    @Published private(set) var disabledSourceIDs: Set<UUID> = []
+
     private let stack: CoreDataStack
     private let fetcher: SourceFetcher
+
+    private static let disabledDefaultsKey = "SourceStore.disabledSourceIDs"
 
     init(stack: CoreDataStack = .shared, fetcher: SourceFetcher = .shared) {
         self.stack = stack
         self.fetcher = fetcher
+        disabledSourceIDs = Self.loadDisabled()
         reload()
+    }
+
+    // MARK: Enabling
+
+    func isEnabled(_ source: StoredSource) -> Bool {
+        !disabledSourceIDs.contains(source.id)
+    }
+
+    func setEnabled(_ enabled: Bool, for source: StoredSource) {
+        if enabled {
+            disabledSourceIDs.remove(source.id)
+        } else {
+            disabledSourceIDs.insert(source.id)
+        }
+        Self.saveDisabled(disabledSourceIDs)
+        reload()
+    }
+
+    private static func loadDisabled() -> Set<UUID> {
+        let raw = UserDefaults.standard.stringArray(forKey: disabledDefaultsKey) ?? []
+        return Set(raw.compactMap(UUID.init(uuidString:)))
+    }
+
+    private static func saveDisabled(_ ids: Set<UUID>) {
+        UserDefaults.standard.set(ids.map(\.uuidString), forKey: disabledDefaultsKey)
     }
 
     var isRefreshing: Bool { !refreshingSourceIDs.isEmpty }
@@ -90,7 +132,7 @@ final class SourceStore: ObservableObject {
             guard let url = URL(string: row.url) else { return nil }
             return StoredSource(id: row.id,
                                 url: url,
-                                name: row.name ?? url.host ?? "Repository",
+                                name: row.name ?? url.host ?? "Source",
                                 subtitle: row.subtitle,
                                 localizedDescription: row.summary,
                                 iconURL: row.iconURL.flatMap(URL.init(string:)),
@@ -103,7 +145,10 @@ final class SourceStore: ObservableObject {
                                 featuredAppIDs: Self.decodeStrings(row.featuredJSON))
         }
 
-        apps = rows.flatMap { row -> [BrowseApp] in
+        // Disabled repositories are listed above but contribute nothing here,
+        // so switching one off empties it out of Discover, search and every
+        // count without deleting anything.
+        apps = rows.filter { !disabledSourceIDs.contains($0.id) }.flatMap { row -> [BrowseApp] in
             let name = row.name ?? row.url
             let stored = (row.apps as? Set<CDStoreApp>) ?? []
             return stored
@@ -298,6 +343,11 @@ final class SourceStore: ObservableObject {
     // MARK: Deleting
 
     func delete(_ source: StoredSource) {
+        // Otherwise the id lingers in the disabled set, and a repository added
+        // back later comes back already switched off for no visible reason.
+        if disabledSourceIDs.remove(source.id) != nil {
+            Self.saveDisabled(disabledSourceIDs)
+        }
         let request = CDSource.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", source.id as CVarArg)
 

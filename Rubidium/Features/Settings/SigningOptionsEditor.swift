@@ -25,8 +25,12 @@ struct SigningOptionsEditor: View {
     var showsIdentity = true
     /// Flow control is per-run, not part of a saved preset.
     var showsFlowControl = true
-
-    @EnvironmentObject private var tweaks: TweakStore
+    /// Which app these options belong to, when they belong to one. Editing the
+    /// global defaults or a preset has no app, so the injector cannot offer
+    /// catalog tweaks there - it still edits the same list.
+    var bundleIdentifier: String?
+    var appName = "this app"
+    var appVersion: String?
 
     var body: some View {
         Group {
@@ -163,75 +167,35 @@ struct SigningOptionsEditor: View {
 
     // MARK: - Tweaks
 
+    /// One row, because the injector is its own screen now.
+    ///
+    /// This used to be the whole feature: an inline list, an "Add tweak" menu
+    /// over whatever happened to be in the library already, and a footer
+    /// telling the user to go to Settings to import one. Everything it did now
+    /// lives in `InjectorView`, next to the catalog and a file picker.
     @ViewBuilder private var tweaksSection: some View {
         Section {
-            if selectedTweaks.isEmpty {
-                Text("No tweaks selected")
-                    .foregroundStyle(.secondary)
-                    .font(.footnote)
-            } else {
-                ForEach(selectedTweaks) { tweak in
-                    HStack(spacing: 10) {
-                        Image(systemName: tweak.kind == .deb ? "shippingbox" : "curlybraces")
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tweak.name).lineLimit(1)
-                            Text("\(tweak.dylibPaths.count) dylib"
-                                 + (tweak.dylibPaths.count == 1 ? "" : "s"))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if !tweak.isPresent {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                                .font(.caption)
-                        }
-                    }
+            NavigationLink {
+                InjectorView(bundleIdentifier: bundleIdentifier,
+                             appName: appName,
+                             appVersion: appVersion,
+                             options: $options)
+            } label: {
+                HStack {
+                    Label("Injector", systemImage: "syringe")
+                    Spacer()
+                    Text(injectorSummary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .onMove { source, destination in
-                    options.injectedTweakIDs.move(fromOffsets: source, toOffset: destination)
-                }
-                .onDelete { offsets in
-                    options.injectedTweakIDs.remove(atOffsets: offsets)
-                }
-            }
-
-            if !availableTweaks.isEmpty {
-                Menu {
-                    ForEach(availableTweaks) { tweak in
-                        Button(tweak.name) { options.injectedTweakIDs.append(tweak.id) }
-                    }
-                } label: {
-                    Label("Add tweak", systemImage: "plus.circle")
-                }
-            } else if tweaks.tweaks.isEmpty {
-                Text("Import a .dylib or .deb in Settings › Tweaks first.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            if !options.injectedTweakIDs.isEmpty {
-                Toggle("Link weakly", isOn: $options.injectWeakly)
-                Toggle("Inject into extensions", isOn: $options.injectIntoExtensions)
-            }
-
-            Toggle("Replace substrate with ElleKit", isOn: $options.replaceSubstrateWithElleKit)
-
-            if options.replaceSubstrateWithElleKit && tweaks.elleKit == nil {
-                Label("No ElleKit in the tweak library - the swap will be skipped.",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
             }
 
             NavigationLink {
                 StringListEditor(
                     title: "Remove dylibs",
-                    placeholder: "libexample.dylib",
-                    footer: "Load commands matching these names are stripped from the binary. "
-                          + "Use this to drop a dylib the app already links against - a "
-                          + "different substrate, or an older copy of a tweak you are replacing.",
+                    placeholder: "SomeTweak.dylib",
+                    footer: "Load commands matching these names are stripped from the "
+                          + "main executable before signing.",
                     values: $options.removedDylibNames)
             } label: {
                 HStack {
@@ -244,15 +208,16 @@ struct SigningOptionsEditor: View {
             }
         } header: {
             Text("Tweaks")
-        } footer: {
-            Text("Injected in the order shown. Weak linking lets the app still launch if a "
-               + "dylib fails to load, which is the safer default for anything experimental.\n\n"
-               + "A tweak's MobileSubstrate filter plist has no effect here: the dylib is "
-               + "linked into the binary directly rather than being loaded selectively.")
         }
     }
 
-    // MARK: - Info.plist
+    private var injectorSummary: String {
+        let count = options.injectedTweakIDs.count
+        guard count > 0 else {
+            return options.replaceSubstrateWithElleKit ? "ElleKit" : "None"
+        }
+        return "\(count) tweak\(count == 1 ? "" : "s")"
+    }
 
     private var plistSection: some View {
         Section {
@@ -345,16 +310,6 @@ struct SigningOptionsEditor: View {
     }
 
     // MARK: - Derived
-
-    /// Selected tweaks in the stored order. IDs that no longer resolve are
-    /// dropped from display; `SigningService` refuses to sign if one is missing.
-    private var selectedTweaks: [Tweak] {
-        options.injectedTweakIDs.compactMap { tweaks.tweak(id: $0) }
-    }
-
-    private var availableTweaks: [Tweak] {
-        tweaks.tweaks.filter { !options.injectedTweakIDs.contains($0.id) }
-    }
 
     /// Bridges an optional String property to a TextField, treating empty text
     /// as "leave this alone" rather than as an empty value.

@@ -168,7 +168,7 @@ private struct BuildsForVersionView: View {
 
                     Spacer(minLength: 4)
 
-                    AppGetButton(browseApp: build, compact: true)
+                    AppGetButton(browseApp: build)
                 }
 
                 // Suppressed when the note is nothing but the handle already
@@ -195,12 +195,6 @@ private struct BuildsForVersionView: View {
     /// rather than a signature, in which case the caller falls back to the
     /// listing name.
     static func publisher(from note: String?) -> String? {
-        guard let note else { return nil }
-        let head = note
-            .split(separator: "|", maxSplits: 1, omittingEmptySubsequences: true)
-            .first
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
-        guard head.hasPrefix("@"), head.count <= 40 else { return nil }
-        return head
+        ModCatalog.publisher(from: note)
     }
 }

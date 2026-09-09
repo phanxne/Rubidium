@@ -21,6 +21,19 @@ struct DiscoverTab: View {
 
     @State private var searchText = ""
     @State private var feed = Feed()
+    @State private var hasBuilt = false
+    @State private var showingRepositories = false
+
+    /// What a rail tap pushes.
+    ///
+    /// Rails cannot host `NavigationLink`s - see `RailAppEntry` - so the rows
+    /// report taps and this drives one link on the tab's own body instead.
+    @State private var pushedApp: BrowseApp?
+
+    /// Below this many apps there is no feed to build - a rail of two and a
+    /// "Browse by Category" strip with one tile in it look broken, not sparse.
+    /// A fresh repository with a handful of apps gets a plain list instead.
+    private static let smallCatalogue = 12
 
     /// The feed's slow parts, resolved once per refresh rather than per body.
     ///
@@ -31,7 +44,7 @@ struct DiscoverTab: View {
         var all: [BrowseApp] = []
         var featured: [BrowseApp] = []
         var recent: [BrowseApp] = []
-        var hero = Hero()
+        var hero: [BrowseApp] = []
         /// Most-rated on the App Store: the apps nearly everyone has.
         var essentials: [BrowseApp] = []
         /// Placing in Apple's live top-free chart for their genre.
@@ -40,12 +53,6 @@ struct DiscoverTab: View {
         var social: [BrowseApp] = []
         var unlocked: [UnlockBucket] = []
         var categories: [CategoryBucket] = []
-    }
-
-    private struct Hero {
-        var title = ""
-        var subtitle = ""
-        var apps: [BrowseApp] = []
     }
 
     struct CategoryBucket: Identifiable {
@@ -61,7 +68,7 @@ struct DiscoverTab: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             VStack(spacing: 0) {
                 // Moved here from the repositories tab: an expiring
                 // certificate breaks every install, and this is the tab the
@@ -69,24 +76,55 @@ struct DiscoverTab: View {
                 // only visit to add a repo.
                 CertificateExpiryBanner()
 
+                // The header is drawn inside each branch rather than above
+                // them, so it scrolls away with the content instead of
+                // sitting on top of it - see `header`.
                 Group {
                     if sources.sources.isEmpty {
                         emptyState
                     } else if !trimmedQuery.isEmpty {
                         searchResults
+                    } else if feed.all.count < Self.smallCatalogue {
+                        smallCatalogueList
                     } else {
                         content
                     }
                 }
             }
-            .navigationTitle("Discover")
-            .searchable(text: $searchText, prompt: "Apps, developers, categories")
+            .background(railDestination)
+            // With the header scrolling away and no navigation bar behind it,
+            // rows ran straight under the clock. A zero-height strip that
+            // ignores the top inset fills exactly the status bar's band, and
+            // gives scrolled content the same blur to pass under that a real
+            // navigation bar would have.
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .frame(height: 0)
+                    .ignoresSafeArea(edges: .top)
+            }
+            // The title is drawn in `header`, not by the navigation bar. A
+            // large title puts the whole feed a nav bar's height further down
+            // and strands the Sources button on a row of its own above it;
+            // the App Store sits its title and its account button on the same
+            // line, hard against the safe area, and that is the space this
+            // tab wants back. Nothing a plain modifier offers does both, so
+            // the bar goes and the row is drawn by hand.
+            .navigationBarHidden(true)
+            .sheet(isPresented: $showingRepositories) { RepositoriesSheet() }
             .refreshable {
                 await sources.refreshAll(force: true)
-                rebuildCatalog()
             }
         }
-        .onAppear(perform: rebuildCatalog)
+        // Only on the *first* appearance. This used to rebuild unconditionally,
+        // which meant every switch back to this tab re-deduped and re-sorted
+        // fifteen thousand listings and re-bucketed all of them by category
+        // before a single frame drew - the whole reason the tab felt slow to
+        // open. Nothing can have changed underneath without `sources.$apps`
+        // firing, and that is subscribed below.
+        .onAppear {
+            if !hasBuilt { rebuildCatalog() }
+        }
         // Hopped rather than run inline: `@Published` fires on `willSet`, so
         // `sources.apps` still holds the *previous* array inside this closure
         // and rebuilding from it would show the catalogue as it was before the
@@ -99,37 +137,131 @@ struct DiscoverTab: View {
         .onReceive(categories.$revision) { _ in rebuildDerived() }
     }
 
+    /// The one link every rail on this page pushes through.
+    ///
+    /// `navigationDestination` is iOS 16; this is its iOS 15 equivalent, and
+    /// the destination is built lazily so a nil selection costs nothing.
+    private var railDestination: some View {
+        NavigationLink(isActive: Binding(get: { pushedApp != nil },
+                                        set: { if !$0 { pushedApp = nil } })) {
+            if let pushedApp {
+                AppDetailView(browseApp: pushedApp)
+            }
+        } label: {
+            EmptyView()
+        }
+        .opacity(0)
+    }
+
+    /// The tab's own title row and search field.
+    ///
+    /// Both were the navigation bar's job until the bar started costing more
+    /// than it paid for - see `navigationBarHidden` on the body. It is placed
+    /// inside each scrolling container rather than above them, so it scrolls
+    /// off the way a native large title does.
+    private var header: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Text("Discover")
+                    .font(.largeTitle.bold())
+                Spacer(minLength: 8)
+                repositoriesButton
+            }
+            searchField
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+    }
+
+    /// `header` as a List row: no separator, no inset, no row background, so
+    /// it reads as the same header the ScrollView branch draws.
+    private var headerRow: some View {
+        header
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("Search apps", text: $searchText)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Capsule().fill(Color(.secondarySystemBackground)))
+    }
+
+    /// Repositories, one tap from the front page and nowhere else.
+    ///
+    /// Not `globe.desk`: that glyph is a globe, and a globe inside the round
+    /// button read as a circle drawn inside a circle rather than as an icon.
+    private var repositoriesButton: some View {
+        Button { showingRepositories = true } label: {
+            Image(systemName: "square.stack.3d.up.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 34, height: 34)
+                // Real Liquid Glass on iOS 26, a material below it. A corner
+                // radius of half the side is a circle.
+                .glassBackground(cornerRadius: 17)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: Feed
 
     private var content: some View {
         ScrollView {
+            VStack(spacing: 0) {
+            header
+            // Every threshold is "enough to fill the shape this section draws"
+            // rather than "more than nothing": a three-row paged rail holding
+            // two apps, or a two-row category strip holding one tile, reads as
+            // a rendering bug on a small repository.
             LazyVStack(alignment: .leading, spacing: 30) {
-                if !feed.hero.apps.isEmpty { featuredSection }
-                if !feed.essentials.isEmpty { essentialsSection }
-                if !feed.recent.isEmpty { recentSection }
-                if !feed.popular.isEmpty { popularSection }
-                if !feed.healthFitness.isEmpty { healthSection }
-                if !feed.social.isEmpty { socialSection }
+                if feed.hero.count >= 3 { featuredSection }
+                if feed.essentials.count >= 3 { essentialsSection }
+                if feed.recent.count >= 3 { recentSection }
+                if feed.popular.count >= 3 { popularSection }
+                if feed.healthFitness.count >= 3 { healthSection }
+                if feed.social.count >= 3 { socialSection }
                 ForEach(feed.unlocked) { bucket in unlockedSection(bucket) }
-                if !feed.categories.isEmpty { categoriesSection }
+                if feed.categories.count >= 4 { categoriesSection }
             }
             .padding(.top, 12)
             // The tab bar floats over the content, so the last row needs room
             // to clear it rather than sliding underneath.
             .padding(.bottom, 90)
+            }
         }
     }
 
-    /// What leads the feed, and what to call it.
+    /// What leads the feed.
     ///
     /// Repositories can nominate featured apps, and when one does that is the
     /// most editorial signal available. Most publish an empty list, so the
     /// fallback is the highest-rated apps Apple actually has ratings for -
     /// still real data, just measured rather than chosen.
-    private func makeHero(from all: [BrowseApp], featured: [BrowseApp]) -> Hero {
-        if !featured.isEmpty {
-            return Hero(title: "Featured", subtitle: "Picked by repositories", apps: featured)
-        }
+    private func makeHero(from all: [BrowseApp], featured: [BrowseApp]) -> [BrowseApp] {
+        // A repo nominating one or two apps used to be enough to pre-empt the
+        // rated fallback below, and then the section vanished outright at the
+        // call site's own `count >= 3` gate - a small repo's featuredApps
+        // silently blanked a section that otherwise had ten good candidates.
+        if featured.count >= 3 { return featured }
 
         let rated = all.compactMap { app -> (BrowseApp, Double)? in
             guard let metadata = categories.metadata(for: app.app.bundleIdentifier),
@@ -145,138 +277,82 @@ struct DiscoverTab: View {
         .prefix(10)
         .map(\.0)
 
-        return Hero(title: "Highly Rated",
-                    subtitle: "Top scores on the App Store",
-                    apps: Array(rated))
+        return Array(rated)
     }
 
+    /// Headerless on purpose: the card carries the app's name, category and
+    /// Get, so a "Highly Rated" line above it labelled the rail rather than
+    /// telling anyone anything, and cost the feed a title's height at the
+    /// very top of the screen.
     private var featuredSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            DiscoverPlainHeader(title: feed.hero.title, subtitle: feed.hero.subtitle)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) {
-                    ForEach(feed.hero.apps) { item in
-                        NavigationLink {
-                            AppDetailView(browseApp: item)
-                        } label: {
-                            FeaturedAppCard(browseApp: item,
-                                            title: categories.displayName(for: item.app),
-                                            subtitle: developer(for: item),
-                                            caption: caption(for: item),
-                                            iconURL: categories.iconURL(for: item.app))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
+        // A narrow peek, because this rail's whole job is one card at a time:
+        // it should run the full width the safe area allows and show just
+        // enough of the next card to say it moves.
+        PagedRail(items: feed.hero,
+                  rowsPerColumn: 1,
+                  peek: 8,
+                  rowHeight: 236) { item in
+            FeaturedAppCard(browseApp: item,
+                            title: categories.displayName(for: item.app),
+                            category: categories.category(for: item.app),
+                            iconURL: categories.iconURL(for: item.app),
+                            onOpen: { pushedApp = item })
         }
-    }
-
-    /// Who made it. Apple's answer first: a repo's own `subtitle` is usually
-    /// the curator's signature and a list of injected tweaks rather than a
-    /// developer ("@Sa1y0miii | [untitled] Min.iOS:14"), which is noise under
-    /// a hero card.
-    private func developer(for item: BrowseApp) -> String? {
-        categories.metadata(for: item.app.bundleIdentifier)?.artistName
-            ?? item.app.developerName
-    }
-
-    /// The small line above a hero card's name: its rating when one is known,
-    /// otherwise the repository that carries it.
-    private func caption(for item: BrowseApp) -> String {
-        if let rating = categories.metadata(for: item.app.bundleIdentifier)?.averageUserRating {
-            return String(format: "★ %.1f · %@", rating, categories.category(for: item.app))
-        }
-        return item.sourceName
     }
 
     private var essentialsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "App Essentials", subtitle: "What everyone has") {
+            DiscoverSectionHeader(title: "App Essentials") {
                 CategoryAppsView(title: "App Essentials", apps: feed.essentials)
             }
-            rail(Array(feed.essentials.prefix(15))) { item in
-                ratingsDetail(for: item)
-            }
+            rail(Array(feed.essentials.prefix(15)))
         }
     }
 
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "Recently Updated", subtitle: "Fresh builds") {
+            DiscoverSectionHeader(title: "Recently Updated") {
                 CategoryAppsView(title: "Recently Updated",
                                  apps: Array(feed.all.prefix(200)))
             }
-            rail(feed.recent) { item in
-                item.app.latestVersion.map { "\($0.displayVersion) · \(item.sourceName)" }
-            }
+            rail(feed.recent)
         }
     }
 
     private var popularSection: some View {
         let ranked = feed.popular
         return VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "Popular Apps", subtitle: "Charting on the App Store now") {
+            DiscoverSectionHeader(title: "Popular Apps") {
                 CategoryAppsView(title: "Popular Apps", apps: ranked.map(\.app))
             }
-            rail(Array(ranked.prefix(15).map(\.app))) { item in
-                let position = ranked.first { $0.app.id == item.id }?.position
-                return position.map { "#\($0) · \(categories.category(for: item.app))" }
-            }
+            rail(Array(ranked.prefix(15).map(\.app)))
         }
     }
 
     private var healthSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "Essential Health & Fitness Apps",
-                                  subtitle: "Move, sleep, track") {
+            DiscoverSectionHeader(title: "Essential Health & Fitness Apps") {
                 CategoryAppsView(title: "Health & Fitness", apps: feed.healthFitness)
             }
-            rail(Array(feed.healthFitness.prefix(15))) { ratingsDetail(for: $0) }
+            rail(Array(feed.healthFitness.prefix(15)))
         }
     }
 
     private var socialSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "Essential Social Apps",
-                                  subtitle: "Where everyone is") {
+            DiscoverSectionHeader(title: "Essential Social Apps") {
                 CategoryAppsView(title: "Social", apps: feed.social)
             }
-            rail(Array(feed.social.prefix(15))) { ratingsDetail(for: $0) }
+            rail(Array(feed.social.prefix(15)))
         }
     }
 
     private func unlockedSection(_ bucket: UnlockBucket) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: bucket.unlock.title,
-                                  subtitle: "\(bucket.apps.count) builds") {
+            DiscoverSectionHeader(title: bucket.unlock.title) {
                 CategoryAppsView(title: bucket.unlock.title, apps: bucket.apps)
             }
-            rail(Array(bucket.apps.prefix(15))) { item in
-                item.app.developerName ?? item.sourceName
-            }
-        }
-    }
-
-    /// "12M ratings · Photo & Video", the line the essentials-style rails use.
-    private func ratingsDetail(for item: BrowseApp) -> String? {
-        guard let metadata = categories.metadata(for: item.app.bundleIdentifier) else { return nil }
-        let genre = metadata.primaryGenreName
-        guard let count = metadata.userRatingCount, count > 0 else { return genre }
-        return "\(Self.compactCount(count)) ratings · \(genre)"
-    }
-
-    private static func compactCount(_ count: Int) -> String {
-        switch count {
-        case 0..<1_000: return "\(count)"
-        case 1_000..<1_000_000:
-            let thousands = (Double(count) / 1_000).rounded()
-            return thousands >= 1_000
-                ? String(format: "%.1fM", Double(count) / 1_000_000)
-                : String(format: "%.0fK", thousands)
-        default: return String(format: "%.1fM", Double(count) / 1_000_000)
+            rail(Array(bucket.apps.prefix(15)))
         }
     }
 
@@ -310,18 +386,45 @@ struct DiscoverTab: View {
 
     /// A paged rail of app rows, three to a column - the App Store's own shape
     /// for "a lot of apps in one swipe", including its snap.
-    private func rail(_ apps: [BrowseApp],
-                      detail: @escaping (BrowseApp) -> String?) -> some View {
-        PagedRail(items: apps) { item in
-            ZStack {
-                NavigationLink(destination: AppDetailView(browseApp: item)) { EmptyView() }
-                    .opacity(0)
-                RailAppRow(browseApp: item,
-                           title: categories.displayName(for: item.app),
-                           detail: detail(item),
-                           iconURL: categories.iconURL(for: item.app))
-            }
+    ///
+    /// Every rail shows the same second line - the app's category - rather
+    /// than one framed for its own section. A rail used to explain itself
+    /// there ("48.8M ratings", "#3", a version and repo name), which meant
+    /// the same app read differently in each rail it appeared in and none of
+    /// those lines answered the question a browsing pass actually asks. The
+    /// section header already says why the app is in this rail.
+    private func rail(_ apps: [BrowseApp]) -> some View {
+        // A narrow peek buys the rows width, which is what puts real distance
+        // between an app's icon and its Get button instead of crowding them
+        // into the same third of the screen.
+        PagedRail(items: apps, peek: 8) { item in
+            RailAppEntry(browseApp: item,
+                         title: categories.displayName(for: item.app),
+                         detail: categories.category(for: item.app),
+                         iconURL: categories.iconURL(for: item.app),
+                         onOpen: { pushedApp = item })
         }
+    }
+
+    /// What a repository with a dozen apps gets instead of a front page.
+    private var smallCatalogueList: some View {
+        List {
+            headerRow
+            ForEach(feed.all) { item in
+                ZStack {
+                    NavigationLink(destination: AppDetailView(browseApp: item)) { EmptyView() }
+                        .opacity(0)
+                    AppRow(browseApp: item)
+                }
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            }
+
+            Color.clear
+                .frame(height: 70)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets())
+        }
+        .listStyle(.plain)
     }
 
     // MARK: Search
@@ -334,11 +437,15 @@ struct DiscoverTab: View {
         let results = sources.aggregatedApps(searchText: trimmedQuery)
         return Group {
             if results.isEmpty {
-                EmptyStateView(icon: "magnifyingglass",
-                               title: "No matches",
-                               message: "Nothing matches \"\(trimmedQuery)\".")
+                VStack(spacing: 0) {
+                    header
+                    EmptyStateView(icon: "magnifyingglass",
+                                   title: "No matches",
+                                   message: "Nothing matches \"\(trimmedQuery)\".")
+                }
             } else {
                 List {
+                    headerRow
                     Text("\(results.count) app\(results.count == 1 ? "" : "s")")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -365,13 +472,21 @@ struct DiscoverTab: View {
     }
 
     private var emptyState: some View {
+        VStack(spacing: 0) {
+            header
+            emptyStateBody
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var emptyStateBody: some View {
         VStack(spacing: 14) {
-            Image(systemName: "square.grid.2x2")
+            Image(systemName: "text.rectangle.page")
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
             Text("Nothing to Discover Yet")
                 .font(.title3.bold())
-            Text("Add a repository in Browse and its apps show up here.")
+            Text("Add a source from the button above and its apps show up here.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -386,6 +501,7 @@ struct DiscoverTab: View {
     /// every repository's apps and re-sorting the result is the expensive
     /// half, and background metadata resolution cannot change its outcome.
     private func rebuildCatalog() {
+        hasBuilt = true
         feed.all = sources.aggregatedApps()
         feed.featured = sources.featuredApps()
         feed.recent = Array(feed.all.prefix(9))

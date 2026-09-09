@@ -23,11 +23,6 @@ struct RubidiumApp: App {
     // Takes its dependencies per call rather than at init, so no ordering
     // relationship exists between these stores.
     @StateObject private var installer = InstallCoordinator()
-    @StateObject private var radioactive = RadioactiveStore()
-    @StateObject private var sideloadStats = SideloadStatsStore.shared
-    @StateObject private var achievements = SideloadAchievementStore()
-    @StateObject private var market = CertificateMarketStore()
-    @StateObject private var onboarding = UncomfortableOnboardingStore()
 
     init() {
         // A sign that was killed mid-run leaves an extracted IPA behind, which
@@ -46,11 +41,6 @@ struct RubidiumApp: App {
         WindowGroup {
             RootTabView()
                 .environmentObject(theme)
-                .environmentObject(radioactive)
-                .environmentObject(sideloadStats)
-                .environmentObject(achievements)
-                .environmentObject(market)
-                .environmentObject(onboarding)
                 .environmentObject(certificates)
                 .environmentObject(library)
                 .environmentObject(sources)

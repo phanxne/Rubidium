@@ -51,19 +51,14 @@ struct IPAMutator {
     /// nil when the option is off or no ElleKit has been imported.
     let elleKit: URL?
 
-    /// Radioactive payload features armed for this signing run.
-    let radioactivePayload: RadioactivePayload
-
     /// Random token shared by bundle-ID and display-name randomisation so the
     /// two stay recognisably paired.
     let randomToken: String
 
-    init(appDirectory: URL, options: SigningOptions, elleKit: URL? = nil,
-         radioactivePayload: RadioactivePayload = RadioactivePayload()) {
+    init(appDirectory: URL, options: SigningOptions, elleKit: URL? = nil) {
         self.appDirectory = appDirectory
         self.options = options
         self.elleKit = elleKit
-        self.radioactivePayload = radioactivePayload
         self.randomToken = Self.makeRandomToken()
     }
 
@@ -102,10 +97,6 @@ struct IPAMutator {
 
         if options.replaceSubstrateWithElleKit {
             records += ElleKitSwapper.swap(in: appDirectory, elleKit: elleKit)
-        }
-
-        if radioactivePayload.randomColors {
-            records += CarColorPatcher.randomizeColors(inAppAt: appDirectory)
         }
 
         return records
@@ -195,18 +186,6 @@ struct IPAMutator {
             set("UIUserInterfaceStyle", style.rawValue,
                 "Forced \(style.rawValue.lowercased()) appearance",
                 detail: "UIUserInterfaceStyle = \(style.rawValue)")
-        }
-
-        if radioactivePayload.injectedAds {
-            set("RubidiumInjectedAdsEnabled", true,
-                "Armed injected ads",
-                detail: "RubidiumInjectedAdsEnabled = true (read by RadioactivePayloadKit.dylib)")
-        }
-
-        if radioactivePayload.variableGravity {
-            set("RubidiumVariableGravityEnabled", true,
-                "Armed variable gravity",
-                detail: "RubidiumVariableGravityEnabled = true (read by RadioactivePayloadKit.dylib)")
         }
 
         if options.removeURLSchemes {

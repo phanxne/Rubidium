@@ -20,10 +20,15 @@ extension UTType {
 
 struct LibraryTab: View {
 
-    private enum Section: String, CaseIterable {
-        case unsigned = "Imported"
-        case signed   = "Signed"
+    /// Which half of the Library the search covers. Both sections are always
+    /// drawn; this narrows what a query is allowed to match.
+    private enum Scope: String, CaseIterable, Identifiable {
+        case all = "All"
+        case signed = "Signed"
+        case imported = "Imported"
+        var id: String { rawValue }
     }
+
 
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var certificates: CertificateStore
@@ -34,8 +39,8 @@ struct LibraryTab: View {
     @EnvironmentObject private var tweaks: TweakStore
     @Environment(\.colorScheme) private var colorScheme
 
-    @State private var section: Section = .unsigned
     @State private var searchText = ""
+    @State private var scope: Scope = .all
     @State private var importing = false
     @State private var errorMessage: String?
     @State private var pendingSign: LibraryItem?
@@ -61,16 +66,9 @@ struct LibraryTab: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             VStack(spacing: 0) {
                 CertificateExpiryBanner()
-
-                Picker("Section", selection: $section) {
-                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
 
                 content
             }
@@ -119,8 +117,7 @@ struct LibraryTab: View {
 
     // MARK: Content
 
-    private var filteredItems: [LibraryItem] {
-        let items = section == .unsigned ? library.unsigned : library.signed
+    private func matching(_ items: [LibraryItem]) -> [LibraryItem] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return items }
         return items.filter {
@@ -130,18 +127,34 @@ struct LibraryTab: View {
     }
 
     @ViewBuilder private var content: some View {
-        let allItems = section == .unsigned ? library.unsigned : library.signed
-        let groups = grouped(filteredItems)
+        let signed = scope == .imported ? [] : grouped(matching(library.signed))
+        let unsigned = scope == .signed ? [] : grouped(matching(library.unsigned))
 
-        if allItems.isEmpty {
+        if library.signed.isEmpty && library.unsigned.isEmpty {
             emptyState
-        } else if groups.isEmpty {
+        } else if signed.isEmpty && unsigned.isEmpty {
             EmptyStateView(icon: "magnifyingglass",
                            title: "No matches",
                            message: "Nothing matches \"\(searchText)\".")
-                .searchable(text: $searchText, prompt: "Search Library")
+                .searchable(text: $searchText, prompt: "Search")
         } else {
             List {
+                // Signed first: it is the half of the Library a person came
+                // here to launch, and the imported originals below it are the
+                // raw material they were built from.
+                section("Signed", groups: signed)
+                section("Imported", groups: unsigned)
+            }
+            .listStyle(.plain)
+            .searchable(text: $searchText, prompt: "Search")
+            .compatSearchScopes($scope, options: Scope.allCases) { $0.rawValue }
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, groups: [LibraryGroup]) -> some View {
+        if !groups.isEmpty {
+            SwiftUI.Section {
                 ForEach(groups) { group in
                     if group.items.count == 1 {
                         row(for: group.items[0])
@@ -158,10 +171,34 @@ struct LibraryTab: View {
                         }
                     }
                 }
+            } header: {
+                sectionHeader(title, count: groups.reduce(0) { $0 + $1.items.count })
             }
-            .listStyle(.insetGrouped)
-            .searchable(text: $searchText, prompt: "Search Library")
         }
+    }
+
+    /// The section's name in ink at title weight, with the count pushed to
+    /// the far edge - a heading rather than the small grey caps a plain
+    /// `Section` header would draw.
+    private func sectionHeader(_ title: String, count: Int) -> some View {
+        HStack {
+            Text(title)
+                .font(.title3.bold())
+                // An explicit colour, not `.primary`: a List header resolves
+                // the hierarchical styles against its own secondary default
+                // and the heading comes out grey.
+                .foregroundColor(.primary)
+            Spacer()
+            Text("\(count)")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 22, minHeight: 22)
+                .background(Circle().fill(Color(.tertiarySystemFill)))
+        }
+        .textCase(nil)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 6, trailing: 16))
     }
 
     private func row(for item: LibraryItem) -> some View {
@@ -202,18 +239,13 @@ struct LibraryTab: View {
         }
     }
 
-    @ViewBuilder private var emptyState: some View {
-        if section == .unsigned {
-            EmptyStateView(icon: "shippingbox",
-                           title: "No unsigned apps",
-                           message: "Import an .ipa from Files to sign it with your certificate.") {
-                Button("Import IPA") { importing = true }
-                    .buttonStyle(.borderedProminent)
-            }
-        } else {
-            EmptyStateView(icon: "signature",
-                           title: "Nothing signed yet",
-                           message: "Sign an app from the Imported tab and it will appear here.")
+    private var emptyState: some View {
+        EmptyStateView(icon: "shippingbox",
+                       title: "Nothing in your Library",
+                       message: "Import an .ipa from Files, or Get one from Discover, "
+                              + "and it shows up here to sign.") {
+            Button("Import IPA") { importing = true }
+                .buttonStyle(.borderedProminent)
         }
     }
 
@@ -246,43 +278,42 @@ private struct LibraryRow: View {
     let item: LibraryItem
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 18) {
             LibraryItemIconView(item: item)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(item.displayName)
-                    .font(.body.weight(.medium))
+                    .font(.body.weight(.semibold))
                     .lineLimit(1)
 
-                if let bundleIdentifier = item.bundleIdentifier {
-                    Text(bundleIdentifier)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                HStack(spacing: 6) {
-                    if let version = item.version {
-                        Text("v\(version)")
-                    }
-                    Text(item.formattedSize)
-                    if !item.fileExists {
-                        Text("File missing")
-                            .foregroundStyle(.red)
-                    }
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(item.fileExists ? AnyShapeStyle(.secondary)
+                                                     : AnyShapeStyle(Color.red))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            // A label, not a Button: the whole row already carries this
+            // action through its tap gesture, and a real Button inside it
+            // fires alongside that gesture rather than instead of it.
+            Text(item.kind == .unsigned ? "Sign" : "Install")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.tint)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 12)
+    }
+
+    /// Version and identifier on one line, the way the rest of the app names
+    /// a build. The missing-file case takes the line over outright - an
+    /// identifier is not worth reading for a row that cannot be signed.
+    private var subtitle: String {
+        guard item.fileExists else { return "File missing" }
+        return [item.version, item.bundleIdentifier]
+            .compactMap { $0 }
+            .joined(separator: " \u{2022} ")
     }
 }
 
@@ -291,6 +322,7 @@ private struct LibraryRow: View {
 /// didn't (an asset-catalog-packed icon, which this can't read).
 private struct LibraryItemIconView: View {
     let item: LibraryItem
+    var size: CGFloat = 57
 
     var body: some View {
         Group {
@@ -298,14 +330,21 @@ private struct LibraryItemIconView: View {
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
             } else {
-                Image(systemName: item.kind == .signed ? "checkmark.seal.fill" : "shippingbox.fill")
-                    .font(.title3)
-                    .foregroundStyle(item.kind == .signed ? Color.green : Color.secondary)
+                RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                    .fill(Color(.tertiarySystemFill))
+                    .overlay(
+                        Image(systemName: item.kind == .signed
+                              ? "checkmark.seal.fill" : "shippingbox.fill")
+                            .font(.system(size: size * 0.4))
+                            .foregroundStyle(item.kind == .signed
+                                             ? AnyShapeStyle(Color.green)
+                                             : AnyShapeStyle(.secondary))
+                    )
             }
         }
-        .frame(width: 30, height: 30)
+        .frame(width: size, height: size)
     }
 }
 
@@ -315,34 +354,29 @@ private struct LibraryGroupRow: View {
     let group: LibraryTab.LibraryGroup
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 18) {
             LibraryItemIconView(item: group.newest)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(group.newest.displayName)
-                    .font(.body.weight(.medium))
+                    .font(.body.weight(.semibold))
                     .lineLimit(1)
 
-                if let bundleIdentifier = group.newest.bundleIdentifier {
-                    Text(bundleIdentifier)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                Text("\(group.items.count) versions")
-                    .font(.caption2)
+                Text("\(group.items.count) versions"
+                     + (group.newest.bundleIdentifier.map { " \u{2022} " + $0 } ?? ""))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
             Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 12)
     }
 }
 

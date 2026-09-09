@@ -136,7 +136,6 @@ final class LibraryStore: ObservableObject {
                    sourceName: String? = nil,
                    sourceAppName: String? = nil,
                    moveIfPossible: Bool = false) throws -> LibraryItem {
-        SideloadStatsStore.shared.recordImport()
         guard url.pathExtension.lowercased() == "ipa" else {
             throw LibraryStoreError.notAnIPA
         }

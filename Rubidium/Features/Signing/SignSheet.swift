@@ -47,9 +47,7 @@ final class SignJob: ObservableObject {
              options: SigningOptions,
              certificates: CertificateStore,
              library: LibraryStore,
-             tweaks: TweakStore,
-             tiltCancelFlag: SignCancelFlag? = nil,
-             radioactivePayload: RadioactivePayload = RadioactivePayload()) async {
+             tweaks: TweakStore) async {
 
         state = .running
         logLines = []
@@ -62,10 +60,7 @@ final class SignJob: ObservableObject {
             let outputName = "\(UUID().uuidString).ipa"
             let output = Paths.signed.appendingPathComponent(outputName)
 
-            var dylibs = tweaks.dylibs(for: options.injectedTweakIDs)
-            if radioactivePayload.needsPayloadDylib, let payloadDylib = PayloadDylibLocator.url {
-                dylibs.append(payloadDylib)
-            }
+            let dylibs = tweaks.dylibs(for: options.injectedTweakIDs)
 
             let request = SigningRequest(
                 inputIPA: item.fileURL,
@@ -75,15 +70,13 @@ final class SignJob: ObservableObject {
                 injectedDylibs: dylibs,
                 elleKit: options.replaceSubstrateWithElleKit
                     ? tweaks.elleKit?.dylibURLs.first
-                    : nil,
-                radioactivePayload: radioactivePayload)
+                    : nil)
 
             let result = try await SigningService.shared.sign(
                 request,
                 onLogLine: { [weak self] line in
                     Task { @MainActor in self?.appendLog(line) }
                 },
-                isCancelled: tiltCancelFlag.map { flag in { flag.isTripped } },
                 progress: { [weak self] update in
                     Task { @MainActor in
                         self?.stage = update.stage
@@ -108,13 +101,6 @@ final class SignJob: ObservableObject {
                                            sourceName: item.sourceName)
             }
 
-            // A dry run produces no output and is not a sign, so it must not
-            // count toward records or achievements.
-            if !result.wasDryRun {
-                SideloadStatsStore.shared.recordSign(bytes: fileSize(of: result.outputIPA),
-                                                     duration: result.duration)
-            }
-
             state = .succeeded(SigningSummary(outputURL: result.outputIPA,
                                               bundleCount: result.bundles.count,
                                               mutationCount: result.mutations.count,
@@ -131,14 +117,6 @@ final class SignJob: ObservableObject {
     func appendLog(_ line: String) {
         logLines.append(line)
         fullLogText = logLines.joined(separator: "\n")
-    }
-
-    /// Writes the log to a file for sharing out of the app.
-    private func fileSize(of url: URL?) -> Int64 {
-        guard let url,
-              let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        else { return 0 }
-        return (attributes[.size] as? Int64) ?? 0
     }
 
     func exportLog() -> URL? {
@@ -162,32 +140,14 @@ struct SignSheet: View {
     @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var tweaks: TweakStore
-    @EnvironmentObject private var radioactive: RadioactiveStore
     @Environment(\.dismiss) private var dismiss
 
     @StateObject private var job = SignJob()
     @State private var showingLog = false
     @State private var shareURL: URL?
-    /// The loot box, when the ceremony is armed. Purely cosmetic: it opens
-    /// after the signed app is already on disk and registered.
-    @State private var unpacking = false
-    /// The shooter, when the ceremony is armed. It gates the reported
-    /// progress, never the work.
-    @State private var shooting = false
-    /// The review, when the ceremony is armed. It reads the finished job, so
-    /// it can only appear once there is something to be rude about.
-    @State private var reviewing = false
-
-    /// The Tilted Signing Engine's monitor, live for the whole job when
-    /// armed. See `SigningService.sign`'s `isCancelled` doc for what a trip
-    /// during each stage actually does - it is not a lie about interrupting
-    /// the zsign call, only about how soon after it the run gives up.
-    @StateObject private var tilt = TiltReader()
-    private let tiltCancelFlag = SignCancelFlag()
-    @State private var tiltTripped = false
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             VStack(spacing: 0) {
                 header
                 Divider()
@@ -211,36 +171,12 @@ struct SignSheet: View {
             }
             .task {
                 guard job.state == .idle else { return }
-                shooting = radioactive.isOn(.doomProgressBar)
-
-                let tilting = radioactive.isOn(.tiltedSigning)
-                if tilting { tilt.start() }
-                defer { if tilting { tilt.stop() } }
-
-                let payload = RadioactivePayload(
-                    randomColors: radioactive.isOn(.randomColors),
-                    injectedAds: radioactive.isOn(.injectedAds),
-                    variableGravity: radioactive.isOn(.variableGravity))
-
                 await job.run(item: item,
                               certificate: certificate,
                               options: options,
                               certificates: certificates,
                               library: library,
-                              tweaks: tweaks,
-                              tiltCancelFlag: tilting ? tiltCancelFlag : nil,
-                              radioactivePayload: payload)
-            }
-            .onReceive(tilt.$degrees) { degrees in
-                guard radioactive.isOn(.tiltedSigning), job.isRunning, !tiltTripped,
-                      degrees > TiltedSigningRitual.limitDegrees
-                else { return }
-                tiltTripped = true
-                tiltCancelFlag.trip()
-                UINotificationFeedbackGenerator().notificationOccurred(.error)
-                job.appendLog("")
-                job.appendLog("TILTED past \(Int(TiltedSigningRitual.limitDegrees))° - "
-                             + "the payload will be dropped at the next checkpoint.")
+                              tweaks: tweaks)
             }
             .sheet(item: Binding(
                 get: { shareURL.map(ShareItem.init) },
@@ -248,50 +184,8 @@ struct SignSheet: View {
             )) { item in
                 ShareSheet(items: [item.url])
             }
-            .onReceive(job.$state) { state in
-                guard case .succeeded(let summary) = state, !summary.wasDryRun else { return }
-                // The review first, then the crate: being told the app is bad
-                // and then made to unwrap it is the right order.
-                if radioactive.isOn(.aiAppReview) {
-                    reviewing = true
-                } else if radioactive.isOn(.gachaUnpacking) {
-                    unpacking = true
-                }
-            }
-            .fullScreenCover(isPresented: $reviewing) {
-                AppReviewScreen(subject: reviewSubject) {
-                    reviewing = false
-                    if radioactive.isOn(.gachaUnpacking) { unpacking = true }
-                }
-            }
-            .fullScreenCover(isPresented: $unpacking) {
-                GachaReveal(appName: item.displayName) { unpacking = false }
-            }
-            .fullScreenCover(isPresented: $shooting) {
-                DoomProgressScreen(jobFraction: job.fraction,
-                                   jobFinished: !job.isRunning && job.state != .idle) {
-                    shooting = false
-                }
-            }
         }
         .interactiveDismissDisabled(job.isRunning)
-    }
-
-    /// Everything the reviewer is allowed to know, taken off the finished job.
-    private var reviewSubject: ReviewSubject {
-        let duration: TimeInterval
-        if case .succeeded(let summary) = job.state { duration = summary.duration } else { duration = 0 }
-
-        return ReviewSubject(
-            name: item.displayName,
-            bundleIdentifier: item.bundleIdentifier,
-            sizeBytes: item.fileSize,
-            frameworkCount: job.bundles.filter { $0.kind == .framework }.count,
-            extensionCount: job.bundles.filter { $0.kind == .appExtension }.count,
-            bundleCount: job.bundles.count,
-            mutationCount: job.mutations.count,
-            signSeconds: duration,
-            version: item.version)
     }
 
     // MARK: Header

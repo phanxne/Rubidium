@@ -171,6 +171,7 @@ struct AppSigningOptionsView: View {
 
     let bundleIdentifier: String?
     let appName: String
+    var appVersion: String?
     @Binding var options: SigningOptions
 
     @EnvironmentObject private var store: SigningOptionsStore
@@ -210,7 +211,11 @@ struct AppSigningOptionsView: View {
                 }
             }
 
-            SigningOptionsEditor(options: $options, showsIdentity: false)
+            SigningOptionsEditor(options: $options,
+                                 showsIdentity: false,
+                                 bundleIdentifier: bundleIdentifier,
+                                 appName: appName,
+                                 appVersion: appVersion)
         }
         .navigationTitle("Options")
         .navigationBarTitleDisplayMode(.inline)

@@ -39,7 +39,7 @@ struct ImportCertificateSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             Form {
                 Section {
                     filePicker(title: "Certificate (.p12)",
@@ -93,7 +93,7 @@ struct ImportCertificateSheet: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Import", action: performImport)
                         .disabled(!canImport)
-                        .fontWeight(.semibold)
+                        .font(.body.weight(.semibold))
                 }
             }
             // SwiftUI's .fileImporter proved unreliable here (see

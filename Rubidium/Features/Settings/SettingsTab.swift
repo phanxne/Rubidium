@@ -12,11 +12,28 @@ struct SettingsTab: View {
     @EnvironmentObject private var tls: TLSIdentityStore
     @EnvironmentObject private var tweaks: TweakStore
     @EnvironmentObject private var signingOptions: SigningOptionsStore
-    @EnvironmentObject private var radioactive: RadioactiveStore
 
     /// Green only when something here could actually sign right now: a stored
     /// certificate that has not expired. A red seal is the honest state for an
     /// empty list, which otherwise looks identical to a working one.
+    /// A settings row's label: the glyph in the app's accent, the text in the
+    /// label colour.
+    ///
+    /// `.primary` rather than a literal white: the appearance picker still
+    /// offers Light, where white text on a white row is invisible. In Dark -
+    /// which is what the request was looking at - `.primary` *is* white.
+    ///
+    /// `.tint` rather than a hardcoded red: red is only the default accent of
+    /// nine the user can pick between, and an icon that ignores that choice
+    /// while every other control honours it reads as a bug.
+    private func settingsLabel(_ title: String, _ symbol: String) -> some View {
+        Label {
+            Text(title).foregroundStyle(Color.primary)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(.tint)
+        }
+    }
+
     private var hasUsableCertificate: Bool {
         certificates.certificates.contains { status in
             if case .expired = status.status { return false }
@@ -25,17 +42,22 @@ struct SettingsTab: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             List {
                 Section {
                     NavigationLink {
                         CertificatesView()
                     } label: {
                         HStack {
-                            Label("Certificates",
-                                  systemImage: hasUsableCertificate ? "checkmark.seal" : "xmark.seal")
-                                .symbolRenderingMode(.hierarchical)
-                                .foregroundStyle(hasUsableCertificate ? Color.green : Color.red)
+                            Label {
+                                Text("Certificates").foregroundStyle(Color.primary)
+                            } icon: {
+                                Image(systemName: hasUsableCertificate
+                                      ? "checkmark.seal" : "xmark.seal")
+                                    .symbolRenderingMode(.hierarchical)
+                                    .foregroundStyle(hasUsableCertificate
+                                                     ? Color.green : Color.red)
+                            }
                             Spacer()
                             if let attention = certificates.certificatesNeedingAttention.first {
                                 ExpiryBadge(status: attention.status)
@@ -51,18 +73,17 @@ struct SettingsTab: View {
                     NavigationLink {
                         SigningOptionsView()
                     } label: {
-                        Label("Signing Options", systemImage: "signature")
-                            .foregroundStyle(Color.primary)
+                        settingsLabel("Signing Options", "signature")
                     }
 
                     NavigationLink {
                         TweaksView()
                     } label: {
                         HStack {
-                            Label("Tweaks",
-                                  systemImage: tweaks.tweaks.isEmpty
-                                      ? "puzzlepiece.extension"
-                                      : "puzzlepiece.extension.fill")
+                            settingsLabel("Tweaks",
+                                          tweaks.tweaks.isEmpty
+                                              ? "puzzlepiece.extension"
+                                              : "puzzlepiece.extension.fill")
                             Spacer()
                             Text("\(tweaks.tweaks.count)")
                                 .foregroundStyle(.secondary)
@@ -74,55 +95,28 @@ struct SettingsTab: View {
                     NavigationLink {
                         InstallationSettingsView()
                     } label: {
-                        Label("Installation", systemImage: "arrow.down.circle")
-                            .foregroundStyle(Color.primary)
+                        settingsLabel("Installation", "arrow.down.circle")
                     }
-                }
-
-                Section {
-                    NavigationLink {
-                        RadioactiveFeaturesView()
-                    } label: {
-                        HStack {
-                            Label {
-                                Text("Radioactive Features")
-                                    .foregroundStyle(Color.primary)
-                            } icon: {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(Color.yellow)
-                            }
-                            Spacer()
-                            if radioactive.activeCount > 0 {
-                                Text("\(radioactive.activeCount)")
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                } footer: {
-                    Text("Ways to make signing deliberately worse. All off by default.")
                 }
 
                 Section {
                     NavigationLink {
                         AppearanceView()
                     } label: {
-                        Label("Appearance", systemImage: "paintpalette")
-                            .symbolRenderingMode(.multicolor)
+                        settingsLabel("Appearance", "paintpalette")
                     }
 
                     NavigationLink {
                         LogsView()
                     } label: {
-                        Label("Signing Logs", systemImage: "doc.text.magnifyingglass")
-                            .foregroundStyle(Color.primary)
+                        settingsLabel("Signing Logs", "doc.text.magnifyingglass")
                     }
 
                     NavigationLink {
                         StorageView()
                     } label: {
                         HStack {
-                            Label("Storage", systemImage: "internaldrive")
-                                .foregroundStyle(Color.primary)
+                            settingsLabel("Storage", "internaldrive")
                             Spacer()
                             Text(ByteCountFormatter.string(fromByteCount: library.totalBytesOnDisk,
                                                            countStyle: .file))
@@ -135,22 +129,19 @@ struct SettingsTab: View {
                     NavigationLink {
                         AboutView()
                     } label: {
-                        Label("About", systemImage: "info.circle")
-                            .foregroundStyle(Color.primary)
+                        settingsLabel("About", "info.circle")
                     }
 
                     Link(destination: Config.repositoryURL) {
                         HStack {
-                            Label("GitHub Repository",
-                                  systemImage: "chevron.left.forwardslash.chevron.right")
-                                .foregroundStyle(Color.primary)
+                            settingsLabel("GitHub Repository",
+                                          "chevron.left.forwardslash.chevron.right")
                             Spacer()
                             Image(systemName: "arrow.up.right")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .tint(.primary)
                 }
             }
             .navigationTitle("Settings")
@@ -203,7 +194,7 @@ struct StorageView: View {
                     Label("Clear image cache", systemImage: "photo.on.rectangle")
                 }
             } footer: {
-                Text("Repository icons and screenshots are re-downloaded as needed.")
+                Text("Source icons and screenshots are re-downloaded as needed.")
             }
 
             Section("Originals") {

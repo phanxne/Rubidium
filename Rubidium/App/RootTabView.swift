@@ -66,88 +66,29 @@ enum DeviceChassis {
 
 struct RootTabView: View {
 
-    @EnvironmentObject private var radioactive: RadioactiveStore
-    @EnvironmentObject private var sideloadStats: SideloadStatsStore
-    @EnvironmentObject private var achievements: SideloadAchievementStore
-    @EnvironmentObject private var onboarding: UncomfortableOnboardingStore
-
-    /// Mirrors the store's published value into local state.
-    ///
-    /// Binding the cover straight to `$achievements.newlyUnlocked` builds a
-    /// dependency cycle here - this same view also writes that property from
-    /// `onReceive` - and SwiftUI resolves it by simply never presenting
-    /// (AttributeGraph logs the cycle and moves on). Reading it into @State
-    /// makes the write and the read two separate passes.
-    @State private var celebrating: SideloadAchievement?
-
-    /// Whether the uncomfortable questionnaire is standing in front of the app.
-    @State private var interrogating = false
-
     var body: some View {
         tabs
-            // Evaluated here rather than on the achievements screen: progress
-            // moves while signing, which happens on another tab, and an unlock
-            // nobody is looking at is not an unlock.
-            .onReceive(sideloadStats.$stats) { stats in
-                guard radioactive.isOn(.achievements) else { return }
-                achievements.evaluate(
-                    SideloadAchievementEngine.evaluate(
-                        stats: stats, armedRadioactive: radioactive.activeCount))
-            }
-            // Armed and unanswered: the questionnaire stands in front of the
-            // app, which is the whole idea. Answering it or leaving it both
-            // end it.
-            //
-            // Driven from local state for the same reason the celebration is:
-            // a cover bound to a derived Binding over these stores does not
-            // present. The published values are read from the events rather
-            // than the objects, because @Published fires on willSet and the
-            // property still holds the old value at that point.
-            .onAppear { interrogating = shouldInterrogate }
-            .onReceive(radioactive.$enabled) { armed in
-                interrogating = armed.contains(.uncomfortableOnboarding)
-                             && !onboarding.completed
-            }
-            .onReceive(onboarding.$completed) { done in
-                interrogating = radioactive.isOn(.uncomfortableOnboarding) && !done
-            }
-            .fullScreenCover(isPresented: $interrogating) {
-                UncomfortableOnboardingFlow { interrogating = false }
-            }
-            .onReceive(achievements.$newlyUnlocked) { celebrating = $0 }
-            .fullScreenCover(item: $celebrating) { achievement in
-                AchievementCelebration(achievement: achievement) {
-                    achievements.clearCelebration()
-                }
-            }
-    }
-
-    private var shouldInterrogate: Bool {
-        radioactive.isOn(.uncomfortableOnboarding) && !onboarding.completed
     }
 
     private var tabs: some View {
         TabView {
-            // Discovery leads: repositories are plumbing, and asking "which
-            // repo?" before "which app?" is a question the user has no way to
-            // answer yet. Browse follows it with the same catalogue organised
-            // systematically rather than editorially; the repository index
-            // itself sits one row inside Browse, which is as much prominence
-            // as plumbing earns.
+            // One tab for finding an app, not two. Browse used to sit beside
+            // this one with the same catalogue arranged systematically, which
+            // in practice meant a second search field and a second set of
+            // lists over the same rows. Discover carries the search now, and
+            // repositories - which are plumbing - live behind a button in its
+            // navigation bar rather than a fifth of the tab bar.
             DiscoverTab()
-                .tabItem { Image(systemName: "square.grid.2x2.fill") }
-
-            BrowseTab()
-                .tabItem { Image(systemName: "square.stack.3d.up.fill") }
+                .tabItem { Label("Discover", systemImage: "text.rectangle.page") }
 
             LibraryTab()
-                .tabItem { Image(systemName: "books.vertical") }
+                .tabItem { Label("Library", systemImage: "square.grid.2x2.fill") }
 
             InstalledTab()
-                .tabItem { Image(systemName: DeviceChassis.current.symbolName) }
+                .tabItem { Label("Installed", systemImage: DeviceChassis.current.symbolName) }
 
             SettingsTab()
-                .tabItem { Image(systemName: "gearshape") }
+                .tabItem { Label("Settings", systemImage: "gearshape") }
         }
     }
 }

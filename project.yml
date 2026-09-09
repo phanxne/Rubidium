@@ -3,7 +3,7 @@ name: Rubidium
 options:
   bundleIdPrefix: com
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "15.0"
   createIntermediateGroups: true
   groupSortPosition: top
   developmentLanguage: en
@@ -12,7 +12,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     CLANG_CXX_LANGUAGE_STANDARD: "c++17"
     CLANG_CXX_LIBRARY: "libc++"
@@ -96,34 +96,6 @@ targets:
           - "NOCRYPT=1"
           - "NOUNCRYPT=1"
 
-  # -------------------------------------------------------------------------
-  # First-party dylib injected into TARGET apps (not Rubidium itself) when a
-  # radioactive payload feature needing runtime code is armed. Built here so
-  # it code-signs cleanly and lands as a plain file inside Rubidium.app,
-  # exactly like an imported tweak's dylib - Rubidium never loads it, it
-  # only reads its path and hands that to zsign's -l flag at sign time.
-  # -------------------------------------------------------------------------
-  RadioactivePayloadKit:
-    type: library.dynamic
-    platform: iOS
-    sources:
-      - path: Rubidium/RadioactivePayloadKit
-    settings:
-      base:
-        PRODUCT_NAME: RadioactivePayloadKit
-        TARGETED_DEVICE_FAMILY: "1,2"
-        ENABLE_BITCODE: NO
-        CODE_SIGN_STYLE: Automatic
-        DEVELOPMENT_TEAM: ""
-        # Default install name is an absolute /usr/local/lib path that
-        # exists on neither device nor simulator - dyld fails to load it
-        # ("Library not loaded"). @rpath resolves against the copying
-        # app's own rpath (Rubidium already has @executable_path in its
-        # search paths), which is where this ends up once embedded.
-        DYLIB_INSTALL_NAME_BASE: "@rpath"
-        LD_RUNPATH_SEARCH_PATHS:
-          - "$(inherited)"
-          - "@executable_path"
 
   # -------------------------------------------------------------------------
   # The app.
@@ -144,25 +116,6 @@ targets:
         buildPhase: none
     dependencies:
       - target: ZsignCore
-      - target: RadioactivePayloadKit
-        # Copied into the bundle but deliberately NOT linked.
-        #
-        # Rubidium never calls into this dylib: PayloadDylibLocator reads its
-        # path out of the bundle and hands that to zsign's -l flag, the same
-        # way an imported tweak is handled. Linking it anyway added an
-        # LC_LOAD_DYLIB for @rpath/RadioactivePayloadKit.dylib, which dyld then
-        # had to resolve at launch - and it could not, because the file is
-        # copied to the bundle root while the only rpath on a device build is
-        # @executable_path/Frameworks. The app died before main() on device
-        # while working in the simulator, whose test-host configuration happens
-        # to add a bare @executable_path rpath that covers the bundle root.
-        #
-        # link: false removes the load command entirely, so there is nothing
-        # for dyld to resolve. The file still ships, still at the bundle root
-        # where the locator expects it.
-        embed: true
-        link: false
-        codeSignOnCopy: true
       - framework: Vendor/OpenSSL/OpenSSL.xcframework
         # This is a dynamic framework, not a static one - embed: false links
         # it for symbols at build time but never copies the actual binary

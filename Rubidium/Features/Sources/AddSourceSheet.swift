@@ -15,7 +15,7 @@ struct AddSourceSheet: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             Form {
                 Section {
                     TextField("https://example.com/apps.json", text: $urlText)
@@ -23,9 +23,9 @@ struct AddSourceSheet: View {
                         .autocorrectionDisabled()
                         .disabled(isAdding)
                 } header: {
-                    Text("Repository URL")
+                    Text("Source URL")
                 } footer: {
-                    Text("Paste the raw JSON URL. AltStore and SideStore repositories both work "
+                    Text("Paste the raw JSON URL. AltStore and SideStore sources both work "
                        + "without modification, and altstore:// links are accepted too.")
                 }
 
@@ -55,7 +55,7 @@ struct AddSourceSheet: View {
                     }
                 }
             }
-            .navigationTitle("Add Repository")
+            .navigationTitle("Add Source")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -67,7 +67,7 @@ struct AddSourceSheet: View {
                     } else {
                         Button("Add") { add() }
                             .disabled(urlText.trimmingCharacters(in: .whitespaces).isEmpty)
-                            .fontWeight(.semibold)
+                            .font(.body.weight(.semibold))
                     }
                 }
             }

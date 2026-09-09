@@ -61,7 +61,7 @@ private struct ScreenshotViewer: View {
     @State private var selection: String = ""
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             TabView(selection: $selection) {
                 ForEach(screenshots) { screenshot in
                     RemoteImage(url: screenshot.url, contentMode: .fit) {

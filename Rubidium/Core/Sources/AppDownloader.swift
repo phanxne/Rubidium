@@ -145,14 +145,23 @@ final class AppDownloader: ObservableObject {
         var bytesWritten: Int64
         var bytesExpected: Int64
         var state: State
+        /// When the transfer began, which is the only thing needed on top of
+        /// the byte counts to turn them into a time.
+        var startedAt = Date()
 
-        var progressDescription: String {
-            guard bytesExpected > 0 else {
-                return ByteCountFormatter.string(fromByteCount: bytesWritten, countStyle: .file)
-            }
-            let written = ByteCountFormatter.string(fromByteCount: bytesWritten, countStyle: .file)
-            let total = ByteCountFormatter.string(fromByteCount: bytesExpected, countStyle: .file)
-            return "\(written) of \(total)"
+        /// Seconds left at the average rate so far, or nil while there is not
+        /// yet enough of a transfer to divide by.
+        ///
+        /// Averaged rather than instantaneous on purpose: a per-callback rate
+        /// swings wildly enough that the label would flicker between numbers
+        /// that are each individually plausible and collectively useless.
+        var estimatedSecondsRemaining: TimeInterval? {
+            guard bytesExpected > 0, bytesWritten > 0 else { return nil }
+            let elapsed = Date().timeIntervalSince(startedAt)
+            guard elapsed > 1 else { return nil }
+            let rate = Double(bytesWritten) / elapsed
+            guard rate > 0 else { return nil }
+            return Double(bytesExpected - bytesWritten) / rate
         }
     }
 

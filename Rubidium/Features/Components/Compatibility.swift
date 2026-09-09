@@ -1,0 +1,147 @@
+//
+//  Compatibility.swift
+//  Rubidium
+//
+//  Backfills for the handful of iOS 16 APIs the app used before it dropped to
+//  an iOS 15 deployment target. Each one keeps the iOS 16 behaviour where it
+//  exists and degrades to the nearest honest equivalent below it.
+//
+
+import SwiftUI
+import UIKit
+
+// MARK: - Share
+
+/// `ShareLink` in toolbar-button form.
+///
+/// `ShareLink` is iOS 16. The share sheet itself is not - it is
+/// `UIActivityViewController`, which has been there since iOS 6 - so the only
+/// thing missing below 16 is the SwiftUI wrapper around it.
+struct ShareButton: View {
+
+    let item: String
+    @State private var presenting = false
+
+    var body: some View {
+        Button {
+            presenting = true
+        } label: {
+            Image(systemName: "square.and.arrow.up")
+        }
+        .sheet(isPresented: $presenting) {
+            ActivityView(items: [item])
+        }
+    }
+}
+
+private struct ActivityView: UIViewControllerRepresentable {
+
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+// MARK: - Sheet sizing
+
+extension View {
+
+    /// Half-height sheet on iOS 16 and up, full sheet below.
+    ///
+    /// `presentationDetents` is iOS 16 with no iOS 15 equivalent that is worth
+    /// building - the pre-16 alternative is a custom presentation controller,
+    /// and a full-height sheet is a mild regression rather than a broken one.
+    @ViewBuilder
+    func mediumDetent() -> some View {
+        if #available(iOS 16.0, *) {
+            self.presentationDetents([.medium])
+        } else {
+            self
+        }
+    }
+
+    /// A sheet that opens half-height and can be dragged to near-full.
+    ///
+    /// Sheet chrome - the grabber and the rounded corners - stays at every
+    /// size; this is never a true full-screen presentation. Below iOS 16 there
+    /// are no detents at all and the sheet is already full height, which is
+    /// the larger of the two sizes rather than a broken one.
+    @ViewBuilder
+    func expandableDetents() -> some View {
+        if #available(iOS 16.0, *) {
+            self.presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        } else {
+            self
+        }
+    }
+
+    /// Hides a `List`'s system background so a custom one shows through.
+    ///
+    /// `scrollContentBackground` is iOS 16. Below it the same effect comes from
+    /// `UITableView`'s appearance proxy, which is global - so this sets it while
+    /// the view is on screen and puts it back on the way out.
+    @ViewBuilder
+    func clearListBackground() -> some View {
+        if #available(iOS 16.0, *) {
+            self.scrollContentBackground(.hidden)
+        } else {
+            self.onAppear { UITableView.appearance().backgroundColor = .clear }
+                .onDisappear { UITableView.appearance().backgroundColor = nil }
+        }
+    }
+
+    /// Letter spacing, where the platform has it.
+    ///
+    /// `kerning` is iOS 16. There is no iOS 15 view modifier for it, so below
+    /// 16 the text simply renders at its natural spacing - a typographic
+    /// nicety lost, nothing more.
+    @ViewBuilder
+    func letterSpacing(_ amount: CGFloat) -> some View {
+        if #available(iOS 16.0, *) {
+            self.kerning(amount)
+        } else {
+            self
+        }
+    }
+
+    /// A scope bar under the search field, where the platform has one.
+    ///
+    /// `searchScopes` is iOS 16. Below it the field simply searches
+    /// everything, which is what the widest scope does anyway - the bar
+    /// narrows results, it does not unlock any.
+    @ViewBuilder
+    func compatSearchScopes<S>(_ scope: Binding<S>,
+                               options: [S],
+                               label: @escaping (S) -> String) -> some View
+    where S: Hashable & Identifiable {
+        if #available(iOS 16.0, *) {
+            self.searchScopes(scope) {
+                ForEach(options) { option in
+                    Text(label(option)).tag(option)
+                }
+            }
+        } else {
+            self
+        }
+    }
+
+    /// Liquid Glass where the platform has it, a material where it does not.
+    ///
+    /// `glassEffect` is iOS 26. Below it `.ultraThinMaterial` is the closest
+    /// honest equivalent - it blurs and tints what is behind it, it just does
+    /// not refract or react to motion.
+    @ViewBuilder
+    func glassBackground(cornerRadius: CGFloat) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular,
+                             in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            self.background(.ultraThinMaterial,
+                            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        }
+    }
+}

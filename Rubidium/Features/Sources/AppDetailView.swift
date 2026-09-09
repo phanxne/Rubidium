@@ -21,8 +21,6 @@ struct AppDetailView: View {
     @State private var selectedVersion: AltAppVersion?
     @State private var subtitleIndex = 0
     @State private var isPickingVariant = false
-    @State private var pickerRepoName = ""
-    @State private var pickerModName = ""
 
     /// Drives the header subtitle alternating between the App Store developer
     /// and the category, the way the App Store's own header cycles metadata.
@@ -31,10 +29,6 @@ struct AppDetailView: View {
     @State private var isWhatsNewExpanded = false
     @State private var pendingSign: LibraryItem?
     @State private var errorMessage: String?
-
-    @State private var idttsReport: IDTTSReport?
-    @State private var isScanningIDTTS = false
-    @State private var idttsError: String?
 
     @State private var isInstallingModified = false
     @State private var modInstallError: String?
@@ -116,7 +110,6 @@ struct AppDetailView: View {
                     modInstallSection
                 }
 
-                // idttsSection hidden temporarily during the App Store layout pass.
 
                 if !previewScreenshots.isEmpty {
                     ScreenshotCarousel(screenshots: previewScreenshots)
@@ -145,7 +138,7 @@ struct AppDetailView: View {
             ToolbarItem(placement: .primaryAction) {
                 // Ink rather than accent, to sit alongside the back chevron
                 // as a peer rather than reading as the page's main action.
-                ShareLink(item: shareText)
+                ShareButton(item: shareText)
                     .tint(.primary)
             }
         }
@@ -153,11 +146,11 @@ struct AppDetailView: View {
             PrepareSignSheet(item: item)
         }
         .sheet(isPresented: $isPickingVariant) {
-            VariantPickerSheet(groups: groupedBuilds,
-                                selectedRepoName: $pickerRepoName,
-                                selectedModName: $pickerModName,
-                                selectedVersion: $selectedVersion,
-                                onGet: { download(variant: pickedVariant) })
+            ModPickerSheet(bundleIdentifier: app.bundleIdentifier,
+                           preferred: browseApp) { listing, chosen in
+                selectedVersion = chosen
+                download(app: listing.app, version: chosen, sourceName: listing.sourceName)
+            }
         }
         .sheet(item: $pendingModifiedSign) { request in
             PrepareSignSheet(item: request.item, presetTweakIDs: request.tweakIDs)
@@ -265,8 +258,11 @@ struct AppDetailView: View {
 
     @ViewBuilder private var headerTrailingControl: some View {
         if let job = activeJob, job.state == .downloading {
-            ProgressView(value: job.fraction)
-                .frame(width: 68)
+            // The one screen that shows a time remaining beside the ring.
+            GetProgressRing(fraction: job.fraction,
+                            secondsRemaining: job.estimatedSecondsRemaining,
+                            onStop: { downloader.cancel(job) },
+                            diameter: 30)
         } else if let existing = existingDownload {
             storeButton(title: "Sign", enabled: !certificates.certificates.isEmpty) {
                 pendingSign = existing
@@ -479,7 +475,6 @@ struct AppDetailView: View {
     /// pays the spacing on either side of it - visible as an unexplained gap
     /// above the stat strip.
     private var hasActionDetails: Bool {
-        if let job = activeJob, job.state == .downloading { return true }
         if let job = activeJob, case .failed = job.state { return true }
         if existingDownload != nil { return true }
         if let version, !version.isCompatibleWithCurrentDevice { return true }
@@ -496,15 +491,7 @@ struct AppDetailView: View {
 
     private var actionDetailsContent: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let job = activeJob, job.state == .downloading {
-                HStack {
-                    Text(job.progressDescription).font(.caption)
-                    Spacer()
-                    Button("Cancel") { downloader.cancel(job) }
-                        .font(.caption)
-                }
-                .foregroundStyle(.secondary)
-            } else if existingDownload != nil {
+            if existingDownload != nil {
                 Text(certificates.certificates.isEmpty
                      ? "Import a certificate in Settings before signing."
                      : "Already in your Library as an unsigned original.")
@@ -546,7 +533,7 @@ struct AppDetailView: View {
             sectionTitle("About")
             Text(description)
                 .font(.subheadline)
-                .lineLimit(isDescriptionExpanded ? nil : 6)
+                .lineLimit(isDescriptionExpanded ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
 
             if description.count > 280 {
@@ -749,201 +736,67 @@ struct AppDetailView: View {
         }
     }
 
-    // MARK: IDTTS
-
-    @ViewBuilder private var idttsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                sectionTitle("IDTTS Scan")
-                Spacer()
-                if let idttsReport {
-                    let flagged = idttsReport.suspiciousDylibCount + idttsReport.suspiciousEntitlementKeys.count
-                    Label(idttsReport.isClean ? "Clean" : "\(flagged) flagged",
-                          systemImage: idttsReport.isClean ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(idttsReport.isClean ? .green : .orange)
-                }
-            }
-
-            if let report = idttsReport {
-                idttsReportView(report)
-            } else {
-                Text("I Don't Trust This Shit - scans the actual binary for injected "
-                   + "dylibs and sensitive entitlements before you run it.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Button {
-                    runIDTTSScan()
-                } label: {
-                    if isScanningIDTTS {
-                        HStack(spacing: 6) {
-                            ProgressView()
-                            Text("Scanning…")
-                        }
-                        .frame(maxWidth: .infinity)
-                    } else {
-                        Label("Scan with IDTTS", systemImage: "shield.lefthalf.filled")
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(isScanningIDTTS || existingDownload == nil)
-
-                if existingDownload == nil {
-                    Text("Download the app first, then scan it before signing.")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-
-                if let idttsError {
-                    Text(idttsError)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-    }
-
-    private func idttsReportView(_ report: IDTTSReport) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !report.dylibs.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Linked libraries (\(report.dylibs.count))")
-                        .font(.caption.weight(.semibold))
-                    ForEach(report.dylibs) { entry in
-                        HStack(spacing: 6) {
-                            Image(systemName: entry.isSuspicious
-                                  ? "exclamationmark.triangle.fill" : "checkmark.circle")
-                                .font(.caption2)
-                                .foregroundStyle(entry.isSuspicious ? .orange : .secondary)
-                            Text(entry.path)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(entry.isSuspicious ? .primary : .secondary)
-                                .lineLimit(1)
-                                .truncationMode(.head)
-                        }
-                    }
-                }
-            }
-
-            if !report.suspiciousEntitlementKeys.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Sensitive entitlements")
-                        .font(.caption.weight(.semibold))
-                    ForEach(report.suspiciousEntitlementKeys, id: \.self) { key in
-                        Text(key)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.orange)
-                    }
-                }
-            }
-
-            Text(report.hasCodeSignature
-                 ? "\(report.entitlementKeys.count) entitlement\(report.entitlementKeys.count == 1 ? "" : "s") declared."
-                 : "No embedded code signature found to read entitlements from.")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-
-            Button("Scan again") {
-                idttsReport = nil
-                idttsError = nil
-            }
-            .font(.caption.weight(.medium))
-        }
-    }
-
-    private func runIDTTSScan() {
-        guard let existing = existingDownload else { return }
-        isScanningIDTTS = true
-        idttsError = nil
-        Task { @MainActor in
-            defer { isScanningIDTTS = false }
-            do {
-                idttsReport = try await IDTTSScanner.scanIPA(at: existing.fileURL)
-            } catch {
-                idttsError = error.localizedDescription
-            }
-        }
-    }
-
-    // MARK: All versions
-
-    /// One row per (repository, distinct mod name) - `aggregatedApps`
-    /// collapses this bundle identifier down to a single browse-list entry,
-    /// but that entry is routinely one of dozens of separately-curated mods
-    /// sharing the same bundle ID, each with their own version history. This
-    /// is where that collapse gets undone: every real variant, grouped by
-    /// the repository that carries it.
-    private var groupedBuilds: [(repoName: String, variants: [BrowseApp])] {
-        let allBuilds = sources.builds(forBundleIdentifier: app.bundleIdentifier)
-
-        // The same (repo, mod name) pair can appear more than once in a
-        // repo's own feed (re-listed, re-published); keep whichever copy
-        // carries the fuller version history rather than showing duplicates.
-        var bestByKey: [String: BrowseApp] = [:]
-        for build in allBuilds {
-            let key = "\(build.sourceID)\u{0}\(build.app.name)"
-            if let existing = bestByKey[key] {
-                if build.app.versions.count > existing.app.versions.count {
-                    bestByKey[key] = build
-                }
-            } else {
-                bestByKey[key] = build
-            }
-        }
-
-        let byRepo = Dictionary(grouping: bestByKey.values, by: { $0.sourceName })
-        return byRepo
-            .map { repoName, variants in
-                (repoName: repoName,
-                 variants: variants.sorted {
-                     $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending
-                 })
-            }
-            .sorted { $0.repoName.localizedCaseInsensitiveCompare($1.repoName) == .orderedAscending }
-    }
-
     private var informationSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("Information")
             VStack(spacing: 6) {
-                DetailRow(label: "Bundle ID", value: app.bundleIdentifier, monospaced: true)
+                DetailRow(label: "Identifier", value: app.bundleIdentifier, monospaced: true)
                 // Real App Store genre when resolved; the repo's own
                 // `category` field is empty on most repos in practice.
                 if let category = storeMetadata?.primaryGenreName ?? app.category {
                     DetailRow(label: "Category", value: category.capitalized)
                 }
-                if let seller = storeMetadata?.sellerName {
-                    DetailRow(label: "Seller", value: seller)
+                // The source's own attribution first: a modded build is
+                // published by whoever packaged it, not by the App Store
+                // seller whose name the lookup returns.
+                if let developer = app.developerName ?? storeMetadata?.sellerName {
+                    DetailRow(label: "Developer", value: developer)
                 }
+                if let compatibility {
+                    DetailRow(label: "Compatibility", value: compatibility)
+                }
+                DetailRow(label: "Source", value: browseApp.sourceName)
+                DetailRow(label: "Total Builds", value: "\(app.versions.count)")
                 if let size = displaySize {
                     DetailRow(label: "Size", value: size)
                 }
-                if let minimum = version?.minOSVersion ?? storeMetadata?.minimumOSVersion {
-                    DetailRow(label: "Requires", value: "iOS \(minimum)")
-                }
-                if let ageRating = storeMetadata?.contentAdvisoryRating {
-                    DetailRow(label: "Age Rating", value: ageRating)
-                }
-                DetailRow(label: "Repository", value: browseApp.sourceName)
-                if let storeURL = storeMetadata?.trackViewURL {
-                    Link(destination: storeURL) {
-                        DetailRow(label: "App Store", value: "View Listing")
-                    }
+                if let versionRange {
+                    DetailRow(label: "Version", value: versionRange)
                 }
             }
             .font(.callout)
 
             if !(storeMetadata?.advisories.isEmpty ?? true) {
-                Text(storeMetadata?.advisories.joined(separator: " · ") ?? "")
+                Text(storeMetadata?.advisories.joined(separator: " \u{00B7} ") ?? "")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .padding(.top, 2)
             }
         }
         .padding(.horizontal, 16)
+    }
+
+    /// The requirement of the build Get would actually install, rather than
+    /// the lowest floor anywhere in the listing - the question being answered
+    /// is "will this run on my phone", not "did it ever run on an old one".
+    private var compatibility: String? {
+        guard let minimum = app.latestCompatibleVersion?.minOSVersion
+                ?? storeMetadata?.minimumOSVersion
+        else { return nil }
+        return "iOS \(minimum)+"
+    }
+
+    /// Oldest to newest across this listing only. A bundle identifier spans
+    /// several sources with different histories, but every other row here -
+    /// Source, Size, Developer - describes this one listing, and a range that
+    /// silently widened to include other sources would not match them.
+    private var versionRange: String? {
+        // AltStore's rule: `versions` is newest-first, so the tail is oldest.
+        guard let newest = app.versions.first else { return nil }
+        guard let oldest = app.versions.last, oldest.id != newest.id else {
+            return newest.displayVersion
+        }
+        return "\(oldest.displayVersion)\u{2013}\(newest.displayVersion)"
     }
 
     private var displaySize: String? {
@@ -960,44 +813,22 @@ struct AppDetailView: View {
 
     // MARK: Actions
 
-    /// Straight download when there's nothing to choose (a single mod in a
-    /// single repo); otherwise opens the repository/modification/version
-    /// picker seeded with this screen's own build so "Get" defaults to
-    /// exactly what's on screen.
+    /// Straight download when there is nothing to choose (a single build in a
+    /// single repository); otherwise opens the repository/mod/version picker,
+    /// which seeds itself from this screen's own listing.
     private func beginGet() {
-        let groups = groupedBuilds
-        let totalVariants = groups.reduce(0) { $0 + $1.variants.count }
-        guard totalVariants > 1 else {
+        let builds = sources.builds(forBundleIdentifier: app.bundleIdentifier)
+        let total = builds.reduce(0) { $0 + max($1.app.versions.count, 1) }
+        guard total > 1 else {
             download()
             return
         }
-        pickerRepoName = browseApp.sourceName
-        pickerModName = app.name
-        // Without this the sheet opens with its Version row showing "-" and
-        // the Get pill disabled - the row handlers inside the picker seed
-        // this themselves once touched, but nothing seeded it for the state
-        // the sheet actually opens in.
-        selectedVersion = version ?? app.latestCompatibleVersion ?? app.versions.first
         isPickingVariant = true
-    }
-
-    /// The (repo, mod) pair the picker sheet currently has selected, resolved
-    /// back to its BrowseApp so the download call can reach its bundle and
-    /// source name.
-    private var pickedVariant: BrowseApp? {
-        groupedBuilds
-            .first { $0.repoName == pickerRepoName }?
-            .variants.first { $0.app.name == pickerModName }
     }
 
     private func download() {
         guard let version else { return }
         download(app: app, version: version, sourceName: browseApp.sourceName)
-    }
-
-    private func download(variant: BrowseApp?) {
-        guard let variant, let version = selectedVersion ?? variant.app.latestCompatibleVersion else { return }
-        download(app: variant.app, version: version, sourceName: variant.sourceName)
     }
 
     private func download(app: AltApp, version: AltAppVersion, sourceName: String) {
