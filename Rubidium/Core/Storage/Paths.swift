@@ -43,6 +43,13 @@ enum Paths {
     /// expires without re-downloading it.
     static var originals: URL { subdirectory("Originals") }
 
+    /// Where a background download writes, and where its record lives.
+    ///
+    /// Deliberately not a scratch directory: those are purged at launch, and a
+    /// background download is expected to still be running - or already
+    /// finished and waiting to be filed - when the next launch happens.
+    static var downloads: URL { subdirectory("Downloads") }
+
     /// Signed output awaiting install.
     static var signed: URL { subdirectory("Signed") }
 
@@ -137,7 +144,9 @@ enum Paths {
 
         // Originals can run to several GB; keeping them out of iCloud backup is
         // the difference between a usable backup and a broken one.
-        if url.path.contains("/Rubidium/Originals") || url.path.contains("/Rubidium/Signed") {
+        if url.path.contains("/Rubidium/Originals")
+            || url.path.contains("/Rubidium/Signed")
+            || url.path.contains("/Rubidium/Downloads") {
             var mutable = url
             var values = URLResourceValues()
             values.isExcludedFromBackup = true

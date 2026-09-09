@@ -6,8 +6,26 @@
 import SwiftUI
 import UIKit
 
+/// Exists for one callback.
+///
+/// When a background download finishes while Rubidium is not running, iOS
+/// relaunches the app just long enough to deal with it and hands over a
+/// completion handler that must be called once every delegate callback has
+/// been delivered. There is no SwiftUI equivalent, and an app that never calls
+/// it back gets killed.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+
+    func application(_ application: UIApplication,
+                     handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        BackgroundDownloadSession.shared.setSystemCompletionHandler(completionHandler)
+    }
+}
+
 @main
 struct RubidiumApp: App {
+
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     @StateObject private var theme = ThemeManager()
     @StateObject private var certificates = CertificateStore()
@@ -23,6 +41,7 @@ struct RubidiumApp: App {
     // Takes its dependencies per call rather than at init, so no ordering
     // relationship exists between these stores.
     @StateObject private var installer = InstallCoordinator()
+    @StateObject private var installQueue = InstallQueue()
 
     init() {
         // A sign that was killed mid-run leaves an extracted IPA behind, which
@@ -48,12 +67,19 @@ struct RubidiumApp: App {
                 .environmentObject(tls)
                 .environmentObject(installed)
                 .environmentObject(installer)
+                .environmentObject(installQueue)
                 .environmentObject(tweaks)
                 .environmentObject(tweakCatalog)
                 .environmentObject(appCategories)
                 .environmentObject(signingOptions)
                 .environment(\.managedObjectContext, CoreDataStack.shared.viewContext)
                 .accented(by: theme)
+                .task {
+                    // Before anything else: until the session object exists,
+                    // iOS has nowhere to deliver the results of downloads that
+                    // finished while the app was not running.
+                    downloader.attach(library: library)
+                }
                 .task {
                     // Honours the TTL, so this is a no-op on a warm launch.
                     await sources.refreshAll()

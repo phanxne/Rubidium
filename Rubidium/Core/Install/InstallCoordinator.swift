@@ -107,6 +107,12 @@ final class InstallCoordinator: ObservableObject {
 
     @Published private(set) var jobs: [InstallJob] = []
 
+    /// True from the moment the local server starts until its grace period
+    /// ends. There is exactly one server, so this is what a queue waits on
+    /// before starting the next install - a job reaching `.handedOff` is not
+    /// enough, because iOS may still be transferring from us.
+    @Published private(set) var isServing = false
+
     private let server = LocalHTTPSServer()
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var graceTimer: Task<Void, Never>?
@@ -263,6 +269,7 @@ final class InstallCoordinator: ObservableObject {
                 payload: ServedPayload(manifest: Data(),
                                        ipaURL: outputIPA,
                                        ipaName: String(ipaName)))
+            isServing = true
 
             guard let ipaURL = URL(string: "https://\(hostname):\(port)/\(ipaName)"),
                   let manifestURL = URL(string: "https://\(hostname):\(port)/manifest.plist"),
@@ -297,7 +304,7 @@ final class InstallCoordinator: ObservableObject {
                 job.log(message)
                 job.set(stage: .failed(message))
                 endBackgroundAssertion()
-                server.stop()
+                stopServing()
                 return job
             }
 
@@ -326,7 +333,7 @@ final class InstallCoordinator: ObservableObject {
             job.log("FAILED: \(error.localizedDescription)")
             job.set(stage: .failed(error.localizedDescription))
             endBackgroundAssertion()
-            server.stop()
+            stopServing()
         }
 
         return job
@@ -422,6 +429,7 @@ final class InstallCoordinator: ObservableObject {
                 payload: ServedPayload(manifest: Data(),
                                        ipaURL: item.fileURL,
                                        ipaName: String(ipaName)))
+            isServing = true
 
             guard let ipaURL = URL(string: "https://\(hostname):\(port)/\(ipaName)"),
                   let manifestURL = URL(string: "https://\(hostname):\(port)/manifest.plist"),
@@ -453,7 +461,7 @@ final class InstallCoordinator: ObservableObject {
                 job.log(message)
                 job.set(stage: .failed(message))
                 endBackgroundAssertion()
-                server.stop()
+                stopServing()
                 return job
             }
 
@@ -474,7 +482,7 @@ final class InstallCoordinator: ObservableObject {
             job.log("FAILED: \(error.localizedDescription)")
             job.set(stage: .failed(error.localizedDescription))
             endBackgroundAssertion()
-            server.stop()
+            stopServing()
         }
 
         return job
@@ -504,6 +512,7 @@ final class InstallCoordinator: ObservableObject {
 
             job?.set(grace: 0)
             self?.server.stop()
+            self?.isServing = false
             self?.endBackgroundAssertion()
         }
     }
@@ -518,6 +527,7 @@ final class InstallCoordinator: ObservableObject {
         graceTimer?.cancel()
         graceTimer = nil
         server.stop()
+        isServing = false
         endBackgroundAssertion()
     }
 

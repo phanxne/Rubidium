@@ -4,111 +4,27 @@
 //
 //  Downloads an IPA from a repository into the Library as an unsigned original.
 //
-//  Uses a download task with a delegate rather than the async data APIs: these
-//  files run to hundreds of megabytes, so progress reporting is required and
-//  buffering the whole body in memory is not acceptable.
+//  The transfer itself belongs to `BackgroundDownloadSession`, which is app-wide
+//  and outlives this object: a download keeps running when Rubidium is
+//  suspended, and finishes even if the app is killed, in which case iOS
+//  relaunches it to hand the file over. What lives here is everything that
+//  needs a running app - progress for the UI, validating that the bytes are
+//  really an IPA, and filing the result into the Library.
+//
+//  So this type has two entry points, not one. `download` is the foreground
+//  path a Get button awaits. `restore` is the launch path, which finds
+//  transfers that finished - or died - while the app was not running and
+//  finishes the job for them.
 //
 
 import Combine
 import Foundation
 
-// MARK: - Low-level downloader
-
-/// One download, bridging URLSession's delegate callbacks to async/await.
-private final class FileDownload: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-
-    private var continuation: CheckedContinuation<URL, Error>?
-    private let onProgress: @Sendable (Double, Int64, Int64) -> Void
-    private let destination: URL
-    private let lock = NSLock()
-    private var didFinish = false
-    private lazy var session = URLSession(configuration: .default,
-                                          delegate: self,
-                                          delegateQueue: nil)
-    private var task: URLSessionDownloadTask?
-
-    init(destination: URL, onProgress: @escaping @Sendable (Double, Int64, Int64) -> Void) {
-        self.destination = destination
-        self.onProgress = onProgress
-    }
-
-    func start(url: URL) async throws -> URL {
-        try await withCheckedThrowingContinuation { continuation in
-            self.continuation = continuation
-            var request = URLRequest(url: url)
-            request.setValue("Rubidium", forHTTPHeaderField: "User-Agent")
-            let task = session.downloadTask(with: request)
-            self.task = task
-            task.resume()
-        }
-    }
-
-    func cancel() {
-        task?.cancel()
-    }
-
-    /// Resumes the continuation exactly once. URLSession can deliver both a
-    /// completion and an error, and resuming twice traps.
-    private func finish(_ result: Result<URL, Error>) {
-        lock.lock()
-        guard !didFinish else { lock.unlock(); return }
-        didFinish = true
-        let continuation = self.continuation
-        self.continuation = nil
-        lock.unlock()
-
-        session.invalidateAndCancel()
-
-        switch result {
-        case .success(let url): continuation?.resume(returning: url)
-        case .failure(let error): continuation?.resume(throwing: error)
-        }
-    }
-
-    func urlSession(_ session: URLSession,
-                    downloadTask: URLSessionDownloadTask,
-                    didWriteData bytesWritten: Int64,
-                    totalBytesWritten: Int64,
-                    totalBytesExpectedToWrite: Int64) {
-        let fraction = totalBytesExpectedToWrite > 0
-            ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
-            : 0
-        onProgress(fraction, totalBytesWritten, totalBytesExpectedToWrite)
-    }
-
-    func urlSession(_ session: URLSession,
-                    downloadTask: URLSessionDownloadTask,
-                    didFinishDownloadingTo location: URL) {
-        // The temporary file is deleted as soon as this method returns, so it
-        // has to be moved synchronously here.
-        if let response = downloadTask.response as? HTTPURLResponse,
-           !(200..<300).contains(response.statusCode) {
-            finish(.failure(AppDownloadError.httpStatus(response.statusCode)))
-            return
-        }
-
-        do {
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: location, to: destination)
-            finish(.success(destination))
-        } catch {
-            finish(.failure(error))
-        }
-    }
-
-    func urlSession(_ session: URLSession,
-                    task: URLSessionTask,
-                    didCompleteWithError error: Error?) {
-        if let error {
-            finish(.failure(error))
-        }
-    }
-}
-
 enum AppDownloadError: LocalizedError {
     case httpStatus(Int)
     case notAnIPA
     case cancelled
+    case interrupted
 
     var errorDescription: String? {
         switch self {
@@ -121,6 +37,8 @@ enum AppDownloadError: LocalizedError {
             return "The downloaded file is not a valid IPA."
         case .cancelled:
             return "Download cancelled."
+        case .interrupted:
+            return "The download was interrupted. Tap Get again to resume it."
         }
     }
 }
@@ -167,7 +85,19 @@ final class AppDownloader: ObservableObject {
 
     @Published private(set) var jobs: [Job] = []
 
-    private var downloads: [UUID: FileDownload] = [:]
+    /// Downloads that have not been filed into the Library yet, whether they
+    /// are still running or waiting to be picked up after a relaunch.
+    private var records: [DownloadRecord] = []
+
+    /// Resumes the `download(...)` call that started a transfer. Absent for a
+    /// transfer whose caller died with the process that made it.
+    private var waiters: [UUID: CheckedContinuation<Job.State, Never>] = [:]
+
+    /// Where a finished download is filed. Held rather than passed, because a
+    /// background transfer can complete before any view has asked for one.
+    private weak var library: LibraryStore?
+
+    private let session = BackgroundDownloadSession.shared
 
     /// A bundle identifier alone does not identify a listing - dozens of
     /// distinctly-named mods routinely share one, so keying on it let one
@@ -189,12 +119,74 @@ final class AppDownloader: ObservableObject {
         jobs.filter { $0.state == .downloading }.count
     }
 
+    // MARK: Launch
+
+    /// Wires the session up and adopts whatever it was doing while the app was
+    /// away. Call once, as early as possible: until the session object exists,
+    /// iOS has nowhere to deliver the callbacks it has been holding.
+    func attach(library: LibraryStore) {
+        self.library = library
+        guard records.isEmpty else { return }
+
+        session.onProgress = { [weak self] id, written, expected in
+            Task { @MainActor in self?.progress(id, written: written, expected: expected) }
+        }
+        session.onFinished = { [weak self] id, result in
+            Task { @MainActor in self?.finish(id, result: result) }
+        }
+        session.activate()
+
+        records = DownloadRecordStore.load()
+        Task { await restore() }
+    }
+
+    /// Sorts the records left over from an earlier launch into three piles:
+    /// still running, finished while we were gone, and dead.
+    private func restore() async {
+        let running = await session.runningIDs()
+
+        for record in records {
+            if running.contains(record.id) {
+                jobs.append(job(from: record, state: .downloading))
+            } else if FileManager.default.fileExists(atPath: record.fileURL.path) {
+                // Finished while the app was not running, or was killed
+                // between the move and the import.
+                jobs.append(job(from: record, state: .downloading))
+                finish(record.id, result: .success(record.fileURL))
+            } else if FileManager.default.fileExists(atPath: record.resumeDataURL.path) {
+                // Interrupted with enough state to pick up mid-file. Left for
+                // the user to restart, so a launch never spends their data
+                // without being asked.
+                jobs.append(job(from: record,
+                                state: .failed(AppDownloadError.interrupted.localizedDescription)))
+            } else {
+                discard(record.id)
+            }
+        }
+    }
+
+    private func job(from record: DownloadRecord, state: Job.State) -> Job {
+        Job(id: record.id,
+            appName: record.appName,
+            sourceName: record.sourceName,
+            bundleIdentifier: record.bundleIdentifier,
+            fraction: 0,
+            bytesWritten: 0,
+            bytesExpected: record.expectedSize,
+            state: state,
+            startedAt: record.startedAt)
+    }
+
+    // MARK: Downloading
+
     /// Downloads a version and registers it in the Library as an unsigned original.
     @discardableResult
     func download(app: AltApp,
                   version: AltAppVersion,
                   sourceName: String,
                   into library: LibraryStore) async -> Job.State {
+
+        self.library = library
 
         // `clearFinished()` had no caller anywhere, so every terminal job -
         // each one holding a completed or failed download's state - lived in
@@ -203,82 +195,45 @@ final class AppDownloader: ObservableObject {
         // so sweeping them here costs nothing and needed no UI wiring.
         clearFinished()
 
-        let jobID = UUID()
         // Only this listing's own previous job, not every job sharing its
         // bundle identifier - dropping a sibling mod's still-running job here
         // is the other half of the row-mixup this type exists to prevent.
-        jobs.removeAll {
+        let previous = jobs.filter {
             $0.bundleIdentifier == app.bundleIdentifier
                 && $0.appName == app.name
                 && $0.sourceName == sourceName
         }
-        jobs.append(Job(id: jobID,
-                        appName: app.name,
-                        sourceName: sourceName,
-                        bundleIdentifier: app.bundleIdentifier,
-                        fraction: 0,
-                        bytesWritten: 0,
-                        bytesExpected: version.size,
-                        state: .downloading))
 
-        // Download into a scratch location; the Library owns the final name.
-        let scratch = Paths.makeScratchDirectory(name: "download-\(jobID.uuidString)")
-        let temporary = scratch.appendingPathComponent("download.ipa")
-
-        let download = FileDownload(destination: temporary) { [weak self] fraction, written, expected in
-            Task { @MainActor in
-                self?.update(jobID) { job in
-                    job.fraction = fraction
-                    job.bytesWritten = written
-                    if expected > 0 { job.bytesExpected = expected }
-                }
-            }
+        // An interrupted transfer of this same listing is resumed rather than
+        // started over - `BackgroundDownloadSession.start` picks the resume
+        // data up if it is there.
+        let existing = records.first { record in
+            previous.contains { $0.id == record.id }
         }
-        downloads[jobID] = download
+        jobs.removeAll { job in previous.contains { $0.id == job.id } }
 
-        defer {
-            downloads[jobID] = nil
-            try? FileManager.default.removeItem(at: scratch)
+        let record = existing ?? DownloadRecord(id: UUID(),
+                                                appName: app.name,
+                                                sourceName: sourceName,
+                                                bundleIdentifier: app.bundleIdentifier,
+                                                expectedSize: version.size,
+                                                downloadURL: version.downloadURL,
+                                                startedAt: Date())
+        if existing == nil {
+            records.append(record)
+            DownloadRecordStore.save(records)
         }
 
-        do {
-            let file = try await download.start(url: version.downloadURL)
+        jobs.append(job(from: record, state: .downloading))
+        session.start(record)
 
-            // A repo pointing at an HTML error page will "download" fine, so
-            // confirm it is really an IPA before it enters the Library.
-            guard (try? IPAMetadataReader.read(ipa: file)) != nil else {
-                throw AppDownloadError.notAnIPA
-            }
-
-            // `app.name` is the repository's name for this listing, not the
-            // app's - "IGRocketRegram_1.0-b7_338.0.0" rather than "Instagram".
-            // That is exactly why it is worth recording: it is the only thing
-            // that later distinguishes this download from the dozens of other
-            // mods sharing its bundle identifier.
-            let item = try library.importIPA(from: file,
-                                             sourceName: sourceName,
-                                             sourceAppName: app.name,
-                                             // `file` is this download's own
-                                             // scratch copy, removed by the
-                                             // `defer` below either way -
-                                             // there is no reason to also pay
-                                             // for a second full-size copy.
-                                             moveIfPossible: true)
-            let state = Job.State.finished(libraryItemID: item.id)
-            update(jobID) { $0.state = state }
-            return state
-        } catch {
-            let message = (error as NSError).code == NSURLErrorCancelled
-                ? AppDownloadError.cancelled.localizedDescription
-                : error.localizedDescription
-            let state = Job.State.failed(message)
-            update(jobID) { $0.state = state }
-            return state
+        return await withCheckedContinuation { continuation in
+            waiters[record.id] = continuation
         }
     }
 
     func cancel(_ job: Job) {
-        downloads[job.id]?.cancel()
+        session.cancel(job.id)
     }
 
     func dismiss(_ job: Job) {
@@ -286,7 +241,105 @@ final class AppDownloader: ObservableObject {
     }
 
     func clearFinished() {
-        jobs.removeAll { $0.state != .downloading }
+        // Interrupted jobs are kept: they carry the resume data, and dropping
+        // the row is how a half-downloaded 400MB file becomes invisible.
+        jobs.removeAll { job in
+            guard job.state != .downloading else { return false }
+            return !isResumable(job.id)
+        }
+    }
+
+    private func isResumable(_ id: UUID) -> Bool {
+        guard let record = records.first(where: { $0.id == id }) else { return false }
+        return FileManager.default.fileExists(atPath: record.resumeDataURL.path)
+    }
+
+    // MARK: Session callbacks
+
+    private func progress(_ id: UUID, written: Int64, expected: Int64) {
+        update(id) { job in
+            job.bytesWritten = written
+            if expected > 0 {
+                job.bytesExpected = expected
+                job.fraction = Double(written) / Double(expected)
+            }
+        }
+    }
+
+    private func finish(_ id: UUID, result: Result<URL, Error>) {
+        guard let record = records.first(where: { $0.id == id }) else { return }
+
+        let state: Job.State
+        switch result {
+        case .success(let file):
+            state = fileAway(record, file: file)
+        case .failure(let error):
+            let code = (error as NSError).code
+            if code == NSURLErrorCancelled {
+                state = .failed(AppDownloadError.cancelled.localizedDescription)
+            } else if FileManager.default.fileExists(atPath: record.resumeDataURL.path) {
+                state = .failed(AppDownloadError.interrupted.localizedDescription)
+            } else {
+                state = .failed(error.localizedDescription)
+            }
+        }
+
+        update(id) { $0.state = state }
+
+        // A record only stops being needed once nothing can be resumed from
+        // it: either it was filed away, or its resume data is gone too.
+        if case .finished = state {
+            discard(id)
+        } else if !isResumable(id) {
+            discard(id)
+        }
+
+        waiters.removeValue(forKey: id)?.resume(returning: state)
+    }
+
+    /// Validates a finished transfer and hands it to the Library.
+    private func fileAway(_ record: DownloadRecord, file: URL) -> Job.State {
+        guard let library else {
+            // Nothing to file it into yet. The record survives, so the next
+            // launch picks the file up from `restore`.
+            return .failed("The Library is not ready. It will be imported on the next launch.")
+        }
+
+        // A repo pointing at an HTML error page will "download" fine, so
+        // confirm it is really an IPA before it enters the Library.
+        guard (try? IPAMetadataReader.read(ipa: file)) != nil else {
+            try? FileManager.default.removeItem(at: file)
+            return .failed(AppDownloadError.notAnIPA.localizedDescription)
+        }
+
+        do {
+            // `record.appName` is the repository's name for this listing, not
+            // the app's - "IGRocketRegram_1.0-b7_338.0.0" rather than
+            // "Instagram". That is exactly why it is worth recording: it is
+            // the only thing that later distinguishes this download from the
+            // dozens of other mods sharing its bundle identifier.
+            let item = try library.importIPA(from: file,
+                                             sourceName: record.sourceName,
+                                             sourceAppName: record.appName,
+                                             // `file` lives in this record's
+                                             // own directory, removed either
+                                             // way - there is no reason to
+                                             // also pay for a second
+                                             // full-size copy.
+                                             moveIfPossible: true)
+            return .finished(libraryItemID: item.id)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// Forgets a record and everything it owns on disk.
+    private func discard(_ id: UUID) {
+        if let record = records.first(where: { $0.id == id }) {
+            try? FileManager.default.removeItem(at: record.directory)
+        }
+        records.removeAll { $0.id == id }
+        DownloadRecordStore.save(records)
     }
 
     private func update(_ id: UUID, _ mutate: (inout Job) -> Void) {

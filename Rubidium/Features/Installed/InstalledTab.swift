@@ -19,9 +19,11 @@ struct InstalledTab: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var downloader: AppDownloader
     @EnvironmentObject private var categories: AppCategoryStore
+    @EnvironmentObject private var queue: InstallQueue
 
     @State private var activeJob: InstallJob?
     @State private var searchText = ""
+    @State private var showingRollover = false
 
     /// Recomputed on appear and whenever either side of the comparison moves,
     /// rather than per body pass: finding updates means walking the whole
@@ -57,6 +59,8 @@ struct InstalledTab: View {
                 content
             }
             .navigationTitle("Installed")
+            .toolbar { rolloverButton }
+            .background(rolloverLink)
             .sheet(item: $activeJob) { job in
                 InstallSheet(job: job)
             }
@@ -82,6 +86,33 @@ struct InstalledTab: View {
         .onReceive(sources.$apps) { _ in
             Task { @MainActor in refreshUpdates() }
         }
+    }
+
+    /// The batch re-sign, reached from here rather than from the expiry
+    /// banner: the banner is about one certificate, this is about every app
+    /// that certificate signed.
+    @ToolbarContentBuilder private var rolloverButton: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            if !installed.apps.isEmpty {
+                Button {
+                    showingRollover = true
+                } label: {
+                    Label("Re-sign apps", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .tint(installed.appsNeedingResign(certificates: certificates.certificates).isEmpty
+                      ? .primary : .orange)
+            }
+        }
+    }
+
+    /// `navigationDestination` is iOS 16; this is its iOS 15 equivalent.
+    private var rolloverLink: some View {
+        NavigationLink(isActive: $showingRollover) {
+            CertificateRolloverView()
+        } label: {
+            EmptyView()
+        }
+        .opacity(0)
     }
 
     private var filteredApps: [InstalledApp] {
@@ -402,6 +433,7 @@ struct InstalledAppDetailView: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var downloader: AppDownloader
     @EnvironmentObject private var categories: AppCategoryStore
+    @EnvironmentObject private var queue: InstallQueue
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedCertificateID: UUID?
