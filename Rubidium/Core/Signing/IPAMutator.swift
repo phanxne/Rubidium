@@ -99,7 +99,32 @@ struct IPAMutator {
             records += ElleKitSwapper.swap(in: appDirectory, elleKit: elleKit)
         }
 
+        removeNamedBundles(&records)
+
         return records
+    }
+
+    /// Deletes the frameworks and plug-ins picked out by name.
+    ///
+    /// Straight directory removal, before zsign runs: anything left in
+    /// `Frameworks/` or `PlugIns/` is code zsign would otherwise have to sign,
+    /// and an extension needing a profile of its own is a common reason a sign
+    /// that should work does not.
+    private func removeNamedBundles(_ records: inout [MutationRecord]) {
+        let jobs = [("Frameworks", options.removedFrameworkNames, "framework"),
+                    ("PlugIns", options.removedPlugInNames, "plug-in")]
+
+        for (directory, names, noun) in jobs {
+            let container = appDirectory.appendingPathComponent(directory, isDirectory: true)
+            for name in names where !name.isEmpty {
+                let target = container.appendingPathComponent(name)
+                guard FileManager.default.fileExists(atPath: target.path),
+                      (try? FileManager.default.removeItem(at: target)) != nil
+                else { continue }
+                records.append(MutationRecord(summary: "Removed \(noun) \(name)",
+                                              detail: "\(directory)/\(name)"))
+            }
+        }
     }
 
     // MARK: - Info.plist

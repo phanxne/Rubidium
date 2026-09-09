@@ -26,6 +26,8 @@ struct PrepareSignSheet: View {
     @EnvironmentObject private var installer: InstallCoordinator
     @EnvironmentObject private var tweaks: TweakStore
     @EnvironmentObject private var optionsStore: SigningOptionsStore
+    @EnvironmentObject private var theme: ThemeManager
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedCertificate: StoredCertificate?
@@ -33,6 +35,7 @@ struct PrepareSignSheet: View {
     @State private var displayName: String = ""
     @State private var options = SigningOptions.default
     @State private var startSigning = false
+    @State private var pickingIcon = false
     @State private var installJob: InstallJob?
     /// Whether `prefill` has already run.
     ///
@@ -46,10 +49,9 @@ struct PrepareSignSheet: View {
     var body: some View {
         NavStack {
             Form {
-                certificateSection
-                identitySection
-                injectorSection
-                quickOptionsSection
+                customizationSection
+                signingSection
+                advancedSection
 
                 if let warning = compatibilityWarning {
                     Section {
@@ -58,20 +60,31 @@ struct PrepareSignSheet: View {
                             .foregroundStyle(.orange)
                     }
                 }
+
+                // Room for the button that floats over the form, so the last
+                // row can still be reached and read.
+                Color.clear
+                    .frame(height: 30)
+                    .listRowBackground(Color.clear)
             }
-            .navigationTitle("Sign \(item.displayName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) { iconTitle }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(primaryActionTitle) { start() }
-                        .disabled(selectedCertificate == nil)
-                        .font(.body.weight(.semibold))
+                    Button("Reset", action: reset)
                 }
             }
+            .overlay(alignment: .bottom) { startButton }
             .onAppear(perform: prefill)
+            .sheet(isPresented: $pickingIcon) {
+                DocumentPicker(contentTypes: [.png, .image],
+                               tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                    options.replacementIconPath = urls.first?.path
+                }
+            }
             .fullScreenCover(isPresented: $startSigning) {
                 if let certificate = selectedCertificate {
                     SignSheet(item: item,
@@ -85,111 +98,147 @@ struct PrepareSignSheet: View {
         }
     }
 
+    /// The app itself as the title, rather than its name spelled out: the
+    /// sheet is already about one app and the name is on the row below.
+    private var iconTitle: some View {
+        Group {
+            if let image = UIImage(contentsOfFile: item.iconURL.path) {
+                Image(uiImage: image).resizable()
+            } else {
+                RoundedRectangle(cornerRadius: 38 * 0.225, style: .continuous)
+                    .fill(Color(.tertiarySystemFill))
+            }
+        }
+        .frame(width: 38, height: 38)
+        .clipShape(RoundedRectangle(cornerRadius: 38 * 0.225, style: .continuous))
+    }
+
     // MARK: Sections
 
-    @ViewBuilder private var certificateSection: some View {
-        Section("Certificate") {
-            if certificates.certificates.isEmpty {
-                Text("No certificates imported. Add one in Settings.")
-                    .foregroundStyle(.secondary)
-                    .font(.footnote)
-            } else {
-                Picker("Sign with", selection: Binding(
-                    get: { selectedCertificate?.id },
-                    set: { id in
-                        selectedCertificate = certificates.certificates.first { $0.id == id }
-                        prefillBundleIdentifier()
-                    }
-                )) {
-                    ForEach(certificates.certificates) { certificate in
-                        Text(certificate.name).tag(Optional(certificate.id))
-                    }
-                }
-
-                if let certificate = selectedCertificate {
-                    HStack {
-                        Text("Expires")
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        ExpiryBadge(status: certificate.status)
-                    }
-                    if let pattern = certificate.bundleIdentifierPattern {
-                        DetailRow(label: "Profile covers", value: pattern, monospaced: true)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var identitySection: some View {
+    private var customizationSection: some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
-                TextField("Bundle identifier", text: $bundleIdentifier)
-                    .font(.callout.monospaced())
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-
-                if let original = item.bundleIdentifier, original != bundleIdentifier {
-                    Text("Original: \(original)")
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
+            Menu {
+                Button {
+                    pickingIcon = true
+                } label: {
+                    Label("Choose from Files", systemImage: "folder")
                 }
+                if options.replacementIconPath != nil {
+                    Button(role: .destructive) {
+                        options.replacementIconPath = nil
+                    } label: {
+                        Label("Remove", systemImage: "trash")
+                    }
+                }
+            } label: {
+                // The artwork is the control: a Menu tints a text label with
+                // the accent, and a red "App Icon" row read as a warning.
+                replacementIcon
             }
 
-            TextField("Display name", text: $displayName)
+            field("Name", value: displayName, placeholder: item.displayName) {
+                SigningFieldEditor(title: "Name",
+                                   placeholder: item.displayName,
+                                   text: $displayName)
+            }
+
+            field("Identifier",
+                  value: bundleIdentifier,
+                  placeholder: item.bundleIdentifier ?? "the original identifier",
+                  monospaced: true) {
+                SigningFieldEditor(title: "Identifier",
+                                   placeholder: item.bundleIdentifier ?? "the original identifier",
+                                   monospaced: true,
+                                   text: $bundleIdentifier)
+            }
+
+            field("Version",
+                  value: options.bundleVersion ?? "",
+                  placeholder: item.version ?? "the original version") {
+                SigningFieldEditor(title: "Version",
+                                   placeholder: item.version ?? "the original version",
+                                   text: Binding(get: { options.bundleVersion ?? "" },
+                                                 set: { options.bundleVersion = $0.isEmpty ? nil : $0 }))
+            }
         } header: {
-            Text("Identity")
-        } footer: {
-            Text("The bundle identifier must be covered by the selected profile, "
-               + "or iOS will refuse to install the signed app.")
+            SectionHeaderLabel(title: "Customization")
         }
     }
 
-    /// Top level, not inside "All options".
-    ///
-    /// Injecting a tweak is the point of signing an app for most of the people
-    /// doing it, and it used to sit four taps deep behind a row labelled "All
-    /// options" - past appearance, capabilities, removals, hygiene, deployment
-    /// target and entitlements.
-    private var injectorSection: some View {
+    /// A row that shows what a field is set to and pushes its editor.
+    private func field<Destination: View>(_ label: String,
+                                          value: String,
+                                          placeholder: String,
+                                          monospaced: Bool = false,
+                                          @ViewBuilder destination: () -> Destination) -> some View {
+        NavigationLink(destination: destination()) {
+            HStack {
+                Text(label)
+                Spacer(minLength: 8)
+                Text(value.isEmpty ? placeholder : value)
+                    .font(monospaced ? .callout.monospaced() : .body)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+    }
+
+    @ViewBuilder private var replacementIcon: some View {
+        Group {
+            if let path = options.replacementIconPath,
+               let image = UIImage(contentsOfFile: path) {
+                Image(uiImage: image).resizable()
+            } else if let image = UIImage(contentsOfFile: item.iconURL.path) {
+                Image(uiImage: image).resizable()
+            } else {
+                RoundedRectangle(cornerRadius: 56 * 0.225, style: .continuous)
+                    .fill(Color(.tertiarySystemFill))
+            }
+        }
+        .frame(width: 56, height: 56)
+        .clipShape(RoundedRectangle(cornerRadius: 56 * 0.225, style: .continuous))
+    }
+
+    private var signingSection: some View {
         Section {
             NavigationLink {
-                InjectorView(bundleIdentifier: item.bundleIdentifier,
-                             appName: item.displayName,
-                             appVersion: item.version,
-                             options: $options)
+                SigningCertificatePicker(selection: $selectedCertificate,
+                                         onSelect: prefillBundleIdentifier)
             } label: {
                 HStack {
-                    Label("Injector", systemImage: "syringe")
-                    Spacer()
-                    Text(injectorSummary)
-                        .font(.caption)
-                        .foregroundStyle(injectorCount > 0 ? AnyShapeStyle(.tint)
-                                                           : AnyShapeStyle(.secondary))
+                    Text("Certificate")
+                    Spacer(minLength: 8)
+                    Text(selectedCertificate?.name ?? "No Certificate")
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
             }
-        } footer: {
-            Text(injectorCount > 0
-                 ? "Linked into the app during signing, in the order listed."
-                 : "Add a tweak to link into \(item.displayName) while it is signed.")
+        } header: {
+            SectionHeaderLabel(title: "Signing")
         }
     }
 
-    private var injectorCount: Int { options.injectedTweakIDs.count }
-
-    private var injectorSummary: String {
-        guard injectorCount > 0 else {
-            return options.replaceSubstrateWithElleKit ? "ElleKit only" : "Nothing"
-        }
-        return "\(injectorCount) tweak\(injectorCount == 1 ? "" : "s")"
-    }
-
-    @ViewBuilder private var quickOptionsSection: some View {
+    private var advancedSection: some View {
         Section {
-            Toggle("Randomize bundle ID", isOn: $options.randomizeBundleIdentifier)
-            Toggle("Enable file sharing", isOn: $options.enableFileSharing)
-            Toggle("Remove app extensions", isOn: $options.removeAppExtensions)
-            Toggle("Dry run", isOn: $options.dryRun)
+            DisclosureGroup("Modify") {
+                NavigationLink("Existing Dylibs") {
+                    SigningDylibsView(ipa: item.fileURL, options: $options)
+                }
+                NavigationLink("Frameworks & PlugIns") {
+                    SigningFrameworksView(ipa: item.fileURL, options: $options)
+                }
+                NavigationLink("Entitlements") {
+                    SigningEntitlementsScreen(customPath: $options.customEntitlementsPath)
+                }
+                NavigationLink("Tweaks") {
+                    InjectorView(bundleIdentifier: item.bundleIdentifier,
+                                 appName: item.displayName,
+                                 appVersion: item.version,
+                                 options: $options)
+                }
+            }
 
             NavigationLink {
                 AppSigningOptionsView(bundleIdentifier: item.bundleIdentifier,
@@ -198,8 +247,8 @@ struct PrepareSignSheet: View {
                                       options: $options)
             } label: {
                 HStack {
-                    Text("All options")
-                    Spacer()
+                    Text("Properties")
+                    Spacer(minLength: 8)
                     Text(optionsSummary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -207,52 +256,37 @@ struct PrepareSignSheet: View {
                 }
             }
         } header: {
-            HStack {
-                Text("Options")
-                if optionsStore.hasOverride(forBundleIdentifier: item.bundleIdentifier) {
-                    Spacer()
-                    Text("Saved for this app")
-                        .font(.caption2)
-                        .textCase(nil)
-                        .foregroundStyle(.tint)
+            SectionHeaderLabel(title: "Advanced")
+        }
+    }
+
+    /// The one action, floating over the form rather than hiding in the
+    /// navigation bar - it is the reason the sheet exists.
+    private var startButton: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            FadingBlur()
+                .overlay(alignment: .bottom) {
+                    SheetActionButton(title: "Start Signing",
+                                      isEnabled: selectedCertificate != nil,
+                                      action: start)
+                        .padding(.horizontal, 16)
+                        .offset(y: -40)
                 }
-            }
-        } footer: {
-            Text(options.dryRun
-                 ? "A dry run applies every option and reports what it found, but produces no signed app."
-                 : "Randomizing lets the same app be installed more than once, and avoids colliding "
-                 + "with an App Store listing that shares its identifier.")
         }
+        .ignoresSafeArea(edges: .bottom)
+    }
 
-        Section {
-            Toggle("Install after signing", isOn: $options.installAfterSigning)
-                .disabled(options.dryRun || !tls.isConfigured)
-
-            if options.installAfterSigning && !options.dryRun && tls.isConfigured {
-                Toggle("Delete signed IPA after installing",
-                       isOn: $options.deleteSignedAfterInstall)
-            }
-        } footer: {
-            if !tls.isConfigured {
-                Text("Set up the install server in Settings › Installation to install directly. "
-                   + "Without it, signing still works and the result can be exported.")
-            } else if options.dryRun {
-                Text("A dry run produces nothing to install.")
-            } else {
-                Text("Hands the signed app to iOS over a local HTTPS server. "
-                   + "The original is always kept for re-signing.")
-            }
-        }
+    /// Puts every choice back to what opening the sheet would have produced.
+    private func reset() {
+        hasPrefilled = false
+        prefill()
     }
 
     // MARK: Actions
 
     private var willInstall: Bool {
         options.installAfterSigning && !options.dryRun && tls.isConfigured
-    }
-
-    private var primaryActionTitle: String {
-        willInstall ? "Sign & Install" : "Sign"
     }
 
     private func start() {

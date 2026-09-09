@@ -148,6 +148,20 @@ struct SigningOptions: Codable, Equatable, Sendable {
     /// Dylib names to remove from the binary's load commands.
     var removedDylibNames: [String] = []
 
+    /// Bundle names, as they appear in `Frameworks/`, to delete outright.
+    ///
+    /// Distinct from `removedDylibNames`, which edits load commands: a
+    /// framework the app never links is dead weight in the archive, and
+    /// deleting the directory is what removes it.
+    var removedFrameworkNames: [String] = []
+
+    /// Bundle names, as they appear in `PlugIns/`, to delete outright.
+    ///
+    /// `removeAppExtensions` is the blunt version of this and takes every
+    /// extension at once; this picks them off individually, which is what a
+    /// single unwanted appex demanding its own profile actually needs.
+    var removedPlugInNames: [String] = []
+
     /// `-w`: inject as LC_LOAD_WEAK_DYLIB, so a missing dylib does not abort launch.
     var injectWeakly = false
 
@@ -242,6 +256,8 @@ extension SigningOptions {
 
         injectedTweakIDs           = try value(.injectedTweakIDs, fallback.injectedTweakIDs)
         removedDylibNames          = try value(.removedDylibNames, fallback.removedDylibNames)
+        removedFrameworkNames      = try value(.removedFrameworkNames, fallback.removedFrameworkNames)
+        removedPlugInNames         = try value(.removedPlugInNames, fallback.removedPlugInNames)
         injectWeakly               = try value(.injectWeakly, fallback.injectWeakly)
         injectIntoExtensions       = try value(.injectIntoExtensions, fallback.injectIntoExtensions)
         replaceSubstrateWithElleKit = try value(.replaceSubstrateWithElleKit, fallback.replaceSubstrateWithElleKit)
@@ -356,6 +372,14 @@ extension SigningOptions {
         if injectWeakly && !injectedTweakIDs.isEmpty { active.append("Weak injection") }
         if injectIntoExtensions        { active.append("Inject into extensions") }
         if !removedDylibNames.isEmpty  { active.append("\(removedDylibNames.count) removed") }
+        if !removedFrameworkNames.isEmpty {
+            active.append("\(removedFrameworkNames.count) framework"
+                          + (removedFrameworkNames.count == 1 ? "" : "s") + " deleted")
+        }
+        if !removedPlugInNames.isEmpty {
+            active.append("\(removedPlugInNames.count) plug-in"
+                          + (removedPlugInNames.count == 1 ? "" : "s") + " deleted")
+        }
         if !plistOverrides.isEmpty     { active.append("\(plistOverrides.count) plist keys") }
         if !removedPlistKeys.isEmpty   { active.append("\(removedPlistKeys.count) keys removed") }
 

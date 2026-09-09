@@ -129,6 +129,38 @@ extension View {
         }
     }
 
+    /// A floating Liquid Glass pill.
+    ///
+    /// The capsule shape is the system's own for a floating control, so this
+    /// takes `.capsule` rather than a hand-picked radius. `interactive` is for
+    /// pills the user touches - it makes the glass react to the press - and is
+    /// off for purely decorative ones.
+    @ViewBuilder
+    func glassPill(interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(interactive ? .regular.interactive() : .regular,
+                             in: .capsule)
+        } else {
+            self.background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+
+    /// Hides a scroll view's own scrollbar.
+    ///
+    /// `scrollIndicators` is iOS 16. Below it the indicator stays - it is a
+    /// two-point hairline that fades on its own, so leaving it is a cosmetic
+    /// difference rather than a broken one, and the alternative is reaching
+    /// into `UIScrollView`'s global appearance proxy for every scroll view in
+    /// the app.
+    @ViewBuilder
+    func hiddenScrollIndicators() -> some View {
+        if #available(iOS 16.0, *) {
+            self.scrollIndicators(.hidden)
+        } else {
+            self
+        }
+    }
+
     /// Liquid Glass where the platform has it, a material where it does not.
     ///
     /// `glassEffect` is iOS 26. Below it `.ultraThinMaterial` is the closest

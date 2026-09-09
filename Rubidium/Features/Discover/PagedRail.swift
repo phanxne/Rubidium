@@ -14,6 +14,29 @@
 
 import SwiftUI
 
+/// Whether a rail is in the middle of a page swipe.
+///
+/// A rail's drag runs *simultaneously* with the gestures of the rows it
+/// carries - it has to, or the page behind the rail could never be scrolled -
+/// and a SwiftUI Button inside a simultaneous drag still fires on touch-up
+/// even when the finger travelled a third of the screen first. So a swipe
+/// across a row of Get buttons paged the rail and opened a download sheet.
+/// This is how those buttons find out that the touch they are about to act on
+/// was really a page swipe.
+///
+/// Read and written only from gesture callbacks and button actions, which all
+/// run on the main thread.
+final class RailPagingState {
+
+    static let shared = RailPagingState()
+    private init() {}
+
+    /// True from the moment a drag commits to the horizontal axis until one
+    /// runloop turn after it ends - long enough to outlive the touch-up that
+    /// the buttons underneath are about to act on.
+    var isPaging = false
+}
+
 struct PagedRail<Item: Identifiable, RowContent: View>: View {
 
     let items: [Item]
@@ -32,17 +55,41 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
 
     @ViewBuilder var row: (Item) -> RowContent
 
+    /// Held rather than computed.
+    ///
+    /// This used to be a computed property, which re-strided and re-sliced the
+    /// whole item array on every single body evaluation - and a body
+    /// evaluation happens on every frame of a drag. On a catalogue of any size
+    /// that is what made the rail hitch for a moment after each release.
+    @State private var columns: [[Item]] = []
+
     @State private var index = 0
     /// Plain state rather than `@GestureState`, which resets to zero the
     /// instant the gesture ends and does so outside any animation: the rail
     /// jumped back by the drag distance and only then sprang to the new
     /// column. Holding it here lets the release animate both halves at once.
     @State private var drag: CGFloat = 0
+    /// nil until the gesture commits to an axis. See `lockDirection`.
+    @State private var isHorizontalDrag: Bool?
 
-    private var columns: [[Item]] {
-        stride(from: 0, to: items.count, by: rowsPerColumn).map {
+    private func rebuildColumns() {
+        columns = stride(from: 0, to: items.count, by: rowsPerColumn).map {
             Array(items[$0..<min($0 + rowsPerColumn, items.count)])
         }
+        index = min(index, max(columns.count - 1, 0))
+    }
+
+    /// Which way the finger committed on this drag.
+    ///
+    /// Decided once, from the first movement past the threshold, and held for
+    /// the rest of the gesture so a rail cannot start paging halfway through a
+    /// vertical scroll.
+    private func lockDirection(_ translation: CGSize) {
+        guard isHorizontalDrag == nil else { return }
+        guard abs(translation.width) > 4 || abs(translation.height) > 4 else { return }
+        let horizontal = abs(translation.width) > abs(translation.height)
+        isHorizontalDrag = horizontal
+        if horizontal { RailPagingState.shared.isPaging = true }
     }
 
     var body: some View {
@@ -69,9 +116,16 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
             }
             .padding(.horizontal, horizontalPadding)
             .offset(x: offset)
-            .gesture(
+            // Simultaneous, not exclusive: an exclusive gesture here claimed
+            // every drag that started on a rail, so the page behind it could
+            // only be scrolled from the thin strips between rails. Sharing the
+            // gesture lets the enclosing ScrollView see a vertical drag, and
+            // the axis lock below keeps the rail itself out of the way of one.
+            .simultaneousGesture(
                 DragGesture(minimumDistance: 12)
                     .onChanged { value in
+                        lockDirection(value.translation)
+                        guard isHorizontalDrag == true else { return }
                         // Rubber-band past the ends rather than letting the
                         // rail be dragged into empty space.
                         let raw = value.translation.width
@@ -80,6 +134,19 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
                         drag = (atStart || atEnd) ? raw * 0.35 : raw
                     }
                     .onEnded { value in
+                        defer {
+                            isHorizontalDrag = nil
+                            // Hopped rather than cleared here: this and the
+                            // buttons' own actions both run off the same
+                            // touch-up, in an order SwiftUI does not promise.
+                            DispatchQueue.main.async {
+                                RailPagingState.shared.isPaging = false
+                            }
+                        }
+                        guard isHorizontalDrag == true else {
+                            drag = 0
+                            return
+                        }
                         // Predicted end, not the finger's last position: a
                         // short fast flick and a long slow drag should both
                         // advance one column, which is what the predicted
@@ -100,11 +167,12 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
         }
         .frame(height: railHeight)
         .clipped()
+        .onAppear(perform: rebuildColumns)
         .onChange(of: items.count) { _ in
             // The catalogue re-sorts underneath a rail as App Store metadata
             // arrives; an index left pointing past the new end would render
             // a blank rail.
-            index = min(index, max(columns.count - 1, 0))
+            rebuildColumns()
         }
     }
 

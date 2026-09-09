@@ -172,33 +172,10 @@ struct LibraryTab: View {
                     }
                 }
             } header: {
-                sectionHeader(title, count: groups.reduce(0) { $0 + $1.items.count })
+                SectionHeaderLabel(title: title,
+                                   count: groups.reduce(0) { $0 + $1.items.count })
             }
         }
-    }
-
-    /// The section's name in ink at title weight, with the count pushed to
-    /// the far edge - a heading rather than the small grey caps a plain
-    /// `Section` header would draw.
-    private func sectionHeader(_ title: String, count: Int) -> some View {
-        HStack {
-            Text(title)
-                .font(.title3.bold())
-                // An explicit colour, not `.primary`: a List header resolves
-                // the hierarchical styles against its own secondary default
-                // and the heading comes out grey.
-                .foregroundColor(.primary)
-            Spacer()
-            Text("\(count)")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 22, minHeight: 22)
-                .background(Circle().fill(Color(.tertiarySystemFill)))
-        }
-        .textCase(nil)
-        .padding(.top, 8)
-        .padding(.bottom, 2)
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 6, trailing: 16))
     }
 
     private func row(for item: LibraryItem) -> some View {
@@ -277,6 +254,8 @@ struct LibraryTab: View {
 private struct LibraryRow: View {
     let item: LibraryItem
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     var body: some View {
         HStack(spacing: 18) {
             LibraryItemIconView(item: item)
@@ -300,10 +279,13 @@ private struct LibraryRow: View {
             // action through its tap gesture, and a real Button inside it
             // fires alongside that gesture rather than instead of it.
             Text(item.kind == .unsigned ? "Sign" : "Install")
-                .font(.subheadline.weight(.semibold))
+                .font(.headline.weight(.bold))
                 .foregroundStyle(.tint)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color(.quaternarySystemFill)))
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, sizeClass == .regular ? 12 : 0)
     }
 
     /// Version and identifier on one line, the way the rest of the app names
@@ -353,6 +335,8 @@ private struct LibraryItemIconView: View {
 private struct LibraryGroupRow: View {
     let group: LibraryTab.LibraryGroup
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     var body: some View {
         HStack(spacing: 18) {
             LibraryItemIconView(item: group.newest)
@@ -376,7 +360,7 @@ private struct LibraryGroupRow: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 12)
+        .padding(.vertical, sizeClass == .regular ? 12 : 0)
     }
 }
 

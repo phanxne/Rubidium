@@ -34,6 +34,10 @@ struct SelectionRow: View {
 
     let option: SelectionOption
     let isSelected: Bool
+    /// Whether the row leads with artwork. Off for lists where no option has
+    /// any - version numbers all belong to the same app, so an icon column
+    /// there is the same picture repeated down the screen.
+    var showsIcon = true
     /// Presents this option's release notes. Nil where there are none.
     var onInfo: (() -> Void)?
 
@@ -42,13 +46,16 @@ struct SelectionRow: View {
     static let height: CGFloat = 64
     static let iconSize: CGFloat = 40
 
-    /// How far the checkmark sits in from the row's trailing edge. Pinned hard
-    /// right it reads as a scrollbar; this pulls it back into the row.
-    private static let checkmarkInset: CGFloat = 44
+    /// How far the checkmark sits in from the row's trailing edge. Enough to
+    /// clear the scroll indicator's track and no more - further in than this
+    /// and it stops reading as the right-hand edge of the row at all.
+    private static let checkmarkInset: CGFloat = 4
 
     var body: some View {
         HStack(spacing: 12) {
-            RemoteAppIconView(url: option.iconURL, size: Self.iconSize)
+            if showsIcon {
+                RemoteAppIconView(url: option.iconURL, size: Self.iconSize)
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(option.name)
@@ -92,29 +99,54 @@ struct SelectionRow: View {
     }
 }
 
-/// A list of options with a search field pinned to the bottom.
+/// One way of ordering a selection list.
+///
+/// The comparator comes from the caller because the list itself only holds
+/// names: the caller is the one that still knows a row's version number and
+/// publish date, so it is the only thing that can order by them.
+struct SelectionSort: Identifiable {
+    let id: String
+    let name: String
+    let areInIncreasingOrder: (SelectionOption, SelectionOption) -> Bool
+}
+
+/// A list of options with a search field floating over its bottom edge.
 struct SelectionListView: View {
 
     let title: String
     let options: [SelectionOption]
     let selection: String?
     var searchPrompt: String = "Search"
+    /// See `SelectionRow.showsIcon`.
+    var showsIcons = true
+    /// Orderings offered from the navigation bar. Empty hides the button, and
+    /// the first entry is the default.
+    var sorts: [SelectionSort] = []
     var onSelect: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var sortID: String?
     @State private var showingInfo: ReleaseNotes?
+
+    private var activeSort: SelectionSort? {
+        sorts.first { $0.id == sortID } ?? sorts.first
+    }
 
     private var filtered: [SelectionOption] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return options }
-        return options.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+        let matching = trimmed.isEmpty
+            ? options
+            : options.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+        guard let activeSort else { return matching }
+        return matching.sorted(by: activeSort.areInIncreasingOrder)
     }
 
     var body: some View {
         List(filtered) { option in
             SelectionRow(option: option,
                          isSelected: option.id == selection,
+                         showsIcon: showsIcons,
                          onInfo: option.info.map { notes in
                              { showingInfo = ReleaseNotes(title: option.name, body: notes) }
                          })
@@ -127,19 +159,43 @@ struct SelectionListView: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         }
         .listStyle(.plain)
+        .hiddenScrollIndicators()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { sortButton }
         // Pinned rather than scrolling with the list: the thing a long list
         // needs most is the field that shortens it, and a field that scrolls
-        // away is gone exactly when it is wanted.
+        // away is gone exactly when it is wanted. It floats over the rows
+        // rather than sitting in a bar of its own, which is what the system's
+        // own floating controls do on Liquid Glass.
         .safeAreaInset(edge: .bottom) {
-            SearchField(text: $query, prompt: searchPrompt)
+            SearchField(text: $query, prompt: searchPrompt, floating: true)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .glassBackground(cornerRadius: 0)
+                .padding(.bottom, 10)
         }
         .sheet(item: $showingInfo) { notes in
             ReleaseNotesSheet(notes: notes)
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var sortButton: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            if !sorts.isEmpty {
+                Menu {
+                    // A Picker rather than plain buttons, so the menu carries
+                    // the checkmark that says which ordering is on.
+                    Picker("Sort", selection: Binding(get: { activeSort?.id ?? "" },
+                                                      set: { sortID = $0 })) {
+                        ForEach(sorts) { sort in
+                            Text(sort.name).tag(sort.id)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .tint(.primary)
+            }
         }
     }
 }

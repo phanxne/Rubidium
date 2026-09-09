@@ -98,7 +98,10 @@ struct AppDetailView: View {
                         actionDetails
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 18)
+                    // Deliberately nothing on top: the inline navigation bar
+                    // already holds the page off the status bar, and any
+                    // padding here stacks on that and leaves the icon adrift
+                    // well below the back chevron.
                     .padding(.bottom, 22)
 
                     if hasStatStrip {

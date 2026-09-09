@@ -135,7 +135,10 @@ struct AppGetButton: View {
 
     @ViewBuilder private var content: some View {
         if let job = activeJob, job.state == .downloading {
-            GetProgressRing(fraction: job.fraction) { downloader.cancel(job) }
+            GetProgressRing(fraction: job.fraction) {
+                guard !RailPagingState.shared.isPaging else { return }
+                downloader.cancel(job)
+            }
         } else if let job = activeJob, case .failed = job.state {
             Button { download() } label: {
                 Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
@@ -157,6 +160,9 @@ struct AppGetButton: View {
     }
 
     private func beginGet() {
+        // See `RailPagingState`: inside a rail this fires on the touch-up of a
+        // page swipe as well as on a real tap.
+        guard !RailPagingState.shared.isPaging else { return }
         let builds = sources.builds(forBundleIdentifier: app.bundleIdentifier)
         let total = builds.reduce(0) { $0 + max($1.app.versions.count, 1) }
         if total > 1 {
@@ -167,7 +173,7 @@ struct AppGetButton: View {
     }
 
     private func download() {
-        guard let version else { return }
+        guard !RailPagingState.shared.isPaging, let version else { return }
         download(app: app, version: version, sourceName: browseApp.sourceName)
     }
 
@@ -251,7 +257,7 @@ struct FeaturedAppCard: View {
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
+        .onTapGesture { if !RailPagingState.shared.isPaging { onOpen() } }
         .overlay(alignment: .bottom) {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -390,7 +396,7 @@ struct RailAppEntry: View {
                        detail: detail,
                        iconURL: iconURL)
                 .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
+                .onTapGesture { if !RailPagingState.shared.isPaging { onOpen() } }
 
             AppGetButton(browseApp: browseApp)
         }

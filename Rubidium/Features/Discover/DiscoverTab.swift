@@ -210,13 +210,14 @@ struct DiscoverTab: View {
     /// button read as a circle drawn inside a circle rather than as an icon.
     private var repositoriesButton: some View {
         Button { showingRepositories = true } label: {
-            Image(systemName: "square.stack.3d.up.fill")
-                .font(.system(size: 15, weight: .semibold))
+            Image(systemName: "globe.desk")
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.primary)
-                .frame(width: 34, height: 34)
-                // Real Liquid Glass on iOS 26, a material below it. A corner
-                // radius of half the side is a circle.
-                .glassBackground(cornerRadius: 17)
+                .frame(width: 42, height: 42)
+                // A capsule of equal width and height is a circle, and it is
+                // the shape the system's own glass controls take - the
+                // rounded-rectangle path reads as a squircle at this size.
+                .glassPill(interactive: true)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

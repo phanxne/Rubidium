@@ -95,7 +95,9 @@ struct ModPickerSheet: View {
                 SelectionListView(title: "Version",
                                   options: versionOptions,
                                   selection: build?.id,
-                                  searchPrompt: "Version") { id in
+                                  searchPrompt: "Version",
+                                  showsIcons: false,
+                                  sorts: versionSorts) { id in
                     build = currentGroup?.builds.first { $0.id == id }
                 }
             } label: {
@@ -104,6 +106,7 @@ struct ModPickerSheet: View {
             }
         }
         .listStyle(.insetGrouped)
+        .hiddenScrollIndicators()
     }
 
     // MARK: Options
@@ -129,6 +132,8 @@ struct ModPickerSheet: View {
         }
     }
 
+    /// No artwork here: every one of these is the same app, so an icon column
+    /// would be one picture repeated the length of the list.
     private var versionOptions: [SelectionOption] {
         (currentGroup?.builds ?? []).map { build in
             SelectionOption(id: build.id,
@@ -136,9 +141,47 @@ struct ModPickerSheet: View {
                             detail: build.version.isCompatibleWithCurrentDevice
                                 ? nil : "Not compatible",
                             detailIsWarning: true,
-                            iconURL: build.listing.app.iconURL,
                             info: build.version.localizedDescription)
         }
+    }
+
+    /// The orderings offered on the version list, newest build first by
+    /// default.
+    ///
+    /// Version numbers are compared with `.numeric` rather than as plain
+    /// strings, which is the difference between 10.2 sorting above 9.8 and
+    /// below it.
+    private var versionSorts: [SelectionSort] {
+        let dates = Dictionary((currentGroup?.builds ?? []).map { ($0.id, $0.date) },
+                               uniquingKeysWith: { first, _ in first })
+
+        func byVersion(ascending: Bool) -> (SelectionOption, SelectionOption) -> Bool {
+            { lhs, rhs in
+                let order = lhs.name.compare(rhs.name, options: .numeric)
+                return ascending ? order == .orderedAscending : order == .orderedDescending
+            }
+        }
+
+        func byDate(newestFirst: Bool) -> (SelectionOption, SelectionOption) -> Bool {
+            { lhs, rhs in
+                // Builds the source never dated sort to the end either way,
+                // rather than pretending to be the oldest ones.
+                guard let left = dates[lhs.id] ?? nil else { return false }
+                guard let right = dates[rhs.id] ?? nil else { return true }
+                return newestFirst ? left > right : left < right
+            }
+        }
+
+        return [
+            SelectionSort(id: "version-desc", name: "Version: High to Low",
+                          areInIncreasingOrder: byVersion(ascending: false)),
+            SelectionSort(id: "version-asc", name: "Version: Low to High",
+                          areInIncreasingOrder: byVersion(ascending: true)),
+            SelectionSort(id: "date-desc", name: "Date: Newest First",
+                          areInIncreasingOrder: byDate(newestFirst: true)),
+            SelectionSort(id: "date-asc", name: "Date: Oldest First",
+                          areInIncreasingOrder: byDate(newestFirst: false)),
+        ]
     }
 
     private func pickerRow(label: String, value: String) -> some View {
@@ -214,6 +257,9 @@ struct SearchField: View {
 
     @Binding var text: String
     var prompt: String
+    /// Draws as a floating capsule over the content rather than a filled
+    /// rectangle sitting inside a bar of its own.
+    var floating = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -230,10 +276,30 @@ struct SearchField: View {
                 .buttonStyle(.plain)
             }
         }
-        .font(.subheadline)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color(.tertiarySystemFill))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .font(floating ? .body : .subheadline)
+        .padding(.horizontal, floating ? 16 : 10)
+        .padding(.vertical, floating ? 12 : 8)
+        .modifier(SearchFieldBackground(floating: floating))
+    }
+}
+
+/// The two backgrounds a `SearchField` can wear.
+///
+/// Split out because the floating one is the system's own glass capsule, which
+/// has to be applied as a whole - `glassEffect` draws the shape itself rather
+/// than filling a `background`, so the two cannot share one code path.
+private struct SearchFieldBackground: ViewModifier {
+
+    let floating: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if floating {
+            content.glassPill(interactive: true)
+        } else {
+            content
+                .background(Color(.tertiarySystemFill))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
     }
 }
