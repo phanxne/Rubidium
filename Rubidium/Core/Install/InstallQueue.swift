@@ -248,6 +248,9 @@ final class InstallQueue: ObservableObject {
         case .failed(let message):
             fail(entry, message)
             return nil
+        case .cancelled:
+            fail(entry, "The download was stopped.")
+            return nil
         case .downloading:
             fail(entry, "The download did not finish.")
             return nil

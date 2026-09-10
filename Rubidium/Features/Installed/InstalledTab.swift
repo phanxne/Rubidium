@@ -346,8 +346,12 @@ struct InstalledTab: View {
                 // One failed download should not silently drag the rest of a
                 // batch along behind it.
                 updateQueue.removeAll()
+            case .cancelled:
+                // The user stopped it. Nothing to report, but the rest of the
+                // batch is no longer what they asked for either.
+                updateQueue.removeAll()
             case .downloading:
-                break // download(…) only returns once finished or failed.
+                break // download(…) only returns once terminal.
             }
         }
     }
@@ -674,8 +678,10 @@ struct InstalledAppDetailView: View {
                 pendingSwitchSign = item
             case .failed(let message):
                 switchError = message
+            case .cancelled:
+                break
             case .downloading:
-                break // download(…) only returns once finished or failed.
+                break // download(…) only returns once terminal.
             }
         }
     }

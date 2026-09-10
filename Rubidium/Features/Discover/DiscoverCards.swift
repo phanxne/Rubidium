@@ -139,13 +139,6 @@ struct AppGetButton: View {
                 guard !RailPagingState.shared.isPaging else { return }
                 downloader.cancel(job)
             }
-        } else if let job = activeJob, case .failed = job.state {
-            Button { download() } label: {
-                Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
-                    .font(.title3)
-                    .foregroundStyle(.red)
-            }
-            .buttonStyle(.borderless)
         } else if version != nil {
             Button { beginGet() } label: {
                 Text("Get")
@@ -183,6 +176,9 @@ struct AppGetButton: View {
                                                   version: version,
                                                   sourceName: sourceName,
                                                   into: library)
+            // A cancellation says nothing the user does not already know -
+            // they stopped it themselves a second ago - and the button has
+            // already gone back to Get.
             if case .failed(let message) = state {
                 errorMessage = message
             }

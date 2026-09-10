@@ -11,7 +11,6 @@ struct AppDetailView: View {
 
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var downloader: AppDownloader
-    @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var tweakCatalog: TweakCatalogStore
     @EnvironmentObject private var tweaks: TweakStore
     @EnvironmentObject private var appMetadata: AppCategoryStore
@@ -31,7 +30,6 @@ struct AppDetailView: View {
     private let subtitleTimer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
     @State private var isDescriptionExpanded = false
     @State private var isWhatsNewExpanded = false
-    @State private var pendingSign: LibraryItem?
     @State private var errorMessage: String?
 
     @State private var isInstallingModified = false
@@ -62,9 +60,8 @@ struct AppDetailView: View {
     ///
     /// Scoped to *this* listing rather than to the bundle identifier: one
     /// identifier covers dozens of separately curated mods, so matching on it
-    /// alone would put a Sign button on this page over some other curator's
-    /// file, and hide the Get button that is the only way to actually fetch
-    /// this one.
+    /// alone would hand some other curator's file to the "install with mods"
+    /// flow instead of this listing's own.
     ///
     /// Within the listing it still prefers an exact version match but falls
     /// back to any build of it: the repository's declared version and the IPA's
@@ -150,9 +147,6 @@ struct AppDetailView: View {
                 ShareButton(item: shareText)
                     .tint(.primary)
             }
-        }
-        .sheet(item: $pendingSign) { item in
-            PrepareSignSheet(item: item)
         }
         .sheet(isPresented: $isPickingVariant) {
             ModPickerSheet(bundleIdentifier: app.bundleIdentifier,
@@ -345,15 +339,7 @@ struct AppDetailView: View {
 
     @ViewBuilder private var headerTrailingControl: some View {
         if let job = activeJob, job.state == .downloading {
-            // The one screen that shows a time remaining beside the ring.
-            GetProgressRing(fraction: job.fraction,
-                            secondsRemaining: job.estimatedSecondsRemaining,
-                            onStop: { downloader.cancel(job) },
-                            diameter: 30)
-        } else if let existing = existingDownload {
-            storeButton(title: "Sign", enabled: !certificates.certificates.isEmpty) {
-                pendingSign = existing
-            }
+            GetProgressRing(fraction: job.fraction, onStop: { downloader.cancel(job) })
         } else {
             storeButton(title: "Get", enabled: version != nil) {
                 beginGet()
@@ -630,8 +616,6 @@ struct AppDetailView: View {
     /// pays the spacing on either side of it - visible as an unexplained gap
     /// above the stat strip.
     private var hasActionDetails: Bool {
-        if let job = activeJob, case .failed = job.state { return true }
-        if existingDownload != nil { return true }
         if let version, !version.isCompatibleWithCurrentDevice { return true }
         return app.isPatreonGated
     }
@@ -646,13 +630,7 @@ struct AppDetailView: View {
 
     private var actionDetailsContent: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if existingDownload != nil {
-                Text(certificates.certificates.isEmpty
-                     ? "Import a certificate in Settings before signing."
-                     : "Already in your Library as an unsigned original.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if let version, !version.isCompatibleWithCurrentDevice {
+            if let version, !version.isCompatibleWithCurrentDevice {
                 Label(compatibilityMessage(version), systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
@@ -661,12 +639,6 @@ struct AppDetailView: View {
                    + "so the download will fail unless the link is public.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-
-            if let job = activeJob, case .failed(let message) = job.state {
-                Label(message, systemImage: "xmark.octagon.fill")
-                    .font(.caption)
-                    .foregroundStyle(.red)
             }
         }
     }
@@ -918,8 +890,10 @@ struct AppDetailView: View {
                         itemID = libraryItemID
                     case .failed(let message):
                         throw ModInstallError.downloadFailed(message)
+                    case .cancelled:
+                        return
                     case .downloading:
-                        return // AppDownloader.download only returns once finished/failed.
+                        return // AppDownloader.download only returns once terminal.
                     }
                 }
 

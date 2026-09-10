@@ -24,7 +24,6 @@ enum AppDownloadError: LocalizedError {
     case httpStatus(Int)
     case notAnIPA
     case cancelled
-    case interrupted
 
     var errorDescription: String? {
         switch self {
@@ -37,8 +36,6 @@ enum AppDownloadError: LocalizedError {
             return "The downloaded file is not a valid IPA."
         case .cancelled:
             return "Download cancelled."
-        case .interrupted:
-            return "The download was interrupted. Tap Get again to resume it."
         }
     }
 }
@@ -49,10 +46,18 @@ enum AppDownloadError: LocalizedError {
 final class AppDownloader: ObservableObject {
 
     struct Job: Identifiable, Equatable {
+        /// A job is only ever one of these, and only `downloading` is ever
+        /// rendered. The other three exist to answer the caller that is
+        /// awaiting `download(...)`; the job itself is dropped the moment it
+        /// reaches one of them, so a row shows Get again rather than a
+        /// lingering failure or a "downloaded" state of its own.
         enum State: Equatable {
             case downloading
             case finished(libraryItemID: UUID)
             case failed(String)
+            /// The user stopped it. Distinct from `failed` because there is
+            /// nothing to tell them: they did it deliberately a moment ago.
+            case cancelled
         }
 
         let id: UUID
@@ -67,20 +72,6 @@ final class AppDownloader: ObservableObject {
         /// the byte counts to turn them into a time.
         var startedAt = Date()
 
-        /// Seconds left at the average rate so far, or nil while there is not
-        /// yet enough of a transfer to divide by.
-        ///
-        /// Averaged rather than instantaneous on purpose: a per-callback rate
-        /// swings wildly enough that the label would flicker between numbers
-        /// that are each individually plausible and collectively useless.
-        var estimatedSecondsRemaining: TimeInterval? {
-            guard bytesExpected > 0, bytesWritten > 0 else { return nil }
-            let elapsed = Date().timeIntervalSince(startedAt)
-            guard elapsed > 1 else { return nil }
-            let rate = Double(bytesWritten) / elapsed
-            guard rate > 0 else { return nil }
-            return Double(bytesExpected - bytesWritten) / rate
-        }
     }
 
     @Published private(set) var jobs: [Job] = []
@@ -154,11 +145,13 @@ final class AppDownloader: ObservableObject {
                 jobs.append(job(from: record, state: .downloading))
                 finish(record.id, result: .success(record.fileURL))
             } else if FileManager.default.fileExists(atPath: record.resumeDataURL.path) {
-                // Interrupted with enough state to pick up mid-file. Left for
-                // the user to restart, so a launch never spends their data
-                // without being asked.
-                jobs.append(job(from: record,
-                                state: .failed(AppDownloadError.interrupted.localizedDescription)))
+                // Interrupted with enough state to pick up mid-file, so pick
+                // it up. Presenting this as a state the user has to clear was
+                // the wrong call: they asked for a download, the bytes are
+                // half here, and resuming spends less of their data than
+                // making them start again would.
+                jobs.append(job(from: record, state: .downloading))
+                session.start(record)
             } else {
                 discard(record.id)
             }
@@ -232,8 +225,12 @@ final class AppDownloader: ObservableObject {
         }
     }
 
+    /// Stops a transfer, and forgets it immediately rather than waiting for
+    /// the session's callback: the button under the user's finger has to go
+    /// back to Get on the tap that stopped it, not a beat later.
     func cancel(_ job: Job) {
         session.cancel(job.id)
+        jobs.removeAll { $0.id == job.id }
     }
 
     func dismiss(_ job: Job) {
@@ -241,12 +238,7 @@ final class AppDownloader: ObservableObject {
     }
 
     func clearFinished() {
-        // Interrupted jobs are kept: they carry the resume data, and dropping
-        // the row is how a half-downloaded 400MB file becomes invisible.
-        jobs.removeAll { job in
-            guard job.state != .downloading else { return false }
-            return !isResumable(job.id)
-        }
+        jobs.removeAll { $0.state != .downloading }
     }
 
     private func isResumable(_ id: UUID) -> Bool {
@@ -274,21 +266,22 @@ final class AppDownloader: ObservableObject {
         case .success(let file):
             state = fileAway(record, file: file)
         case .failure(let error):
-            let code = (error as NSError).code
-            if code == NSURLErrorCancelled {
-                state = .failed(AppDownloadError.cancelled.localizedDescription)
-            } else if FileManager.default.fileExists(atPath: record.resumeDataURL.path) {
-                state = .failed(AppDownloadError.interrupted.localizedDescription)
-            } else {
-                state = .failed(error.localizedDescription)
-            }
+            state = (error as NSError).code == NSURLErrorCancelled
+                ? .cancelled
+                : .failed(error.localizedDescription)
         }
 
-        update(id) { $0.state = state }
+        // Every terminal state ends the job rather than becoming one. A row
+        // has exactly two appearances - Get, or this download in progress -
+        // and a finished, failed or cancelled transfer is not in progress.
+        jobs.removeAll { $0.id == id }
 
         // A record only stops being needed once nothing can be resumed from
-        // it: either it was filed away, or its resume data is gone too.
-        if case .finished = state {
+        // it: either it was filed away, or its resume data is gone too. A
+        // cancellation is deliberate, so its partial file goes as well.
+        if case .cancelled = state {
+            discard(id)
+        } else if case .finished = state {
             discard(id)
         } else if !isResumable(id) {
             discard(id)
