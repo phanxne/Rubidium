@@ -19,6 +19,7 @@ struct InstallationSettingsView: View {
         List {
             explanation
             certificateSection
+            trustSection
 
             Section {
                 NavigationLink {
@@ -45,8 +46,54 @@ struct InstallationSettingsView: View {
     private var explanation: some View {
         Section {
             Text("Installing on-device uses `itms-services://`, which is handled by iOS itself "
-               + "and requires HTTPS from a publicly trusted certificate. Apps cannot add roots "
-               + "to the system trust store, so a self-signed certificate cannot work here.")
+               + "and requires HTTPS from a hostname this device can verify. Rubidium serves "
+               + "installs from backloop.dev, whose DNS points back at this device.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// The one-time trust install.
+    ///
+    /// Unavoidable, and worth spelling out rather than hiding behind a single
+    /// button: a certificate installed from Safari lands on the device switched
+    /// off, and the second step - the one under Certificate Trust Settings -
+    /// is the one people miss and then spend an evening debugging, because iOS
+    /// reports the resulting failure as the same "Unable to Install" alert as
+    /// everything else.
+    private var trustSection: some View {
+        Section {
+            Link(destination: tls.trustInstallURL) {
+                Label("Install certificate", systemImage: "arrow.down.circle.fill")
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                step(1, "Tap Install certificate. Safari downloads a profile.")
+                step(2, "Settings › Profile Downloaded › Install.")
+                step(3, "Settings › General › About › Certificate Trust Settings, "
+                      + "and switch on backloop.dev.")
+            }
+            .padding(.vertical, 2)
+        } header: {
+            Text("Trust on this device")
+        } footer: {
+            Text("backloop.dev published a publicly trusted certificate until September 2026, "
+               + "which needed none of this. It cannot any more: publishing a certificate means "
+               + "publishing its key, and an authority must revoke a certificate whose key is "
+               + "public. What it publishes now is self-signed, so this device has to be told "
+               + "to trust it once.\n\nRun the diagnostics below afterwards - the handshake "
+               + "check is what actually proves it worked.")
+        }
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(number)")
+                .font(.caption2.bold())
+                .foregroundStyle(.white)
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(AnyShapeStyle(.tint)))
+            Text(text)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
@@ -82,10 +129,9 @@ struct InstallationSettingsView: View {
         } header: {
             Text("TLS certificate")
         } footer: {
-            Text("Rubidium serves installs from backloop.dev, a public certificate for a domain "
-               + "whose DNS points back at this device. It is fetched automatically and renewed "
-               + "before it expires - there is nothing to buy, own or configure.\n\nThis is "
-               + "unrelated to the signing certificate in Settings › Certificates.")
+            Text("Fetched automatically and replaced before it expires - there is nothing to "
+               + "buy, own or point at anything.\n\nThis is unrelated to the signing "
+               + "certificate in Settings › Certificates.")
         }
     }
 

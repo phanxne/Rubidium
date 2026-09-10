@@ -2,26 +2,48 @@
 //  BackloopProvisioner.swift
 //  Rubidium
 //
-//  One-tap setup for the install server's TLS certificate.
+//  Setup for the install server's TLS certificate.
 //
-//  itms-services is handled by iOS's own installer, which requires HTTPS from a
-//  certificate the system root store already trusts. Historically that meant the
-//  user had to own a domain, point its A record at 127.0.0.1, and renew a
-//  certificate for it every 90 days - a wall that stopped most people before
-//  their first install.
+//  itms-services is handled by iOS's own installer, which requires HTTPS. The
+//  hostname therefore has to be a real one that resolves to this device, and
+//  backloop.dev is that: every subdomain of it resolves to 127.0.0.1 and ::1,
+//  publicly, for free, with nothing to own or configure. That half still works
+//  and is not going anywhere.
 //
-//  backloop.dev removes the wall. It is a public service that publishes a real
-//  Let's Encrypt certificate for `*.backloop.dev` together with its private key,
-//  and points every subdomain's A record at 127.0.0.1. Fetching that pair gives
-//  the local server a genuinely trusted identity for a hostname that resolves
-//  straight back to this device, with nothing for the user to own or configure.
-//  This is the same arrangement Feather uses.
+//  The certificate half changed under us on 4 September 2026.
 //
-//  The private key being public is the point, not an oversight: possessing it
-//  only lets someone serve `*.backloop.dev`, and that name resolves to loopback,
-//  so the only thing it can impersonate is a server on the attacker's own
-//  device. Nothing about the *signed app* depends on this key - it protects the
-//  transfer from Rubidium to the iOS installer across localhost, and no further.
+//  What backloop.dev used to publish was a real Let's Encrypt wildcard for
+//  `*.backloop.dev` together with its private key, which meant an install
+//  needed no setup at all: the certificate was already trusted by every device
+//  on earth. That model is dead and cannot be revived by anyone. Publishing a
+//  certificate means publishing its key, a publicly trusted certificate whose
+//  key is published is by definition compromised, and CA/Browser Forum
+//  Baseline Requirements 4.9.1.1 obliges the authority to revoke it within 24
+//  hours. Roughly 350 certificates were issued and revoked over the project's
+//  life; the last one lasted nine hours, the domain was blocklisted the day
+//  after, a commercial replacement lasted two days, and the service stopped.
+//
+//  So there are now three certificates at that domain and only one of them is
+//  usable:
+//
+//  - `/public/pack.json` - self-signed, published with its key, valid to
+//    September 2036. What this file fetches.
+//  - `/pack.json` - the last publicly trusted one. Still answers 200, which is
+//    exactly why it is worth naming here: it was revoked on 31 July 2026 and
+//    expires on 29 October 2026. Never fetch it.
+//  - The individual PEM files this code used to download
+//    (`backloop.dev-cert.crt`, `backloop.dev-key.part1.pem` and friends) are
+//    gone and return 404. That is what broke.
+//
+//  Self-signed means the one-time cost the old model avoided is now real: iOS
+//  will not trust this certificate until the user installs it and turns it on
+//  under Certificate Trust Settings. See `installURL`.
+//
+//  The published private key is still not a secret worth keeping. It only lets
+//  someone serve `*.backloop.dev`, a name that resolves to loopback, so the
+//  only thing it can impersonate is a server on the attacker's own device.
+//  Nothing about the *signed app* depends on it: it protects the transfer from
+//  Rubidium to the iOS installer across localhost, and no further.
 //
 
 import Foundation
@@ -37,7 +59,7 @@ enum BackloopError: LocalizedError {
             return "Could not reach backloop.dev: \(detail)"
         case .malformedResponse:
             return "backloop.dev returned something that is not a certificate. "
-                 + "The service may have changed. Try again later."
+                 + "The service may have changed again. Try again later."
         case .conversionFailed(let code):
             let detail = String(cString: rubidium_zsign_error_string(code))
             return "The downloaded certificate could not be prepared: \(detail)."
@@ -63,30 +85,37 @@ enum BackloopProvisioner {
     /// which matters because iOS caches DNS.
     static let hostname = "rubidium.backloop.dev"
 
-    private static let base = "https://backloop.dev/"
+    /// The self-signed pack. Note the `/public/` prefix: the same filename one
+    /// level up is the revoked publicly trusted certificate, and it still
+    /// answers 200.
+    private static let packURL = URL(string: "https://backloop.dev/public/pack.json")!
 
-    /// The key is published in two halves. backloop.dev split it in December
-    /// 2024 after an automated secret scanner found the single-file version and
-    /// had the certificate revoked; joining them here is what the service
-    /// documents, not a workaround.
-    private static let keyParts = ["backloop.dev-key.part1.pem",
-                                   "backloop.dev-key.part2.pem"]
-    private static let certPath = "backloop.dev-cert.crt"
-    private static let caPath   = "backloop.dev-ca.crt"
+    /// Where the user installs the certificate so iOS will trust it.
+    ///
+    /// Opening this in Safari downloads a configuration profile; installing it
+    /// puts the certificate on the device, and it then has to be switched on
+    /// under Settings › General › About › Certificate Trust Settings. Both
+    /// steps are needed, and neither can be done by an app on the user's
+    /// behalf - `SecTrustSettingsSetTrustSettings` is macOS-only.
+    static let installURL = URL(string: "https://backloop.dev/public/backloop.dev-cert.crt")!
 
     /// Downloads the current certificate and packs it into a p12.
     static func fetch() async throws -> BackloopIdentity {
-        async let certText = text(certPath)
-        async let caText   = optionalText(caPath)
-        async let part1    = text(keyParts[0])
-        async let part2    = text(keyParts[1])
+        let pack = try await downloadPack()
 
-        let certificate = try await certText
-        let key = try await part1 + part2
-        let chain = await caText
+        // The key is published in two halves. backloop.dev split it after an
+        // automated secret scanner found the single-file version and had the
+        // certificate revoked; joining them is what the service documents, not
+        // a workaround. (It did not save that certificate either - the last
+        // two were revoked with the split in place - but the format stayed.)
+        //
+        // `key11` also exists in the JSON and is a decoy reading "XXXXXX DUMMY
+        // STRING XXXXXXX". Reading the halves by name rather than by position
+        // is what keeps it out.
+        let key = pack.key1 + pack.key2
 
-        guard certificate.contains("-----BEGIN CERTIFICATE-----"),
-              key.contains("-----BEGIN") else {
+        guard pack.cert.contains("-----BEGIN CERTIFICATE-----"),
+              key.contains("-----BEGIN"), key.contains("-----END") else {
             throw BackloopError.malformedResponse
         }
 
@@ -94,7 +123,13 @@ enum BackloopProvisioner {
         // SecPKCS12Import is markedly less reliable with an empty one, so the
         // bundle gets a fixed passphrase that never leaves this device.
         let password = "rubidium"
-        let p12 = try packPKCS12(certificate: certificate,
+
+        // Self-signed, so `ca` is the leaf again rather than an issuer above
+        // it. Passing it as a chain would put the same certificate in the
+        // bundle twice.
+        let chain = pack.ca == pack.cert ? nil : pack.ca
+
+        let p12 = try packPKCS12(certificate: pack.cert,
                                  key: key,
                                  chain: chain,
                                  password: password)
@@ -102,44 +137,71 @@ enum BackloopProvisioner {
         return BackloopIdentity(p12Data: p12,
                                 password: password,
                                 hostname: hostname,
-                                expiresAt: expiry(ofPEMCertificate: certificate))
+                                // The pack states its own expiry; reading the
+                                // PEM is the fallback for a pack that stops
+                                // carrying `info`.
+                                expiresAt: pack.expiresAt ?? expiry(ofPEMCertificate: pack.cert))
     }
 
     // MARK: Downloading
 
-    private static func text(_ path: String) async throws -> String {
-        guard let url = URL(string: base + path) else {
-            throw BackloopError.malformedResponse
+    private struct Pack: Decodable {
+        let cert: String
+        let ca: String
+        let key1: String
+        let key2: String
+        let expiresAt: Date?
+
+        private struct Info: Decodable {
+            let notAfter: String?
         }
 
-        var request = URLRequest(url: url)
-        // The live certificate observed here is valid for over a year, not
-        // "roughly weekly" as an earlier version of this comment claimed -
-        // but a revoked or replaced certificate still must not be served
-        // from a stale local cache, so the policy stays.
+        private enum CodingKeys: String, CodingKey {
+            case cert, ca, key1, key2, info
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            cert = try container.decode(String.self, forKey: .cert)
+            ca = (try? container.decode(String.self, forKey: .ca)) ?? cert
+            key1 = try container.decode(String.self, forKey: .key1)
+            key2 = try container.decode(String.self, forKey: .key2)
+
+            let info = try? container.decode(Info.self, forKey: .info)
+            expiresAt = info?.notAfter.flatMap(Pack.formatter.date(from:))
+        }
+
+        /// "2036-09-04T08:27:39.000Z".
+        private static let formatter: ISO8601DateFormatter = {
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return formatter
+        }()
+    }
+
+    private static func downloadPack() async throws -> Pack {
+        var request = URLRequest(url: packURL)
+        // A replaced certificate must not be served from a stale local cache.
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 20
 
+        let data: Data
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (body, response) = try await URLSession.shared.data(for: request)
             if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                throw BackloopError.downloadFailed("HTTP \(http.statusCode) for \(path)")
+                throw BackloopError.downloadFailed("HTTP \(http.statusCode)")
             }
-            guard let string = String(data: data, encoding: .utf8) else {
-                throw BackloopError.malformedResponse
-            }
-            return string
+            data = body
         } catch let error as BackloopError {
             throw error
         } catch {
             throw BackloopError.downloadFailed(error.localizedDescription)
         }
-    }
 
-    /// The intermediate chain improves the handshake but is not worth failing
-    /// the whole setup over.
-    private static func optionalText(_ path: String) async -> String? {
-        try? await text(path)
+        guard let pack = try? JSONDecoder().decode(Pack.self, from: data) else {
+            throw BackloopError.malformedResponse
+        }
+        return pack
     }
 
     // MARK: Packing

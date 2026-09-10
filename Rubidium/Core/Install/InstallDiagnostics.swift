@@ -198,10 +198,12 @@ final class InstallDiagnostics: ObservableObject {
                 title: "TLS handshake",
                 outcome: .failed(
                     detail: error.localizedDescription,
-                    advice: "The certificate was rejected for this hostname. Check that it is "
-                          + "issued by a publicly trusted CA, that it covers \(hostname) exactly, "
-                          + "that it has not expired, and that the .p12 includes any "
-                          + "intermediate certificates."))
+                    advice: "The certificate was rejected for this hostname. Almost always "
+                          + "this means it has not been trusted on this device yet: install it "
+                          + "from Settings › Installation, then switch it on under Settings › "
+                          + "General › About › Certificate Trust Settings. Both steps are "
+                          + "needed. If it is already on, check that the certificate covers "
+                          + "\(hostname) and has not expired."))
         }
     }
 

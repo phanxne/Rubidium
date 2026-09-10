@@ -5,17 +5,19 @@
 //  The TLS certificate the local install server presents.
 //
 //  This is NOT the signing certificate. It exists for one reason: itms-services
-//  is handled by iOS's own installer process, which requires HTTPS and trusts
-//  only the system root store. An app cannot add roots to that store
-//  (SecTrustSettingsSetTrustSettings is macOS-only) and the installer ignores
-//  user-installed configuration profiles, so a self-signed certificate cannot
-//  work no matter how it is presented.
+//  is handled by iOS's own installer process, which requires HTTPS from a
+//  hostname the device can both resolve and verify.
 //
-//  The workable arrangement is a genuinely CA-signed certificate for a real
-//  domain whose public DNS A record points at 127.0.0.1. Rubidium uses
-//  backloop.dev for this - see BackloopProvisioner - and nothing else. There is
-//  no certificate to choose, import or configure: the store fetches the shared
-//  identity on demand and keeps it current.
+//  The hostname comes from backloop.dev, whose every subdomain resolves to
+//  127.0.0.1. The certificate used to come from there too, already trusted by
+//  every device on earth, which made this whole screen a formality. That is
+//  over - see BackloopProvisioner for why it cannot be brought back - and what
+//  the domain publishes now is self-signed.
+//
+//  Which means the trust step is real, and the user has to take it: an app
+//  cannot add anything to the system trust store, because
+//  SecTrustSettingsSetTrustSettings is macOS-only. `trustInstallURL` is where
+//  they take it, once per device.
 //
 
 import Foundation
@@ -116,14 +118,22 @@ final class TLSIdentityStore: ObservableObject {
 
     var isConfigured: Bool { commonName != nil }
 
+    /// Where the user installs the certificate so iOS will trust it.
+    ///
+    /// Not tracked as a "done" flag anywhere: whether the device actually
+    /// trusts the certificate is a fact about the device, and asking the user
+    /// to tell us is both unreliable and unnecessary when the diagnostics'
+    /// handshake check answers it for real.
+    var trustInstallURL: URL { BackloopProvisioner.installURL }
+
     // MARK: Provisioning
 
     /// Fetches the shared backloop.dev certificate and stores it.
     ///
     /// This is the only way an identity gets here. The hostname it serves
-    /// already resolves to 127.0.0.1 for everyone and the certificate is
-    /// publicly trusted, so there is nothing for the user to own, buy or
-    /// configure - and correspondingly nothing to get wrong.
+    /// already resolves to 127.0.0.1 for everyone, so there is still nothing
+    /// to own, buy or point at anything - only the one-time trust install that
+    /// a self-signed certificate cannot avoid.
     @discardableResult
     func adoptSharedCertificate() async throws -> String {
         let backloop = try await BackloopProvisioner.fetch()
