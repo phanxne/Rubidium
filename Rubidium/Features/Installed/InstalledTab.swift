@@ -24,6 +24,7 @@ struct InstalledTab: View {
     @State private var activeJob: InstallJob?
     @State private var searchText = ""
     @State private var showingRollover = false
+    @State private var showingQueue = false
 
     /// Recomputed on appear and whenever either side of the comparison moves,
     /// rather than per body pass: finding updates means walking the whole
@@ -61,6 +62,7 @@ struct InstalledTab: View {
             .navigationTitle("Installed")
             .toolbar { rolloverButton }
             .background(rolloverLink)
+            .background(queueLink)
             .sheet(item: $activeJob) { job in
                 InstallSheet(job: job)
             }
@@ -159,14 +161,16 @@ struct InstalledTab: View {
                                 Button("Update All") { beginUpdateAll(visibleUpdates) }
                                     .font(.caption.weight(.semibold))
                                     .textCase(nil)
-                                    .disabled(isUpdating)
+                                    .disabled(isUpdating || queue.isRunning)
                             }
                         }
                     } footer: {
                         Text("A newer build is listed by the repository this was installed from. "
-                           + "Updating downloads it and re-opens the signing sheet, which is "
-                           + "where the certificate is confirmed - so a batch still stops at "
-                           + "each app.")
+                           + "Updating one re-opens the signing sheet for it. Update All runs "
+                           + "them through the queue instead: the certificate is chosen once, "
+                           + "then every download and every signature happens on its own, and "
+                           + "the only thing left per app is the install prompt iOS puts on "
+                           + "your home screen.")
                     }
                 }
 
@@ -255,17 +259,37 @@ struct InstalledTab: View {
         preparingUpdate != nil || pendingUpdateSign != nil
     }
 
-    /// Runs the pending updates one after another, each stopping at its own
-    /// signing sheet.
+    /// Hands every pending update to the install queue.
     ///
-    /// The App Store can update everything on one tap because it is not
-    /// re-signing anything. Here every app needs a certificate confirmed, so
-    /// what is batched is the slow, unattended half - the downloads - while
-    /// the decision stays per app.
+    /// This used to walk the list one at a time, opening a full signing sheet
+    /// for each - which meant a twelve-app update was twelve certificate
+    /// pickers answered identically, and any one of them dismissed by accident
+    /// silently abandoned the rest of the batch.
+    ///
+    /// The queue asks for the certificate once. Downloading and signing then
+    /// need nobody, which is the slow nine tenths of the work. What genuinely
+    /// cannot be batched is the last step: `itms-services://` hands each app
+    /// to the system installer, and the user has to confirm that prompt on
+    /// their home screen. So this is not unattended - it is one decision plus
+    /// N confirmations instead of N decisions plus N confirmations.
     private func beginUpdateAll(_ pending: [AvailableUpdate]) {
         guard !pending.isEmpty else { return }
-        updateQueue = Array(pending.dropFirst())
-        beginUpdate(pending[0])
+        queue.replace(with: pending.map { update in
+            QueuedInstall(displayName: update.installed.displayName,
+                          bundleIdentifier: update.installed.bundleIdentifier,
+                          origin: .update(update.installed, update.build, update.newVersion))
+        })
+        showingQueue = true
+    }
+
+    /// `navigationDestination` is iOS 16; this is its iOS 15 equivalent.
+    private var queueLink: some View {
+        NavigationLink(isActive: $showingQueue) {
+            InstallQueueView()
+        } label: {
+            EmptyView()
+        }
+        .opacity(0)
     }
 
     /// Continues the batch, but only if the last one actually landed.

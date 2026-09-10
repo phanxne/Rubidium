@@ -33,6 +33,12 @@ struct QueuedInstall: Identifiable {
         /// certificate. Re-downloads its original if the Library no longer has
         /// one.
         case resign(InstalledApp)
+        /// A newer build of something already installed. Downloads like a
+        /// build and keeps its identifier like a re-sign - iOS decides
+        /// "update" versus "second copy" purely on the bundle identifier, so
+        /// letting this one be randomised would leave two of the app on the
+        /// home screen and neither of them updated.
+        case update(InstalledApp, BrowseApp, AltAppVersion)
     }
 
     enum State: Equatable {
@@ -174,6 +180,11 @@ final class InstallQueue: ObservableObject {
                                                   version: version, context: context) else { return }
             item = downloaded
 
+        case .update(_, let listing, let version):
+            guard let downloaded = await download(entry, listing: listing,
+                                                  version: version, context: context) else { return }
+            item = downloaded
+
         case .resign(let app):
             if let id = app.libraryItemID,
                let existing = context.install.library.item(id: id),
@@ -192,11 +203,14 @@ final class InstallQueue: ObservableObject {
         // Sign and install
         // ------------------------------------------------------------------
         var options = context.options.options(forBundleIdentifier: entry.bundleIdentifier)
-        if case .resign(let app) = entry.origin {
-            // Keep the identifier stable, or iOS installs a second copy
-            // alongside the existing app instead of updating it.
+        // Keep the identifier stable, or iOS installs a second copy alongside
+        // the existing app instead of replacing it.
+        switch entry.origin {
+        case .resign(let app), .update(let app, _, _):
             options.bundleIdentifier = app.bundleIdentifier
             options.randomizeBundleIdentifier = false
+        case .build, .original:
+            break
         }
 
         set(entry, .signing, detail: "Signing with \(certificate.name)")

@@ -38,6 +38,7 @@ struct RubidiumApp: App {
     @StateObject private var tweakCatalog = TweakCatalogStore()
     @StateObject private var appCategories = AppCategoryStore()
     @StateObject private var signingOptions = SigningOptionsStore()
+    @StateObject private var installChoices = InstallChoiceStore()
     // Takes its dependencies per call rather than at init, so no ordering
     // relationship exists between these stores.
     @StateObject private var installer = InstallCoordinator()
@@ -72,6 +73,7 @@ struct RubidiumApp: App {
                 .environmentObject(tweakCatalog)
                 .environmentObject(appCategories)
                 .environmentObject(signingOptions)
+                .environmentObject(installChoices)
                 .environment(\.managedObjectContext, CoreDataStack.shared.viewContext)
                 .accented(by: theme)
                 .task {

@@ -48,8 +48,35 @@ struct ModGroup: Identifiable, Hashable {
     var id: String { "\(repoName)\u{0}\(name)" }
     var latest: ModBuild? { builds.first }
 
+    /// The build to open the picker on.
+    ///
+    /// Newest compatible, but a release build in preference to a pre-release
+    /// one even when the pre-release is newer - which it nearly always is,
+    /// since that is what a beta is for. Collapsing an app's beta channel into
+    /// the app (see `SourceStore.canonicalIdentifier`) is what put both in
+    /// this one list, and it would be a poor trade if the side effect were
+    /// that everyone got handed a beta by default.
+    ///
+    /// Betas stay one tap away in the version list, which is where opting into
+    /// one belongs.
+    var defaultBuild: ModBuild? {
+        let compatible = builds.filter { $0.version.isCompatibleWithCurrentDevice }
+        let pool = compatible.isEmpty ? builds : compatible
+        return pool.first(where: \.isReleaseChannel) ?? pool.first
+    }
+
     static func == (lhs: ModGroup, rhs: ModGroup) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+extension ModBuild {
+
+    /// Whether this build was published under the app's own identifier rather
+    /// than a channel suffix of it.
+    var isReleaseChannel: Bool {
+        let identifier = listing.app.bundleIdentifier
+        return SourceStore.canonicalIdentifier(identifier) == identifier
+    }
 }
 
 enum ModCatalog {

@@ -178,7 +178,40 @@ final class SourceStore: ObservableObject {
         sources.first { $0.id == id }
     }
 
-    /// Every build carrying this bundle identifier, across every repository.
+    /// Release-channel suffixes a repository appends to an app's own
+    /// identifier. Only these: a suffix that names a *product* - "lite",
+    /// "pro", "free" - is a different app with its own price and its own
+    /// features, and folding those together would hide one behind the other.
+    private static let channelSuffixes: Set<String> = [
+        "beta", "alpha", "dev", "debug", "nightly", "canary",
+        "preview", "staging", "testflight", "inhouse", "internal",
+    ]
+
+    /// The identifier of the app a build belongs to, rather than of the
+    /// channel it was published on.
+    ///
+    /// `com.rileytestut.AltStore.Beta` and `com.rileytestut.AltStore` are one
+    /// app, and listing them as two rows called "AltStore" is the duplicate
+    /// people actually see - it is the marquee apps that ship betas, so it is
+    /// the top of the list that looks broken.
+    ///
+    /// Stacked suffixes resolve too: `com.rileytestut.Delta.Lite.Beta` becomes
+    /// `com.rileytestut.Delta.Lite`, which is its own app and stays that way.
+    nonisolated static func canonicalIdentifier(_ bundleIdentifier: String) -> String {
+        var components = bundleIdentifier.split(separator: ".", omittingEmptySubsequences: false)
+        // Never strip down to nothing: an identifier that is only a channel
+        // word is not one this can improve on.
+        while components.count > 2,
+              let last = components.last,
+              channelSuffixes.contains(last.lowercased()) {
+            components.removeLast()
+        }
+        return components.joined(separator: ".")
+    }
+
+    /// Every build of this app, across every repository - including the ones
+    /// published under a channel suffix, which is what puts an app's beta on
+    /// the app's own page rather than on a second page of its own.
     ///
     /// `aggregatedApps` deliberately collapses these down to one entry for
     /// browsing, but they are not redundant copies: a single bundle
@@ -186,7 +219,8 @@ final class SourceStore: ObservableObject {
     /// injected tweaks, different curators) each with their own versions.
     /// The detail page uses this to show what the collapse hid.
     func builds(forBundleIdentifier bundleIdentifier: String) -> [BrowseApp] {
-        apps.filter { $0.app.bundleIdentifier == bundleIdentifier }
+        let canonical = Self.canonicalIdentifier(bundleIdentifier)
+        return apps.filter { Self.canonicalIdentifier($0.app.bundleIdentifier) == canonical }
     }
 
     /// The apps repositories themselves nominate as featured, in the order
@@ -259,11 +293,23 @@ final class SourceStore: ObservableObject {
         var newest: [String: BrowseApp] = [:]
 
         for candidate in apps {
-            let key = candidate.app.bundleIdentifier
+            let key = Self.canonicalIdentifier(candidate.app.bundleIdentifier)
             guard let existing = newest[key] else {
                 newest[key] = candidate
                 continue
             }
+
+            // A release build represents the app even when a beta of it is
+            // newer, which it usually is - that is what a beta is. Betas are
+            // still reachable: `builds(forBundleIdentifier:)` collects the
+            // whole family, so they appear in the app's own picker.
+            let candidateIsRelease = candidate.app.bundleIdentifier == key
+            let existingIsRelease = existing.app.bundleIdentifier == key
+            if candidateIsRelease != existingIsRelease {
+                if candidateIsRelease { newest[key] = candidate }
+                continue
+            }
+
             if Self.isNewer(candidate, than: existing) {
                 newest[key] = candidate
             }

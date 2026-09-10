@@ -25,6 +25,7 @@ struct ModPickerSheet: View {
     let onGet: (BrowseApp, AltAppVersion) -> Void
 
     @EnvironmentObject private var sources: SourceStore
+    @EnvironmentObject private var installChoices: InstallChoiceStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var groups: [ModGroup] = []
@@ -199,6 +200,9 @@ struct ModPickerSheet: View {
     private var getButton: some View {
         Button {
             if let build {
+                installChoices.remember(bundleIdentifier: bundleIdentifier,
+                                        sourceName: build.listing.sourceName,
+                                        modName: modName)
                 onGet(build.listing, build.version)
                 dismiss()
             }
@@ -224,8 +228,21 @@ struct ModPickerSheet: View {
         guard groups.isEmpty else { return }
         groups = ModCatalog.groups(for: sources.builds(forBundleIdentifier: bundleIdentifier))
 
-        // Open on the listing the user tapped, so the sheet confirms the choice
-        // they already made rather than silently substituting another build.
+        // What they picked last time wins, where that mod still exists. The
+        // sheet still opens and the choice is still theirs to change - this
+        // only decides what it opens on, and the last answer to this exact
+        // question is a better guess than the row they happened to tap.
+        if let remembered = installChoices.choice(forBundleIdentifier: bundleIdentifier),
+           let build = remembered.resolve(in: groups) {
+            repoName = remembered.sourceName
+            modName = remembered.modName
+            self.build = build
+            return
+        }
+
+        // Otherwise open on the listing the user tapped, so the sheet confirms
+        // the choice they already made rather than silently substituting
+        // another build.
         if let preferred, groups.contains(where: { $0.repoName == preferred.sourceName }) {
             repoName = preferred.sourceName
         } else {
@@ -238,13 +255,12 @@ struct ModPickerSheet: View {
             }?.name
         }
         modName = preferredName ?? currentGroups.first?.name ?? ""
-        build = currentGroup?.builds.first { $0.version.isCompatibleWithCurrentDevice }
-             ?? currentGroup?.latest
+        build = currentGroup?.defaultBuild
     }
 
     private func selectFirstMod() {
         modName = currentGroups.first?.name ?? ""
-        build = currentGroup?.latest
+        build = currentGroup?.defaultBuild
     }
 }
 
