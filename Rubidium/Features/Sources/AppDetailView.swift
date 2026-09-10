@@ -259,7 +259,11 @@ struct AppDetailView: View {
             if content.permissions.isEmpty, !other.permissions.isEmpty {
                 content.permissions = other.permissions
             }
-            if content.subtitle == nil, let text = other.subtitle, !text.isEmpty {
+            // Only a real subtitle. Sources routinely put the whole
+            // description in this field, and a borrowed paragraph under the
+            // title reads far worse than no subtitle at all.
+            if content.subtitle == nil, let text = other.subtitle,
+               !text.isEmpty, text.count <= 90, !text.contains("\n") {
                 content.subtitle = text
             }
             if content.developerName == nil,

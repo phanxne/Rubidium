@@ -172,6 +172,26 @@ private struct ScreenshotObject: Decodable {
     let imageURL: URL
     let width: Int?
     let height: Int?
+
+    /// The URL arrives under three spellings, and one of them is our own.
+    ///
+    /// Sources say `imageURL`; a few say `imageUrl`. `url` is what `Screenshot`
+    /// encodes itself as, which matters because a parsed source is cached as
+    /// its decoded form - so a decoder that only reads `imageURL` parses a
+    /// repository correctly once and then loses every screenshot the moment
+    /// the app is relaunched and the cache is read back.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyKey.self)
+        guard let url = container.string(anyOf: ["imageURL", "imageUrl", "url"])
+            .flatMap({ URL(string: $0) }) else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath,
+                      debugDescription: "A screenshot with no usable URL."))
+        }
+        imageURL = url
+        width = try? container.decode(Int.self, forKey: "width")
+        height = try? container.decode(Int.self, forKey: "height")
+    }
 }
 
 private enum ScreenshotEntry: Decodable {
