@@ -1,0 +1,133 @@
+//
+//  DiscoverFeedBuilder.swift
+//  Rubidium
+//
+//  The Discover feed's derived slices, computed away from the main thread.
+//
+//  These used to be built inline in the view. Measured on a 15,000-listing
+//  catalogue that cost 900-1200ms of blocked main thread, and it ran again
+//  every time a batch of App Store metadata landed - which, while lookups are
+//  streaming in, is every few seconds. It read as the carousel freezing for
+//  about a second after a swipe, because a release is when the eye is on
+//  motion, but nothing about it was the gesture: the same stall happens with
+//  no finger on the screen at all.
+//
+//  Everything here is a pure function of its inputs, which is what lets it run
+//  off the main actor at all. `AppCategoryStore`'s two dictionaries are
+//  snapshotted by the caller and passed in rather than queried - a store read
+//  from a background task would be exactly the main-actor hop this exists to
+//  avoid.
+//
+
+import Foundation
+
+/// A snapshot of everything the derived slices are computed from.
+struct DiscoverFeedInputs: Sendable {
+    let all: [BrowseApp]
+    let featured: [BrowseApp]
+    /// `AppCategoryStore.resolved` at the moment the rebuild was requested.
+    let resolved: [String: AppStoreMetadata]
+    /// `AppCategoryStore.chartPositions`, likewise.
+    let chartPositions: [Int: [String: Int]]
+}
+
+/// What one rebuild produces.
+struct DiscoverFeedSlices: Sendable {
+    var hero: [BrowseApp] = []
+    var popular: [(app: BrowseApp, position: Int)] = []
+    var essentials: [BrowseApp] = []
+    var healthFitness: [BrowseApp] = []
+    var social: [BrowseApp] = []
+    var categories: [DiscoverTab.CategoryBucket] = []
+}
+
+enum DiscoverFeedBuilder {
+
+    static func build(_ inputs: DiscoverFeedInputs) -> DiscoverFeedSlices {
+        var slices = DiscoverFeedSlices()
+        slices.hero = hero(inputs)
+        slices.popular = charts(inputs)
+        slices.essentials = mostRated(inputs)
+        slices.healthFitness = mostRated(inputs, inGenre: "Health & Fitness")
+        slices.social = mostRated(inputs, inGenre: "Social Networking")
+        slices.categories = categories(inputs)
+        return slices
+    }
+
+    /// A repo nominating one or two apps used to be enough to pre-empt the
+    /// rated fallback below, and then the section vanished outright at the
+    /// call site's own `count >= 3` gate - a small repo's featuredApps
+    /// silently blanked a section that otherwise had ten good candidates.
+    private static func hero(_ inputs: DiscoverFeedInputs) -> [BrowseApp] {
+        if inputs.featured.count >= 3 { return inputs.featured }
+
+        return Array(inputs.all.compactMap { app -> (BrowseApp, Double)? in
+            guard let metadata = inputs.resolved[app.app.bundleIdentifier],
+                  let rating = metadata.averageUserRating,
+                  // A 5.0 from eleven people is not a better app than a 4.7
+                  // from a million; require enough votes for the score to mean
+                  // something.
+                  (metadata.userRatingCount ?? 0) >= 5_000
+            else { return nil }
+            return (app, rating)
+        }
+        .sorted { $0.1 > $1.1 }
+        .prefix(10)
+        .map(\.0))
+    }
+
+    /// Only apps that genuinely place in Apple's public top-free chart for
+    /// their genre. Most of a sideload repo does not chart at all, and an
+    /// invented rank would be worse than an absent section.
+    private static func charts(_ inputs: DiscoverFeedInputs) -> [(app: BrowseApp, position: Int)] {
+        inputs.all
+            .compactMap { app -> (app: BrowseApp, position: Int)? in
+                guard let genreId = inputs.resolved[app.app.bundleIdentifier]?.primaryGenreId,
+                      let position = inputs.chartPositions[genreId]?[app.app.bundleIdentifier]
+                else { return nil }
+                return (app: app, position: position)
+            }
+            .sorted { $0.position < $1.position }
+    }
+
+    /// Most-rated first, optionally within one genre.
+    ///
+    /// Genre membership is tested against the full `genres` list rather than
+    /// `primaryGenreName`, because Apple's primary genre is frequently not the
+    /// one a person would look under: Instagram is filed Photo & Video and
+    /// TikTok is Entertainment, so a "Social" rail keyed to the primary genre
+    /// omits the two apps it most obviously exists to show.
+    private static func mostRated(_ inputs: DiscoverFeedInputs,
+                                  inGenre genre: String? = nil) -> [BrowseApp] {
+        inputs.all.compactMap { app -> (BrowseApp, Int)? in
+            guard let metadata = inputs.resolved[app.app.bundleIdentifier],
+                  let count = metadata.userRatingCount, count > 0
+            else { return nil }
+            if let genre, !metadata.genres.contains(genre), metadata.primaryGenreName != genre {
+                return nil
+            }
+            return (app, count)
+        }
+        .sorted { $0.1 > $1.1 }
+        .prefix(60)
+        .map(\.0)
+    }
+
+    private static func categories(_ inputs: DiscoverFeedInputs) -> [DiscoverTab.CategoryBucket] {
+        var buckets: [String: [BrowseApp]] = [:]
+        for app in inputs.all {
+            // The store's own `category(for:)`, inlined: the real App Store
+            // genre where it is known, the instant keyword guess otherwise.
+            let name = inputs.resolved[app.app.bundleIdentifier]?.primaryGenreName
+                ?? AppCategorizer.guess(app.app)
+            buckets[name, default: []].append(app)
+        }
+        return buckets.keys.sorted { lhs, rhs in
+            // "Other" is where everything unrecognised lands, so it is the
+            // least useful tile and belongs last regardless of alphabet.
+            if lhs == AppCategorizer.fallback { return false }
+            if rhs == AppCategorizer.fallback { return true }
+            return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
+        }.map { DiscoverTab.CategoryBucket(name: $0, apps: buckets[$0] ?? []) }
+    }
+}

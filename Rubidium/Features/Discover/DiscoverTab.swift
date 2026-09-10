@@ -24,6 +24,9 @@ struct DiscoverTab: View {
     @State private var hasBuilt = false
     @State private var showingRepositories = false
 
+    /// The in-flight derived rebuild, held so the next one can cancel it.
+    @State private var derivedRebuild: Task<Void, Never>?
+
     /// What a rail tap pushes.
     ///
     /// Rails cannot host `NavigationLink`s - see `RailAppEntry` - so the rows
@@ -249,36 +252,6 @@ struct DiscoverTab: View {
             .padding(.bottom, 90)
             }
         }
-    }
-
-    /// What leads the feed.
-    ///
-    /// Repositories can nominate featured apps, and when one does that is the
-    /// most editorial signal available. Most publish an empty list, so the
-    /// fallback is the highest-rated apps Apple actually has ratings for -
-    /// still real data, just measured rather than chosen.
-    private func makeHero(from all: [BrowseApp], featured: [BrowseApp]) -> [BrowseApp] {
-        // A repo nominating one or two apps used to be enough to pre-empt the
-        // rated fallback below, and then the section vanished outright at the
-        // call site's own `count >= 3` gate - a small repo's featuredApps
-        // silently blanked a section that otherwise had ten good candidates.
-        if featured.count >= 3 { return featured }
-
-        let rated = all.compactMap { app -> (BrowseApp, Double)? in
-            guard let metadata = categories.metadata(for: app.app.bundleIdentifier),
-                  let rating = metadata.averageUserRating,
-                  // A 5.0 from eleven people is not a better app than a 4.7
-                  // from a million; require enough votes for the score to mean
-                  // something.
-                  (metadata.userRatingCount ?? 0) >= 5_000
-            else { return nil }
-            return (app, rating)
-        }
-        .sorted { $0.1 > $1.1 }
-        .prefix(10)
-        .map(\.0)
-
-        return Array(rated)
     }
 
     /// Headerless on purpose: the card carries the app's name, category and
@@ -529,57 +502,32 @@ struct DiscoverTab: View {
     /// lookup per app and a sort over the few that survive it, rather than a
     /// fresh dedupe and a 15,000-element re-sort.
     private func rebuildDerived() {
-        feed.hero = makeHero(from: feed.all, featured: feed.featured)
-        feed.popular = makeCharts(from: feed.all)
-        feed.essentials = mostRated(feed.all)
-        feed.healthFitness = mostRated(feed.all, inGenre: "Health & Fitness")
-        feed.social = mostRated(feed.all, inGenre: "Social Networking")
+        // Snapshotted here, on the main actor, and handed to a pure builder.
+        // Reading the store from the background task instead would hop right
+        // back onto the thread this exists to keep free.
+        let inputs = DiscoverFeedInputs(all: feed.all,
+                                        featured: feed.featured,
+                                        resolved: categories.resolved,
+                                        chartPositions: categories.chartPositions)
 
-        var buckets: [String: [BrowseApp]] = [:]
-        for app in feed.all {
-            buckets[categories.category(for: app.app), default: []].append(app)
+        // Cancelling the outstanding rebuild is also the coalescing: metadata
+        // lands in batches a few hundred milliseconds apart while lookups are
+        // streaming in, and only the last one's answer is worth having.
+        derivedRebuild?.cancel()
+        derivedRebuild = Task { @MainActor in
+            let slices = await Task.detached(priority: .userInitiated) {
+                DiscoverFeedBuilder.build(inputs)
+            }.value
+
+            guard !Task.isCancelled else { return }
+
+            feed.hero = slices.hero
+            feed.popular = slices.popular
+            feed.essentials = slices.essentials
+            feed.healthFitness = slices.healthFitness
+            feed.social = slices.social
+            feed.categories = slices.categories
         }
-        feed.categories = buckets.keys.sorted { lhs, rhs in
-            // "Other" is where everything unrecognised lands, so it is the
-            // least useful tile and belongs last regardless of alphabet.
-            if lhs == AppCategorizer.fallback { return false }
-            if rhs == AppCategorizer.fallback { return true }
-            return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
-        }.map { CategoryBucket(name: $0, apps: buckets[$0] ?? []) }
-    }
-
-    /// Only apps that genuinely place in Apple's public top-free chart for
-    /// their genre. Most of a sideload repo does not chart at all, and an
-    /// invented rank would be worse than an absent section.
-    private func makeCharts(from all: [BrowseApp]) -> [(app: BrowseApp, position: Int)] {
-        all
-            .compactMap { app in
-                categories.chartPosition(for: app.app.bundleIdentifier)
-                    .map { (app: app, position: $0) }
-            }
-            .sorted { $0.position < $1.position }
-    }
-
-    /// Most-rated first, optionally within one genre.
-    ///
-    /// Genre membership is tested against the full `genres` list rather than
-    /// `primaryGenreName`, because Apple's primary genre is frequently not the
-    /// one a person would look under: Instagram is filed Photo & Video and
-    /// TikTok is Entertainment, so a "Social" rail keyed to the primary genre
-    /// omits the two apps it most obviously exists to show.
-    private func mostRated(_ all: [BrowseApp], inGenre genre: String? = nil) -> [BrowseApp] {
-        all.compactMap { app -> (BrowseApp, Int)? in
-            guard let metadata = categories.metadata(for: app.app.bundleIdentifier),
-                  let count = metadata.userRatingCount, count > 0
-            else { return nil }
-            if let genre, !metadata.genres.contains(genre), metadata.primaryGenreName != genre {
-                return nil
-            }
-            return (app, count)
-        }
-        .sorted { $0.1 > $1.1 }
-        .prefix(60)
-        .map(\.0)
     }
 
     /// Rails for what a modified build unlocks - the one axis here with no App
