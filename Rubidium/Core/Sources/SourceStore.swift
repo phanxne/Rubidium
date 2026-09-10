@@ -26,6 +26,9 @@ struct StoredSource: Identifiable, Equatable {
     let lastRefreshed: Date?
     let appCount: Int
     let featuredAppIDs: [String]
+    /// Which build's parser wrote this source's rows. See
+    /// `SourceStore.parserGeneration`.
+    var parserGeneration: Int32 = 0
 }
 
 /// An app together with the repository it came from.
@@ -142,7 +145,8 @@ final class SourceStore: ObservableObject {
                                 isNSFW: row.isNSFW,
                                 lastRefreshed: row.lastRefreshed,
                                 appCount: (row.apps as? Set<CDStoreApp>)?.count ?? 0,
-                                featuredAppIDs: Self.decodeStrings(row.featuredJSON))
+                                featuredAppIDs: Self.decodeStrings(row.featuredJSON),
+                                parserGeneration: row.parserGeneration)
         }
 
         // Disabled repositories are listed above but contribute nothing here,
@@ -185,13 +189,22 @@ final class SourceStore: ObservableObject {
     /// Resolved against the deduped list so a featured app opens the newest
     /// build of itself rather than whichever repo happened to feature it.
     func featuredApps(limit: Int = 12) -> [BrowseApp] {
-        let newest = Dictionary(aggregatedApps().map { ($0.app.bundleIdentifier, $0) },
+        Self.featured(from: aggregatedApps(),
+                      featuredIDs: sources.map(\.featuredAppIDs),
+                      limit: limit)
+    }
+
+    /// See `aggregate`. `featuredIDs` is each source's own list, in order.
+    nonisolated static func featured(from aggregated: [BrowseApp],
+                                     featuredIDs: [[String]],
+                                     limit: Int = 12) -> [BrowseApp] {
+        let newest = Dictionary(aggregated.map { ($0.app.bundleIdentifier, $0) },
                                 uniquingKeysWith: { first, _ in first })
         var seen: Set<String> = []
         var featured: [BrowseApp] = []
 
-        for source in sources {
-            for bundleIdentifier in source.featuredAppIDs {
+        for source in featuredIDs {
+            for bundleIdentifier in source {
                 guard seen.insert(bundleIdentifier).inserted,
                       let app = newest[bundleIdentifier] else { continue }
                 featured.append(app)
@@ -213,6 +226,28 @@ final class SourceStore: ObservableObject {
     /// it twice is not useful.
     func aggregatedApps(searchText: String = "",
                         compatibleOnly: Bool = false) -> [BrowseApp] {
+        Self.aggregate(apps, searchText: searchText, compatibleOnly: compatibleOnly)
+    }
+
+    /// The same work, over an array handed in rather than the store's own.
+    ///
+    /// `nonisolated` so the Discover feed can run it on a background task:
+    /// deduping and sorting a 15,000-listing catalogue took three seconds of
+    /// blocked main thread at launch, and none of it touches the store's
+    /// mutable state.
+    /// Bumped whenever `AltSourceDecoding` starts reading a field it used to
+    /// ignore, or reads one differently. Stored per source; a mismatch makes
+    /// the next refresh unconditional so the JSON is parsed again rather than
+    /// being told by a 304 that the copy we misread is still current.
+    ///
+    /// 2: privacy permissions, which only ever decoded from the dictionary
+    ///    shape and so were empty for every source using AltStore's own array
+    ///    of `{name, usageDescription}`.
+    static let parserGeneration: Int32 = 2
+
+    nonisolated static func aggregate(_ apps: [BrowseApp],
+                                      searchText: String = "",
+                                      compatibleOnly: Bool = false) -> [BrowseApp] {
         var newest: [String: BrowseApp] = [:]
 
         for candidate in apps {
@@ -242,7 +277,7 @@ final class SourceStore: ObservableObject {
         return results.sorted { Self.isNewer($0, than: $1) }
     }
 
-    private static func isNewer(_ lhs: BrowseApp, than rhs: BrowseApp) -> Bool {
+    nonisolated private static func isNewer(_ lhs: BrowseApp, than rhs: BrowseApp) -> Bool {
         let left = lhs.app.latestVersion
         let right = rhs.app.latestVersion
 
@@ -258,7 +293,7 @@ final class SourceStore: ObservableObject {
             == .orderedDescending
     }
 
-    private static func matches(_ candidate: BrowseApp, query: String) -> Bool {
+    nonisolated private static func matches(_ candidate: BrowseApp, query: String) -> Bool {
         let fields = [candidate.app.name,
                       candidate.app.bundleIdentifier,
                       candidate.app.developerName ?? "",
@@ -299,6 +334,7 @@ final class SourceStore: ObservableObject {
     /// Refreshes one repository. `force` bypasses the TTL.
     func refresh(_ source: StoredSource, force: Bool = false) async {
         if !force,
+           source.parserGeneration == Self.parserGeneration,
            let last = source.lastRefreshed,
            Date().timeIntervalSince(last) < Self.refreshInterval {
             return
@@ -317,9 +353,16 @@ final class SourceStore: ObservableObject {
         guard let row = try? stack.viewContext.fetch(request).first else { return }
 
         do {
+            // Conditional headers are dropped when this build parses source
+            // JSON differently than the build that stored these rows did -
+            // see `parserGeneration`. A 304 is the server saying the bytes
+            // have not changed, which is true and unhelpful: the bytes were
+            // fine, it was our reading of them that was wrong, and without
+            // this a decoder fix reaches nobody who already added the source.
+            let isStale = row.parserGeneration != Self.parserGeneration
             let fetched = try await fetcher.fetch(url: source.url,
-                                                  etag: row.etag,
-                                                  lastModified: row.lastModified)
+                                                  etag: isStale ? nil : row.etag,
+                                                  lastModified: isStale ? nil : row.lastModified)
 
             if fetched.isModified {
                 apply(fetched, to: row, in: stack.viewContext)
@@ -403,6 +446,7 @@ final class SourceStore: ObservableObject {
         row.tintColor = source.tintColor
         row.isNSFW = source.isNSFW
         row.lastRefreshed = Date()
+        row.parserGeneration = Self.parserGeneration
         row.etag = fetched.etag
         row.lastModified = fetched.lastModified
         row.featuredJSON = Self.encodeStrings(source.featuredAppIDs)

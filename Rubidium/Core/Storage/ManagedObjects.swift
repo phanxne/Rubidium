@@ -57,6 +57,7 @@ final class CDSource: NSManagedObject {
     @NSManaged var featuredJSON: String?
     @NSManaged var etag: String?
     @NSManaged var lastModified: String?
+    @NSManaged var parserGeneration: Int32
     @NSManaged var apps: NSSet?
     @NSManaged var news: NSSet?
 

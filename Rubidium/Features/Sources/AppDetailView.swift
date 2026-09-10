@@ -22,6 +22,10 @@ struct AppDetailView: View {
     @State private var subtitleIndex = 0
     @State private var isPickingVariant = false
 
+    /// Editorial content borrowed from another listing of the same app.
+    /// See `loadSiblingContent`.
+    @State private var sibling = SiblingContent()
+
     /// Drives the header subtitle alternating between the App Store developer
     /// and the category, the way the App Store's own header cycles metadata.
     private let subtitleTimer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
@@ -98,10 +102,11 @@ struct AppDetailView: View {
                         actionDetails
                     }
                     .padding(.horizontal, 16)
-                    // Deliberately nothing on top: the inline navigation bar
-                    // already holds the page off the status bar, and any
-                    // padding here stacks on that and leaves the icon adrift
-                    // well below the back chevron.
+                    // Half of what it was. The original 18 stacked on the
+                    // inline navigation bar's own inset and left the icon
+                    // adrift below the back chevron; nothing at all tucked it
+                    // right up under the chevron instead.
+                    .padding(.top, 9)
                     .padding(.bottom, 22)
 
                     if hasStatStrip {
@@ -122,7 +127,7 @@ struct AppDetailView: View {
 
                 if let version { versionSection(version) }
 
-                if !app.permissions.isEmpty { permissionsSection }
+                if !permissions.isEmpty { permissionsSection }
 
                 informationSection
             }
@@ -137,6 +142,7 @@ struct AppDetailView: View {
             .padding(.bottom, 16)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: loadSiblingContent)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 // Ink rather than accent, to sit alongside the back chevron
@@ -202,16 +208,80 @@ struct AppDetailView: View {
         // subtitle, then whoever it credits, then the keyword guess. An empty
         // line here left the title floating above a gap where the App Store
         // puts the publisher.
-        if let subtitle = app.subtitle, !subtitle.isEmpty { options.append(subtitle) }
-        if let developer = app.developerName, !developer.isEmpty { options.append(developer) }
+        if let subtitle = app.subtitle ?? sibling.subtitle, !subtitle.isEmpty {
+            options.append(subtitle)
+        }
+        if let developer = app.developerName ?? sibling.developerName, !developer.isEmpty {
+            options.append(developer)
+        }
         if options.isEmpty { options.append(appMetadata.category(for: app)) }
         return options
+    }
+
+    /// What another listing of this same app carries that this one does not.
+    ///
+    /// The feed shows one listing per bundle identifier, chosen by release
+    /// date, and that winner is routinely a bare repost: no screenshots, a
+    /// one-line curator note for a description, no declared permissions. The
+    /// data is not missing from the repositories - a sibling listing of the
+    /// very same app has all three - it was just dropped by the dedupe. Of the
+    /// AltStore source's own apps, every one publishes screenshots, and the
+    /// page for them came out empty because a mirror of the same bundle
+    /// identifier sorted first.
+    ///
+    /// So the page falls back to its siblings for the parts that describe the
+    /// *app* rather than this particular build. Version, size, date, notes and
+    /// source are never borrowed: those are facts about this build and taking
+    /// them from another listing would be a lie.
+    private struct SiblingContent {
+        var screenshots: [Screenshot] = []
+        var description: String?
+        var permissions = AltAppPermissions()
+        var subtitle: String?
+        var developerName: String?
+    }
+
+    /// Scanned once on appear rather than per body pass: the catalogue behind
+    /// this can be fifteen thousand listings.
+    private func loadSiblingContent() {
+        var content = SiblingContent()
+        for build in sources.builds(forBundleIdentifier: app.bundleIdentifier) {
+            guard build.rowID != browseApp.rowID else { continue }
+            let other = build.app
+
+            if content.screenshots.isEmpty {
+                content.screenshots = other.screenshots.forCurrentDevice()
+            }
+            if content.description == nil,
+               let text = other.localizedDescription, !text.isEmpty {
+                content.description = text
+            }
+            if content.permissions.isEmpty, !other.permissions.isEmpty {
+                content.permissions = other.permissions
+            }
+            if content.subtitle == nil, let text = other.subtitle, !text.isEmpty {
+                content.subtitle = text
+            }
+            if content.developerName == nil,
+               let text = other.developerName, !text.isEmpty {
+                content.developerName = text
+            }
+        }
+        sibling = content
+    }
+
+    /// The permissions to show: this listing's own where it declares any,
+    /// otherwise a sibling's.
+    private var permissions: AltAppPermissions {
+        app.permissions.isEmpty ? sibling.permissions : app.permissions
     }
 
     /// Apple's own copy wins here: a repo's description is very often a wall
     /// of curator notes and emoji rather than a description of the app.
     private var descriptionText: String? {
-        let candidates = [storeMetadata?.storeDescription, app.localizedDescription]
+        let candidates = [storeMetadata?.storeDescription,
+                          app.localizedDescription,
+                          sibling.description]
         return candidates.compactMap { $0 }.first { !$0.isEmpty }
     }
 
@@ -220,6 +290,7 @@ struct AppDetailView: View {
     private var previewScreenshots: [Screenshot] {
         let declared = app.screenshots.forCurrentDevice()
         if !declared.isEmpty { return declared }
+        if !sibling.screenshots.isEmpty { return sibling.screenshots }
         return (storeMetadata?.screenshotURLs ?? []).map {
             Screenshot(url: $0, width: nil, height: nil)
         }
@@ -721,42 +792,74 @@ struct AppDetailView: View {
     }()
 
     private var permissionsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             sectionTitle("Permissions")
 
-            if !app.permissions.entitlements.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(app.permissions.entitlements, id: \.self) { entitlement in
-                        Text(entitlement)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
+            if !privacyPermissions.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(privacyPermissions.enumerated()), id: \.element.key) { index, item in
+                        if index > 0 {
+                            Divider().padding(.leading, 48)
+                        }
+                        privacyRow(item)
                     }
                 }
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color(.secondarySystemBackground))
+                )
+            }
+
+            if !permissions.entitlements.isEmpty {
+                // Wrapped rather than one per line: an app declaring a dozen
+                // entitlements turned this section into a column of
+                // monospaced text longer than the description above it.
+                WrappingChips(items: permissions.entitlements)
+
                 Text("Entitlements the app declares. Rubidium replaces these with your "
                    + "provisioning profile's entitlements when signing, so any the profile "
                    + "does not grant will stop working.")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-                    .padding(.top, 2)
-            }
-
-            if !app.permissions.privacy.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(app.permissions.privacy.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(key).font(.caption.weight(.medium))
-                            if !value.isEmpty {
-                                Text(value)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-                .padding(.top, 4)
             }
         }
         .padding(.horizontal, 16)
+    }
+
+    /// Sorted so the ones that say something come first - a source that lists
+    /// a permission without a usage description has told the reader nothing,
+    /// and those belong under the ones that did.
+    private var privacyPermissions: [(key: String, value: String)] {
+        permissions.privacy
+            .map { (key: $0.key, value: $0.value) }
+            .sorted {
+                if $0.value.isEmpty != $1.value.isEmpty { return !$0.value.isEmpty }
+                return $0.key < $1.key
+            }
+    }
+
+    private func privacyRow(_ item: (key: String, value: String)) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: PrivacyPermission.symbolName(for: item.key))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.tint)
+                .frame(width: 24, height: 24)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(PrivacyPermission.title(for: item.key))
+                    .font(.subheadline.weight(.semibold))
+                if !item.value.isEmpty {
+                    Text(item.value)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 
     // MARK: Modified install

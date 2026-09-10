@@ -145,7 +145,12 @@ final class CoreDataStack {
             // Conditional-request validators, so an unchanged repository costs
             // one round trip and no re-parsing.
             attribute("etag",           .stringAttributeType, optional: true),
-            attribute("lastModified",   .stringAttributeType, optional: true)
+            attribute("lastModified",   .stringAttributeType, optional: true),
+            // Which build's parser wrote this source's rows - see
+            // `SourceStore.parserGeneration`. Zero for anything stored before
+            // this attribute existed, which is exactly the "re-parse it"
+            // value.
+            attribute("parserGeneration", .integer32AttributeType, defaultValue: 0)
         ])
 
         let storeApp = entity(Entity.storeApp, CDStoreApp.self, [

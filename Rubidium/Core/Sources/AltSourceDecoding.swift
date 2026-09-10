@@ -235,11 +235,47 @@ extension AltAppPermissions {
 
         entitlements = Self.decodeEntitlements(container)
 
-        // `privacy` is a {key: description} dictionary in most sources, but an
-        // empty array in others. Only the dictionary carries information.
+        privacy = Self.decodePrivacy(container)
+    }
+
+    /// `privacy` takes three shapes in the wild.
+    ///
+    /// A `{key: description}` dictionary is what this used to handle, and it
+    /// is the only one it handled - which meant AltStore's own schema, an
+    /// array of `{name, usageDescription}`, decoded to nothing at all. Every
+    /// source published in the last few years uses the array, so the
+    /// Permissions section was silently empty for almost everything.
+    private static func decodePrivacy(
+        _ container: KeyedDecodingContainer<AnyKey>
+    ) -> [String: String] {
         if let mapping = try? container.decode([String: String].self, forKey: "privacy") {
-            privacy = mapping
+            return mapping
         }
+
+        struct NamedPrivacy: Decodable {
+            let name: String
+            let usageDescription: String?
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: AnyKey.self)
+                // `type` is the 1.x spelling of the same field.
+                guard let name = container.string(anyOf: ["name", "type"]) else {
+                    throw DecodingError.dataCorrupted(
+                        .init(codingPath: decoder.codingPath,
+                              debugDescription: "A privacy permission with no name."))
+                }
+                self.name = name
+                usageDescription = container.string(anyOf: ["usageDescription", "description"])
+            }
+        }
+
+        guard let entries = try? container.decode([Failable<NamedPrivacy>].self,
+                                                   forKey: "privacy") else { return [:] }
+        var result: [String: String] = [:]
+        for entry in entries.compacted() {
+            result[entry.name] = entry.usageDescription ?? ""
+        }
+        return result
     }
 
     private static func decodeEntitlements(_ container: KeyedDecodingContainer<AnyKey>) -> [String] {

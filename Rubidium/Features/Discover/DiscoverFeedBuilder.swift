@@ -41,7 +41,44 @@ struct DiscoverFeedSlices: Sendable {
     var categories: [DiscoverTab.CategoryBucket] = []
 }
 
+/// The catalogue-wide slices, which change only when a repository does.
+struct DiscoverCatalogue: Sendable {
+    var all: [BrowseApp] = []
+    var featured: [BrowseApp] = []
+    var recent: [BrowseApp] = []
+    var unlocked: [DiscoverTab.UnlockBucket] = []
+}
+
 enum DiscoverFeedBuilder {
+
+    /// Dedupe, sort and bucket the whole catalogue.
+    ///
+    /// Measured at ~3s of blocked main thread on a 15,000-listing repository,
+    /// which is what made the Discover tab slow to open. Pure, so it runs off
+    /// the main actor like the derived slices below it.
+    static func catalogue(apps: [BrowseApp], featuredIDs: [[String]]) -> DiscoverCatalogue {
+        var catalogue = DiscoverCatalogue()
+        catalogue.all = SourceStore.aggregate(apps)
+        catalogue.featured = SourceStore.featured(from: catalogue.all, featuredIDs: featuredIDs)
+        catalogue.recent = Array(catalogue.all.prefix(9))
+        catalogue.unlocked = unlockBuckets(from: catalogue.all)
+        return catalogue
+    }
+
+    /// Rails for what a modified build unlocks - the one axis here with no App
+    /// Store equivalent. Only tiers with enough builds to fill a rail appear.
+    private static func unlockBuckets(from all: [BrowseApp]) -> [DiscoverTab.UnlockBucket] {
+        var buckets: [ModUnlock: [BrowseApp]] = [:]
+        for app in all {
+            guard let unlock = ModUnlock.detect(in: app.app) else { continue }
+            buckets[unlock, default: []].append(app)
+        }
+        return buckets
+            .filter { $0.value.count >= 9 }
+            .sorted { $0.value.count > $1.value.count }
+            .prefix(3)
+            .map { DiscoverTab.UnlockBucket(unlock: $0.key, apps: $0.value) }
+    }
 
     static func build(_ inputs: DiscoverFeedInputs) -> DiscoverFeedSlices {
         var slices = DiscoverFeedSlices()

@@ -24,7 +24,8 @@ struct DiscoverTab: View {
     @State private var hasBuilt = false
     @State private var showingRepositories = false
 
-    /// The in-flight derived rebuild, held so the next one can cancel it.
+    /// The in-flight rebuilds, held so the next one can cancel them.
+    @State private var catalogueRebuild: Task<Void, Never>?
     @State private var derivedRebuild: Task<Void, Never>?
 
     /// What a rail tap pushes.
@@ -476,23 +477,38 @@ struct DiscoverTab: View {
     /// half, and background metadata resolution cannot change its outcome.
     private func rebuildCatalog() {
         hasBuilt = true
-        feed.all = sources.aggregatedApps()
-        feed.featured = sources.featuredApps()
-        feed.recent = Array(feed.all.prefix(9))
-        feed.unlocked = makeUnlockBuckets(from: feed.all)
-        rebuildDerived()
 
-        // Seed the metadata every section below is built out of. The whole
-        // catalogue, not a prefix: lookups go out batched now, so this is
-        // ~36 requests for a 15,000-listing repo rather than one per app, and
-        // anything less leaves the genre rails and category tiles drawing
-        // from a small arbitrary sample of the catalogue. Repeat calls queue
-        // nothing once resolved and misses are remembered.
-        categories.ensureResolving(feed.all, limit: 4_000)
-        // Charts otherwise only get fetched as a side effect of a fresh
-        // metadata lookup, so a launch served entirely from the cache would
-        // never place a single app.
-        categories.ensureResolvingCharts(for: feed.all)
+        // Snapshotted on the main actor, built off it. See
+        // `DiscoverFeedBuilder.catalogue`.
+        let apps = sources.apps
+        let featuredIDs = sources.sources.map(\.featuredAppIDs)
+
+        catalogueRebuild?.cancel()
+        catalogueRebuild = Task { @MainActor in
+            let catalogue = await Task.detached(priority: .userInitiated) {
+                DiscoverFeedBuilder.catalogue(apps: apps, featuredIDs: featuredIDs)
+            }.value
+
+            guard !Task.isCancelled else { return }
+
+            feed.all = catalogue.all
+            feed.featured = catalogue.featured
+            feed.recent = catalogue.recent
+            feed.unlocked = catalogue.unlocked
+            rebuildDerived()
+
+            // Seed the metadata every section below is built out of. The whole
+            // catalogue, not a prefix: lookups go out batched now, so this is
+            // ~36 requests for a 15,000-listing repo rather than one per app,
+            // and anything less leaves the genre rails and category tiles
+            // drawing from a small arbitrary sample of the catalogue. Repeat
+            // calls queue nothing once resolved and misses are remembered.
+            categories.ensureResolving(feed.all, limit: 4_000)
+            // Charts otherwise only get fetched as a side effect of a fresh
+            // metadata lookup, so a launch served entirely from the cache would
+            // never place a single app.
+            categories.ensureResolvingCharts(for: feed.all)
+        }
     }
 
     /// The slices that background resolution *does* move: which apps lead,
@@ -528,20 +544,5 @@ struct DiscoverTab: View {
             feed.social = slices.social
             feed.categories = slices.categories
         }
-    }
-
-    /// Rails for what a modified build unlocks - the one axis here with no App
-    /// Store equivalent. Only tiers with enough builds to fill a rail appear.
-    private func makeUnlockBuckets(from all: [BrowseApp]) -> [UnlockBucket] {
-        var buckets: [ModUnlock: [BrowseApp]] = [:]
-        for app in all {
-            guard let unlock = ModUnlock.detect(in: app.app) else { continue }
-            buckets[unlock, default: []].append(app)
-        }
-        return buckets
-            .filter { $0.value.count >= 9 }
-            .sorted { $0.value.count > $1.value.count }
-            .prefix(3)
-            .map { UnlockBucket(unlock: $0.key, apps: $0.value) }
     }
 }
