@@ -140,22 +140,27 @@ struct RepositoriesSheet: View {
 
 /// A repository, its switch, and a way into it.
 ///
-/// The link and the toggle are siblings rather than a control nested inside a
-/// link's label - a `Button` or `Toggle` placed inside a `NavigationLink`'s
-/// label competes with the link for the same taps and reliably loses one of
-/// the two behaviours.
+/// The navigation is a hidden link in the row's background, driven by a tap
+/// gesture on the row's own content, rather than a `NavigationLink` wrapping
+/// that content. Siblings were tried first and do not work: a link and a
+/// control side by side in one row still contend for the same touches, and
+/// the link wins every one of them - the switch here could not be flipped at
+/// all, at any point along its length. `navigationDestination` would express
+/// this directly and is iOS 16; this is its iOS 15 equivalent.
 private struct RepositoryRow: View {
 
     let source: StoredSource
 
     @EnvironmentObject private var sources: SourceStore
 
+    @State private var isShowingDetail = false
+
     private var isEnabled: Bool { sources.isEnabled(source) }
 
     var body: some View {
         HStack(spacing: 12) {
-            NavigationLink {
-                SourceDetailView(source: source)
+            Button {
+                isShowingDetail = true
             } label: {
                 HStack(spacing: 12) {
                     icon
@@ -188,13 +193,28 @@ private struct RepositoryRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     }
+                    Spacer(minLength: 0)
+
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
                 }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
 
             Toggle("", isOn: Binding(get: { isEnabled },
                                      set: { sources.setEnabled($0, for: source) }))
                 .labelsHidden()
         }
+        .background(
+            NavigationLink(isActive: $isShowingDetail) {
+                SourceDetailView(source: source)
+            } label: {
+                EmptyView()
+            }
+            .opacity(0)
+        )
     }
 
     private var icon: some View {

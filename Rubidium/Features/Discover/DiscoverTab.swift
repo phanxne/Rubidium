@@ -126,6 +126,12 @@ struct DiscoverTab: View {
         // before a single frame drew - the whole reason the tab felt slow to
         // open. Nothing can have changed underneath without `sources.$apps`
         // firing, and that is subscribed below.
+        // The feed is derived from every enabled repository, so it has to be
+        // rebuilt whenever that set changes - a repository added, removed,
+        // switched off, or refreshed into new builds. Without this the
+        // catalogue is whatever it was at launch, and switching a repository
+        // off leaves its apps on screen until the app is killed.
+        .onChange(of: sources.revision) { _ in rebuildCatalog() }
         .onAppear {
             if !hasBuilt { rebuildCatalog() }
         }

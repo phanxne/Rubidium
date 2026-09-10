@@ -84,6 +84,12 @@ final class SourceStore: ObservableObject {
     /// which is what every feed, search and count is built from.
     @Published private(set) var disabledSourceIDs: Set<UUID> = []
 
+    /// Bumped every time `apps` is rebuilt, so a view can rebuild what it
+    /// derives from the catalogue without diffing fifteen thousand listings.
+    /// Counting `apps` is not enough: switching one repository off and another
+    /// on can leave the count where it was.
+    @Published private(set) var revision = 0
+
     private let stack: CoreDataStack
     private let fetcher: SourceFetcher
 
@@ -159,6 +165,8 @@ final class SourceStore: ObservableObject {
                 .map { BrowseApp(app: Self.makeApp($0), sourceID: row.id, sourceName: name, rowID: $0.id) }
                 .sorted { $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending }
         }
+
+        revision &+= 1
     }
 
     func apps(inSource id: UUID) -> [BrowseApp] {
