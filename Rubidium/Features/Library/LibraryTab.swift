@@ -47,24 +47,6 @@ struct LibraryTab: View {
     @State private var shareURL: URL?
     @State private var activeInstallJob: InstallJob?
 
-    /// Groups items that are the same app - same bundle ID, or same display
-    /// name when an item has no bundle ID yet (metadata read failed) - so
-    /// re-imports, re-signs, and old versions collapse into one row instead
-    /// of scattering across the list.
-    struct LibraryGroup: Identifiable {
-        let key: String
-        let items: [LibraryItem]
-        var id: String { key }
-        var newest: LibraryItem { items[0] }
-    }
-
-    private func grouped(_ items: [LibraryItem]) -> [LibraryGroup] {
-        let buckets = Dictionary(grouping: items) { $0.bundleIdentifier ?? "name:\($0.displayName)" }
-        return buckets.map { key, items in
-            LibraryGroup(key: key, items: items.sorted { $0.createdAt > $1.createdAt })
-        }.sorted { $0.newest.createdAt > $1.newest.createdAt }
-    }
-
     var body: some View {
         NavStack {
             VStack(spacing: 0) {
@@ -126,9 +108,20 @@ struct LibraryTab: View {
         }
     }
 
+    /// Newest first, and one row per build.
+    ///
+    /// Builds of the same bundle identifier used to collapse into a single
+    /// "N versions" row that pushed a screen of its own. Two builds of one app
+    /// are two different things to sign, install and delete, and hiding the
+    /// second one behind a chevron made the commonest case - the same app
+    /// downloaded twice - the one that took an extra tap to work with.
+    private func listed(_ items: [LibraryItem]) -> [LibraryItem] {
+        matching(items).sorted { $0.createdAt > $1.createdAt }
+    }
+
     @ViewBuilder private var content: some View {
-        let signed = scope == .imported ? [] : grouped(matching(library.signed))
-        let unsigned = scope == .signed ? [] : grouped(matching(library.unsigned))
+        let signed = scope == .imported ? [] : listed(library.signed)
+        let unsigned = scope == .signed ? [] : listed(library.unsigned)
 
         if library.signed.isEmpty && library.unsigned.isEmpty {
             emptyState
@@ -142,8 +135,8 @@ struct LibraryTab: View {
                 // Signed first: it is the half of the Library a person came
                 // here to launch, and the imported originals below it are the
                 // raw material they were built from.
-                section("Signed", groups: signed)
-                section("Imported", groups: unsigned)
+                section("Signed", items: signed)
+                section("Imported", items: unsigned)
             }
             .listStyle(.plain)
             .searchable(text: $searchText, prompt: "Search")
@@ -152,28 +145,14 @@ struct LibraryTab: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, groups: [LibraryGroup]) -> some View {
-        if !groups.isEmpty {
+    private func section(_ title: String, items: [LibraryItem]) -> some View {
+        if !items.isEmpty {
             SwiftUI.Section {
-                ForEach(groups) { group in
-                    if group.items.count == 1 {
-                        row(for: group.items[0])
-                    } else {
-                        NavigationLink {
-                            LibraryGroupDetailView(displayName: group.newest.displayName,
-                                                   items: group.items,
-                                                   pendingSign: $pendingSign,
-                                                   shareURL: $shareURL,
-                                                   onTap: handleTap,
-                                                   onDelete: library.delete)
-                        } label: {
-                            LibraryGroupRow(group: group)
-                        }
-                    }
+                ForEach(items) { item in
+                    row(for: item)
                 }
             } header: {
-                SectionHeaderLabel(title: title,
-                                   count: groups.reduce(0) { $0 + $1.items.count })
+                SectionHeaderLabel(title: title, count: items.count)
             }
         }
     }
@@ -330,87 +309,6 @@ private struct LibraryItemIconView: View {
     }
 }
 
-// MARK: - Grouped row
-
-private struct LibraryGroupRow: View {
-    let group: LibraryTab.LibraryGroup
-
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        HStack(spacing: 18) {
-            LibraryItemIconView(item: group.newest)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(group.newest.displayName)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-
-                Text("\(group.items.count) versions"
-                     + (group.newest.bundleIdentifier.map { " \u{2022} " + $0 } ?? ""))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, sizeClass == .regular ? 12 : 0)
-    }
-}
-
-// MARK: - Grouped detail
-
-private struct LibraryGroupDetailView: View {
-    let displayName: String
-    let items: [LibraryItem]
-    @Binding var pendingSign: LibraryItem?
-    @Binding var shareURL: URL?
-    let onTap: (LibraryItem) -> Void
-    let onDelete: (LibraryItem) -> Void
-
-    var body: some View {
-        List {
-            ForEach(items) { item in
-                LibraryRow(item: item)
-                    .contentShape(Rectangle())
-                    .onTapGesture { onTap(item) }
-                    .swipeActions(edge: .trailing) {
-                        Button(role: .destructive) {
-                            onDelete(item)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
-                    .swipeActions(edge: .leading) {
-                        if item.kind == .unsigned {
-                            Button {
-                                pendingSign = item
-                            } label: {
-                                Label("Sign", systemImage: "signature")
-                            }
-                            .tint(.accentColor)
-                        } else {
-                            Button {
-                                shareURL = item.fileURL
-                            } label: {
-                                Label("Export", systemImage: "square.and.arrow.up")
-                            }
-                            .tint(.accentColor)
-                        }
-                    }
-            }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(displayName)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
 struct ExportItem: Identifiable {
     let url: URL

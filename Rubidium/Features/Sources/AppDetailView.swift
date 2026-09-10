@@ -195,7 +195,16 @@ struct AppDetailView: View {
         var options: [String] = []
         if let developer = storeMetadata?.artistName { options.append(developer) }
         if let category = storeMetadata?.primaryGenreName { options.append(category) }
-        if options.isEmpty, let subtitle = app.subtitle { options.append(subtitle) }
+        guard options.isEmpty else { return options }
+
+        // Nothing resolved, which is the normal case for a mod: fall back down
+        // the same ladder the rest of the page uses - the repository's own
+        // subtitle, then whoever it credits, then the keyword guess. An empty
+        // line here left the title floating above a gap where the App Store
+        // puts the publisher.
+        if let subtitle = app.subtitle, !subtitle.isEmpty { options.append(subtitle) }
+        if let developer = app.developerName, !developer.isEmpty { options.append(developer) }
+        if options.isEmpty { options.append(appMetadata.category(for: app)) }
         return options
     }
 
@@ -302,12 +311,7 @@ struct AppDetailView: View {
     /// The chart column only appears for an app that genuinely places in its
     /// genre's top-free chart - a real position from Apple's public feed, not
     /// a rank invented from repo-local data.
-    private var hasStatStrip: Bool {
-        storeMetadata?.averageUserRating != nil
-            || chartPosition != nil
-            || storeMetadata?.artistName != nil
-            || sizeParts != nil
-    }
+    private var hasStatStrip: Bool { !stats.isEmpty }
 
     private var chartPosition: Int? {
         appMetadata.chartPosition(for: app.bundleIdentifier)
@@ -331,67 +335,80 @@ struct AppDetailView: View {
         return (String(pieces[0]), String(pieces[1]))
     }
 
+    /// One column of the strip under the header.
+    private enum Stat: Identifiable {
+        case rating(Double, count: Int?)
+        case chart(position: Int, genre: String)
+        case developer(String)
+        case size(value: String, unit: String)
+        case version(String, when: String?)
+        case compatibility(String)
+
+        var id: String {
+            switch self {
+            case .rating:        return "rating"
+            case .chart:         return "chart"
+            case .developer:     return "developer"
+            case .size:          return "size"
+            case .version:       return "version"
+            case .compatibility: return "compatibility"
+            }
+        }
+    }
+
+    /// What the strip has to show, in the order the App Store shows it.
+    ///
+    /// Apple knows nothing about most of a mod repository, and an unresolved
+    /// app was left with a single SIZE column floating in the middle of an
+    /// otherwise empty row. The repository always declares a version, usually
+    /// a minimum iOS and often a publisher, so those fill the strip back out -
+    /// but only when it would otherwise look broken rather than sparse, so an
+    /// app the lookup *did* resolve keeps exactly the columns it always had.
+    private var stats: [Stat] {
+        var columns: [Stat] = []
+
+        if let rating = storeMetadata?.averageUserRating {
+            columns.append(.rating(rating, count: storeMetadata?.userRatingCount))
+        }
+        if let position = chartPosition {
+            columns.append(.chart(position: position,
+                                  genre: storeMetadata?.primaryGenreName ?? ""))
+        }
+        // The repo's own attribution is skipped when the header subtitle is
+        // already showing it: an unresolved app has one name for its
+        // publisher, and printing it as the title's subtitle, a stat column
+        // and an Information row is the same fact three times.
+        if let developer = storeMetadata?.artistName
+            ?? app.developerName.flatMap({ subtitleOptions.contains($0) ? nil : $0 }),
+           !developer.isEmpty {
+            columns.append(.developer(developer))
+        }
+        if let size = sizeParts {
+            columns.append(.size(value: size.value, unit: size.unit))
+        }
+
+        guard columns.count < 3 else { return columns }
+
+        if let version {
+            columns.append(.version(version.displayVersion,
+                                    when: version.date.map(Self.relativeDate)))
+        }
+        if columns.count < 3, let compatibility {
+            columns.append(.compatibility(compatibility))
+        }
+        return columns
+    }
+
     private var statStrip: some View {
-        // Not a horizontal ScrollView: with at most three columns everything
+        // Not a horizontal ScrollView: with at most four columns everything
         // fits, and equal-width columns spread across the row the way the
         // App Store's do. A ScrollView would left-hug them instead, which
         // looks broken whenever only one or two have data.
         HStack(spacing: 0) {
-                if let rating = storeMetadata?.averageUserRating {
-                    statColumn(
-                        label: storeMetadata?.userRatingCount
-                            .map { "\(Self.formattedCount($0)) RATINGS" } ?? "RATING",
-                        value: { Text(String(format: "%.1f", rating)).font(statValueFont) },
-                        detail: { starRow(for: rating) })
-                }
-
-                if let position = chartPosition {
-                    if storeMetadata?.averageUserRating != nil { statDivider }
-                    statColumn(
-                        label: "CHART",
-                        value: { Text("#\(position)").font(statValueFont) },
-                        detail: {
-                            Text(storeMetadata?.primaryGenreName ?? "")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        })
-                }
-
-                if let developer = storeMetadata?.artistName {
-                    if storeMetadata?.averageUserRating != nil || chartPosition != nil {
-                        statDivider
-                    }
-                    statColumn(
-                        label: "DEVELOPER",
-                        value: {
-                            Image(systemName: "person.crop.square")
-                                .font(.system(size: 19, weight: .regular))
-                        },
-                        detail: {
-                            Text(developer)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        })
-                }
-
-                if let size = sizeParts {
-                    if storeMetadata?.averageUserRating != nil
-                        || chartPosition != nil
-                        || storeMetadata?.artistName != nil {
-                        statDivider
-                    }
-                    statColumn(
-                        label: "SIZE",
-                        value: { Text(size.value).font(statValueFont) },
-                        detail: {
-                            Text(size.unit)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                        })
-                }
+            ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
+                if index > 0 { statDivider }
+                column(for: stat)
+            }
         }
         // The columns each ask for `maxWidth: .infinity`, but a child cannot
         // widen a stack that is sizing itself to its content - so without this
@@ -400,6 +417,66 @@ struct AppDetailView: View {
         // while still looking internally even.
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 16)
+    }
+
+    @ViewBuilder private func column(for stat: Stat) -> some View {
+        switch stat {
+        case .rating(let rating, let count):
+            statColumn(label: count.map { "\(Self.formattedCount($0)) RATINGS" } ?? "RATING",
+                       value: { Text(String(format: "%.1f", rating)).font(statValueFont) },
+                       detail: { starRow(for: rating) })
+
+        case .chart(let position, let genre):
+            statColumn(label: "CHART",
+                       value: { Text("#\(position)").font(statValueFont) },
+                       detail: { statDetail(genre) })
+
+        case .developer(let developer):
+            statColumn(label: "DEVELOPER",
+                       value: {
+                           Image(systemName: "person.crop.square")
+                               .font(.system(size: 19, weight: .regular))
+                       },
+                       detail: { statDetail(developer) })
+
+        case .size(let value, let unit):
+            statColumn(label: "SIZE",
+                       value: { Text(value).font(statValueFont) },
+                       detail: { statDetail(unit) })
+
+        case .version(let number, let when):
+            statColumn(label: "VERSION",
+                       value: {
+                           Text(number)
+                               .font(statValueFont)
+                               .lineLimit(1)
+                               .minimumScaleFactor(0.5)
+                       },
+                       detail: { statDetail(when ?? "") })
+
+        case .compatibility(let requirement):
+            statColumn(label: "REQUIRES",
+                       value: {
+                           Image(systemName: "iphone")
+                               .font(.system(size: 19, weight: .regular))
+                       },
+                       detail: { statDetail(requirement) })
+        }
+    }
+
+    private func statDetail(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+    }
+
+    /// "3 weeks ago" for the version column's second line.
+    private static func relativeDate(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: Date())
     }
 
     private var statValueFont: Font { .system(size: 21, weight: .semibold) }
@@ -549,6 +626,21 @@ struct AppDetailView: View {
         .padding(.horizontal, 16)
     }
 
+    /// Whether two blocks of repo prose say the same thing.
+    ///
+    /// Prefix rather than equality, because the pair that actually turns up is
+    /// a release note that opens with the whole description and then adds a
+    /// line. Both are clamped to three lines on screen, so what the reader
+    /// gets in that case is the same paragraph printed twice under two
+    /// headings. The What's New heading still carries the version and the date,
+    /// which is the part that was not already said.
+    private static func sameText(_ lhs: String?, _ rhs: String?) -> Bool {
+        guard let lhs = lhs?.trimmingCharacters(in: .whitespacesAndNewlines), !lhs.isEmpty,
+              let rhs = rhs?.trimmingCharacters(in: .whitespacesAndNewlines), !rhs.isEmpty
+        else { return false }
+        return lhs.hasPrefix(rhs) || rhs.hasPrefix(lhs)
+    }
+
     private var releaseNotesText: String? {
         let candidates = [storeMetadata?.releaseNotes, version?.localizedDescription]
         return candidates.compactMap { $0 }.first { !$0.isEmpty }
@@ -595,9 +687,11 @@ struct AppDetailView: View {
             .foregroundStyle(.secondary)
 
             // Apple's release notes first, for the same reason the App Store
-            // description wins above. Suppressed only when it would repeat
-            // the About text verbatim, which sloppier repos do produce.
-            if let notes = releaseNotesText, notes != descriptionText {
+            // description wins above. Suppressed when it would repeat the
+            // About text, which sloppier repos do produce - compared on the
+            // trimmed strings, because the pair that actually shows up
+            // differs only by a trailing newline.
+            if let notes = releaseNotesText, !Self.sameText(notes, descriptionText) {
                 Text(notes)
                     .font(.subheadline)
                     .foregroundStyle(.primary)
