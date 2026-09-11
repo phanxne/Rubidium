@@ -40,12 +40,20 @@ struct ModBuild: Identifiable, Hashable {
 struct ModGroup: Identifiable, Hashable {
 
     let repoName: String
-    /// The publisher's handle where the notes carry one, else the listing name.
+    /// What to call this mod on screen: the identity its newest build was
+    /// published under.
+    ///
+    /// A label, not an identity - it moves when the mod ships a build whose
+    /// name spells things differently, which is exactly why `key` exists and
+    /// why nothing is ever matched on this.
     let name: String
+    /// Stable identity - see `ModCatalog.foldingKey`. Selection, and anything
+    /// remembered between launches, keys on this.
+    let key: String
     /// Newest first.
     let builds: [ModBuild]
 
-    var id: String { "\(repoName)\u{0}\(name)" }
+    var id: String { "\(repoName)\u{0}\(key)" }
     var latest: ModBuild? { builds.first }
 
     /// The build to open the picker on.
@@ -142,26 +150,132 @@ enum ModCatalog {
         return name
     }
 
-    /// Groups listings into mods, newest build first within each.
-    static func groups(for listings: [BrowseApp]) -> [ModGroup] {
-        var byKey: [String: (repoName: String, name: String, builds: [ModBuild])] = [:]
+    /// What a build says was injected into it.
+    ///
+    /// The second-largest identity signal in the format after the name itself:
+    /// of 15,797 builds in the repository this was measured against, 9,100 say
+    /// "Injected with X" or its Vietnamese equivalent, and nothing read it.
+    /// That mattered most exactly where it was needed most - 105 of Instagram's
+    /// builds are called nothing but "Instagram", and the note is the only
+    /// thing distinguishing a Premium unlock from a Regram build.
+    ///
+    /// The value is usually a short tier - "Premium", "Pro", "Subscription
+    /// Unlocked" - but some publishers follow it with a paragraph, so this
+    /// takes the head clause and gives up rather than return prose.
+    static func injectedLabel(from note: String?) -> String? {
+        guard let note else { return nil }
+        let prefixes = ["injected with ", "chức năng đã thêm: "]
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowered = trimmed.lowercased()
 
+        guard let prefix = prefixes.first(where: { lowered.hasPrefix($0) }) else { return nil }
+        var value = String(trimmed.dropFirst(prefix.count))
+
+        // One line, and not the uploader's sign-off that follows it.
+        value = value.components(separatedBy: .newlines).first ?? value
+        if let dash = value.range(of: " - IPA") { value = String(value[value.startIndex..<dash.lowerBound]) }
+        value = value.trimmingCharacters(in: .whitespaces)
+
+        // Still long? Take the first sentence - but only at a real sentence
+        // boundary, so "Regram 1.0-b30" survives intact.
+        if value.count > 28,
+           let sentence = value.range(of: "\\.\\s+\\p{Lu}", options: .regularExpression) {
+            value = String(value[value.startIndex..<sentence.lowerBound])
+        }
+        value = value.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+
+        return (2...28).contains(value.count) ? value : nil
+    }
+
+    /// A trailing version on the *mod's* own name - "Regram_1.0-b10",
+    /// "Theta_1.5", "Theta_1_4".
+    private static let trailingVersion =
+        try! NSRegularExpression(pattern: "[_\\-. ]v?\\d+(?:[._-]\\d+)*(?:-?b\\d+)?$",
+                                 options: [.caseInsensitive])
+
+    /// The identity two builds share when they are the same mod.
+    ///
+    /// `strippingVersion` removes the *app's* version from a listing name and
+    /// deliberately leaves the *mod's* own - a mod's version is part of what it
+    /// is called. That is right for a label and wrong for an identity: it filed
+    /// Regram's b7, b8 and b10 as three different mods, each reporting one
+    /// version, which is the same fragmentation `strippingVersion` was written
+    /// to fix, one level down.
+    ///
+    /// So the label keeps the version and the key drops it. Case and
+    /// punctuation go too, which is what puts "Instagram (Nyx)" and
+    /// "InstagramNyx" in one place.
+    static func foldingKey(_ name: String) -> String {
+        var stem = name
+        // Twice: "Regram_1.0-b10" sheds "-b10" and then "_1.0".
+        for _ in 0..<2 {
+            let range = NSRange(stem.startIndex..., in: stem)
+            guard let match = trailingVersion.firstMatch(in: stem, range: range),
+                  let matched = Range(match.range, in: stem) else { break }
+            let shortened = String(stem[stem.startIndex..<matched.lowerBound])
+            guard shortened.count >= 2 else { break }
+            stem = shortened
+        }
+        return stem.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// Groups listings into mods, newest build first within each.
+    ///
+    /// Identity comes from the listing name where the name says anything. Where
+    /// it does not - where every build of an app is called after the app, which
+    /// is the normal case for the heavily-modded ones - it comes from the
+    /// publisher's handle, then from what the note says was injected. A single
+    /// bucket of a hundred builds all called "Instagram" is not a mod anyone
+    /// can choose from.
+    static func groups(for listings: [BrowseApp]) -> [ModGroup] {
+        struct Entry {
+            let build: ModBuild
+            let label: String
+        }
+
+        // Pass one: the label each build would carry from its name alone.
+        var named: [(listing: BrowseApp, version: AltAppVersion, name: String)] = []
         for listing in listings {
             for version in listing.app.versions {
-                let name = publisher(from: version.localizedDescription)
-                    ?? strippingVersion(from: listing.app.name, version: version.version)
-                let key = "\(listing.sourceName)\u{0}\(name)"
-                let build = ModBuild(listing: listing, version: version)
-                byKey[key, default: (listing.sourceName, name, [])].builds.append(build)
+                named.append((listing, version,
+                              strippingVersion(from: listing.app.name, version: version.version)))
             }
         }
 
-        return byKey.values
-            .map { entry in
-                ModGroup(repoName: entry.repoName,
-                         name: entry.name,
-                         builds: entry.builds.sorted(by: isNewer))
+        // The name the app itself goes by here, which is the one that carries
+        // no information about which build this is.
+        var frequency: [String: Int] = [:]
+        for entry in named { frequency[entry.name, default: 0] += 1 }
+        let appName = frequency.max { left, right in
+            left.value != right.value ? left.value < right.value : left.key > right.key
+        }?.key
+
+        var byKey: [String: (repoName: String, entries: [Entry])] = [:]
+        for entry in named {
+            let label: String
+            if entry.name == appName {
+                label = publisher(from: entry.version.localizedDescription)
+                    ?? injectedLabel(from: entry.version.localizedDescription)
+                    ?? entry.name
+            } else {
+                label = entry.name
             }
+
+            let key = "\(entry.listing.sourceName)\u{0}\(foldingKey(label))"
+            let build = ModBuild(listing: entry.listing, version: entry.version)
+            byKey[key, default: (entry.listing.sourceName, [])]
+                .entries.append(Entry(build: build, label: label))
+        }
+
+        return byKey.map { key, entry in
+            let sorted = entry.entries.sorted { isNewer($0.build, $1.build) }
+            return ModGroup(repoName: entry.repoName,
+                            // The newest build's spelling, so a mod that
+                            // renamed itself is listed under its current name.
+                            name: sorted.first?.label ?? "",
+                            key: key,
+                            builds: sorted.map(\.build))
+        }
             // Most-built first inside a repository: a curator with forty builds
             // of an app is a more useful default than one with a single stale
             // upload, and repositories stay together so the two-step choice

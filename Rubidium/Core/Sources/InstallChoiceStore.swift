@@ -29,9 +29,11 @@ import Foundation
 struct InstallChoice: Codable, Equatable {
     /// Repository name, as `BrowseApp.sourceName` reports it.
     let sourceName: String
-    /// `ModGroup.name` - the publisher's handle where the build notes carry
-    /// one, otherwise the listing name with its version stripped.
-    let modName: String
+    /// `ModGroup.key`. Deliberately the key and not the display name: a
+    /// mod's name follows its newest build, so a remembered name stops
+    /// matching the moment the mod publishes a build that spells itself
+    /// differently - which is the one thing this must survive.
+    let modKey: String
     let chosenAt: Date
 }
 
@@ -58,10 +60,10 @@ final class InstallChoiceStore: ObservableObject {
     /// Called at the point of download rather than when the picker's rows
     /// change, so browsing through the options without taking one leaves no
     /// trace - a preference is what someone acted on, not what they looked at.
-    func remember(bundleIdentifier: String, sourceName: String, modName: String) {
+    func remember(bundleIdentifier: String, sourceName: String, modKey: String) {
         guard !bundleIdentifier.isEmpty, !sourceName.isEmpty else { return }
         choices[bundleIdentifier] = InstallChoice(sourceName: sourceName,
-                                                  modName: modName,
+                                                  modKey: modKey,
                                                   chosenAt: Date())
         save()
     }
@@ -103,7 +105,7 @@ extension InstallChoice {
     /// substitute somebody else's build silently.
     func resolve(in groups: [ModGroup]) -> ModBuild? {
         guard let group = groups.first(where: {
-            $0.repoName == sourceName && $0.name == modName
+            $0.repoName == sourceName && $0.key == modKey
         }) else { return nil }
 
         return group.defaultBuild

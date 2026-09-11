@@ -30,7 +30,10 @@ struct ModPickerSheet: View {
 
     @State private var groups: [ModGroup] = []
     @State private var repoName = ""
-    @State private var modName = ""
+    /// `ModGroup.key`, not its display name: two mods can print the same
+    /// label, and a mod's label moves when its newest build spells itself
+    /// differently.
+    @State private var modKey = ""
     @State private var build: ModBuild?
 
     var body: some View {
@@ -63,7 +66,7 @@ struct ModPickerSheet: View {
     }
 
     private var currentGroup: ModGroup? {
-        currentGroups.first { $0.name == modName }
+        currentGroups.first { $0.key == modKey }
     }
 
     private var pickerList: some View {
@@ -83,13 +86,13 @@ struct ModPickerSheet: View {
             NavigationLink {
                 SelectionListView(title: "Modification",
                                   options: modOptions,
-                                  selection: modName,
-                                  searchPrompt: "Mod") { name in
-                    modName = name
-                    build = currentGroup?.latest
+                                  selection: modKey,
+                                  searchPrompt: "Mod") { key in
+                    modKey = key
+                    build = currentGroup?.defaultBuild
                 }
             } label: {
-                pickerRow(label: "Modification", value: modName)
+                pickerRow(label: "Modification", value: currentGroup?.name ?? "-")
             }
 
             NavigationLink {
@@ -127,8 +130,15 @@ struct ModPickerSheet: View {
     /// one, where the source bothered to publish a distinct icon.
     private var modOptions: [SelectionOption] {
         currentGroups.map { group in
-            SelectionOption(id: group.name,
+            SelectionOption(id: group.key,
                             name: group.name,
+                            // How many builds this mod has is the one thing
+                            // that separates a maintained mod from a single
+                            // stale upload, and the list is long enough that
+                            // it is worth saying rather than making someone
+                            // open each one to find out.
+                            detail: group.builds.count == 1
+                                ? "1 build" : "\(group.builds.count) builds",
                             iconURL: group.latest?.listing.app.iconURL)
         }
     }
@@ -202,7 +212,7 @@ struct ModPickerSheet: View {
             if let build {
                 installChoices.remember(bundleIdentifier: bundleIdentifier,
                                         sourceName: build.listing.sourceName,
-                                        modName: modName)
+                                        modKey: modKey)
                 onGet(build.listing, build.version)
                 dismiss()
             }
@@ -235,7 +245,7 @@ struct ModPickerSheet: View {
         if let remembered = installChoices.choice(forBundleIdentifier: bundleIdentifier),
            let build = remembered.resolve(in: groups) {
             repoName = remembered.sourceName
-            modName = remembered.modName
+            modKey = remembered.modKey
             self.build = build
             return
         }
@@ -249,17 +259,17 @@ struct ModPickerSheet: View {
             repoName = groups.first?.repoName ?? ""
         }
 
-        let preferredName = preferred.flatMap { listing in
+        let preferredKey = preferred.flatMap { listing in
             currentGroups.first {
                 $0.builds.contains { $0.listing.rowID == listing.rowID }
-            }?.name
+            }?.key
         }
-        modName = preferredName ?? currentGroups.first?.name ?? ""
+        modKey = preferredKey ?? currentGroups.first?.key ?? ""
         build = currentGroup?.defaultBuild
     }
 
     private func selectFirstMod() {
-        modName = currentGroups.first?.name ?? ""
+        modKey = currentGroups.first?.key ?? ""
         build = currentGroup?.defaultBuild
     }
 }
