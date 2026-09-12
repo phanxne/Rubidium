@@ -136,7 +136,6 @@ struct AppGetButton: View {
     @ViewBuilder private var content: some View {
         if let job = activeJob, job.state == .downloading {
             GetProgressRing(fraction: job.fraction) {
-                guard !RailPagingState.shared.isPaging else { return }
                 downloader.cancel(job)
             }
         } else if version != nil {
@@ -153,9 +152,6 @@ struct AppGetButton: View {
     }
 
     private func beginGet() {
-        // See `RailPagingState`: inside a rail this fires on the touch-up of a
-        // page swipe as well as on a real tap.
-        guard !RailPagingState.shared.isPaging else { return }
         let builds = sources.builds(forBundleIdentifier: app.bundleIdentifier)
         let total = builds.reduce(0) { $0 + max($1.app.versions.count, 1) }
         if total > 1 {
@@ -166,7 +162,7 @@ struct AppGetButton: View {
     }
 
     private func download() {
-        guard !RailPagingState.shared.isPaging, let version else { return }
+        guard let version else { return }
         download(app: app, version: version, sourceName: browseApp.sourceName)
     }
 
@@ -253,7 +249,7 @@ struct FeaturedAppCard: View {
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
-        .onTapGesture { if !RailPagingState.shared.isPaging { onOpen() } }
+        .onTapGesture(perform: onOpen)
         .overlay(alignment: .bottom) {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -392,7 +388,7 @@ struct RailAppEntry: View {
                        detail: detail,
                        iconURL: iconURL)
                 .contentShape(Rectangle())
-                .onTapGesture { if !RailPagingState.shared.isPaging { onOpen() } }
+                .onTapGesture(perform: onOpen)
 
             AppGetButton(browseApp: browseApp)
         }

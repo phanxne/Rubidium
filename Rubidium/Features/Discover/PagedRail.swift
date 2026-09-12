@@ -5,37 +5,44 @@
 //  The App Store's horizontal rail: rows stacked three to a column, and a
 //  swipe that lands on whole columns instead of drifting between them.
 //
-//  Hand-rolled because the one-line version of this - .scrollTargetBehavior
-//  (.viewAligned) - is iOS 17, and this app supports iOS 15. A plain
-//  ScrollView is the other option and it is what this replaces: it stops
-//  wherever momentum happens to run out, so a rail routinely came to rest with
-//  a column split down the middle of the screen.
+//  Backed by a real `UIScrollView` rather than a SwiftUI `DragGesture`, and
+//  that is the whole point of this file.
+//
+//  Three attempts preceded it. A plain `ScrollView` stops wherever momentum
+//  runs out, so a rail routinely rested with a column split down the middle.
+//  `.scrollTargetBehavior(.viewAligned)` fixes that in one line and is iOS 17,
+//  against a deployment target of 15. So the paging was hand-rolled on a
+//  `DragGesture`, and that is where it went wrong:
+//
+//  A gesture has to decide, from the drag alone, whether the finger meant to
+//  page this rail or scroll the page behind it. The implementation read the
+//  cumulative translation at the first callback and compared width to height.
+//  But `minimumDistance: 12` means that first callback arrives only after 12
+//  points of travel, and a thumb does not travel in a straight line for its
+//  first 12 points - it arcs. So the comparison was close to a coin flip, and
+//  the rail claimed a good share of drags that were meant for the page. Worse,
+//  `.simultaneousGesture` meant the rail and the enclosing scroll view both
+//  acted on the same drag, so the two fought over one finger.
+//
+//  None of that is arbitration this code should be doing. Two nested scroll
+//  views with perpendicular axes is the oldest layout on the platform, and
+//  UIKit resolves it below the gesture layer: an inner scroll view whose
+//  content is exactly as tall as its bounds cannot scroll vertically, so its
+//  pan recogniser declines a vertical drag and the parent takes it, at the
+//  recogniser level, on the first touch - no threshold, no guess, no arc to
+//  misread. `isDirectionalLockEnabled` holds the axis for the rest of the
+//  drag.
+//
+//  It also deletes a bug of its own. A SwiftUI `Button` inside a simultaneous
+//  drag still fires on touch-up, so swiping across a row of Get buttons paged
+//  the rail *and* opened a download sheet; a shared `RailPagingState` flag
+//  existed purely so those buttons could find out that their touch was really
+//  a swipe. `UIScrollView` cancels content touches when a drag begins, which
+//  is what that flag was imitating, so it is gone.
 //
 
 import SwiftUI
-
-/// Whether a rail is in the middle of a page swipe.
-///
-/// A rail's drag runs *simultaneously* with the gestures of the rows it
-/// carries - it has to, or the page behind the rail could never be scrolled -
-/// and a SwiftUI Button inside a simultaneous drag still fires on touch-up
-/// even when the finger travelled a third of the screen first. So a swipe
-/// across a row of Get buttons paged the rail and opened a download sheet.
-/// This is how those buttons find out that the touch they are about to act on
-/// was really a page swipe.
-///
-/// Read and written only from gesture callbacks and button actions, which all
-/// run on the main thread.
-final class RailPagingState {
-
-    static let shared = RailPagingState()
-    private init() {}
-
-    /// True from the moment a drag commits to the horizontal axis until one
-    /// runloop turn after it ends - long enough to outlive the touch-up that
-    /// the buttons underneath are about to act on.
-    var isPaging = false
-}
+import UIKit
 
 struct PagedRail<Item: Identifiable, RowContent: View>: View {
 
@@ -49,8 +56,8 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
     var horizontalPadding: CGFloat = 16
     var columnSpacing: CGFloat = 14
     var rowSpacing: CGFloat = 14
-    /// How tall one row is. Fixed rather than measured, because a
-    /// `GeometryReader` has to be told its own height - see `railHeight`.
+    /// How tall one row is. Fixed rather than measured, because the rail has
+    /// to give the scroll view a height before its content exists.
     var rowHeight: CGFloat = 56
 
     @ViewBuilder var row: (Item) -> RowContent
@@ -58,126 +65,180 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
     /// Held rather than computed.
     ///
     /// This used to be a computed property, which re-strided and re-sliced the
-    /// whole item array on every single body evaluation - and a body
-    /// evaluation happens on every frame of a drag. On a catalogue of any size
-    /// that is what made the rail hitch for a moment after each release.
+    /// whole item array on every body evaluation - and on a catalogue of any
+    /// size that is what made the rail hitch after each release.
     @State private var columns: [[Item]] = []
-
-    @State private var index = 0
-    /// Plain state rather than `@GestureState`, which resets to zero the
-    /// instant the gesture ends and does so outside any animation: the rail
-    /// jumped back by the drag distance and only then sprang to the new
-    /// column. Holding it here lets the release animate both halves at once.
-    @State private var drag: CGFloat = 0
-    /// nil until the gesture commits to an axis. See `lockDirection`.
-    @State private var isHorizontalDrag: Bool?
 
     private func rebuildColumns() {
         columns = stride(from: 0, to: items.count, by: rowsPerColumn).map {
             Array(items[$0..<min($0 + rowsPerColumn, items.count)])
         }
-        index = min(index, max(columns.count - 1, 0))
-    }
-
-    /// Which way the finger committed on this drag.
-    ///
-    /// Decided once, from the first movement past the threshold, and held for
-    /// the rest of the gesture so a rail cannot start paging halfway through a
-    /// vertical scroll.
-    private func lockDirection(_ translation: CGSize) {
-        guard isHorizontalDrag == nil else { return }
-        guard abs(translation.width) > 4 || abs(translation.height) > 4 else { return }
-        let horizontal = abs(translation.width) > abs(translation.height)
-        isHorizontalDrag = horizontal
-        if horizontal { RailPagingState.shared.isPaging = true }
     }
 
     var body: some View {
         GeometryReader { proxy in
             let columnWidth = max(proxy.size.width - horizontalPadding * 2 - peek, 1)
-            let stride = columnWidth + columnSpacing
-            let lastIndex = max(columns.count - 1, 0)
-            let offset = -CGFloat(index) * stride + drag
 
-            HStack(alignment: .top, spacing: columnSpacing) {
-                ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
-                    VStack(spacing: rowSpacing) {
-                        ForEach(column) { item in
-                            row(item)
-                        }
-                        // Short final columns would otherwise centre their
-                        // rows against the taller ones beside them.
-                        if column.count < rowsPerColumn {
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    .frame(width: columnWidth, alignment: .top)
-                }
-            }
-            .padding(.horizontal, horizontalPadding)
-            .offset(x: offset)
-            // Simultaneous, not exclusive: an exclusive gesture here claimed
-            // every drag that started on a rail, so the page behind it could
-            // only be scrolled from the thin strips between rails. Sharing the
-            // gesture lets the enclosing ScrollView see a vertical drag, and
-            // the axis lock below keeps the rail itself out of the way of one.
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { value in
-                        lockDirection(value.translation)
-                        guard isHorizontalDrag == true else { return }
-                        // Rubber-band past the ends rather than letting the
-                        // rail be dragged into empty space.
-                        let raw = value.translation.width
-                        let atStart = index == 0 && raw > 0
-                        let atEnd = index == lastIndex && raw < 0
-                        drag = (atStart || atEnd) ? raw * 0.35 : raw
-                    }
-                    .onEnded { value in
-                        defer {
-                            isHorizontalDrag = nil
-                            // Hopped rather than cleared here: this and the
-                            // buttons' own actions both run off the same
-                            // touch-up, in an order SwiftUI does not promise.
-                            DispatchQueue.main.async {
-                                RailPagingState.shared.isPaging = false
+            PagingScrollView(pageStride: columnWidth + columnSpacing,
+                             contentInset: horizontalPadding,
+                             contentWidth: contentWidth(columnWidth: columnWidth),
+                             height: railHeight) {
+                HStack(alignment: .top, spacing: columnSpacing) {
+                    ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                        VStack(spacing: rowSpacing) {
+                            ForEach(column) { item in
+                                row(item)
+                                    .frame(height: rowHeight)
+                            }
+                            // Short final columns would otherwise centre their
+                            // rows against the taller ones beside them.
+                            if column.count < rowsPerColumn {
+                                Spacer(minLength: 0)
                             }
                         }
-                        guard isHorizontalDrag == true else {
-                            drag = 0
-                            return
-                        }
-                        // Predicted end, not the finger's last position: a
-                        // short fast flick and a long slow drag should both
-                        // advance one column, which is what the predicted
-                        // value already encodes.
-                        let travel = value.predictedEndTranslation.width
-                        let steps = (travel / stride).rounded()
-                        // A deliberate flick that falls short of a full column
-                        // should still move, so any decisive gesture counts.
-                        let fallback: CGFloat = abs(travel) > columnWidth * 0.22
-                            ? (travel < 0 ? -1 : 1) : 0
-                        let delta = Int(steps == 0 ? fallback : steps)
-                        withAnimation(.interactiveSpring(response: 0.35, dampingFraction: 0.86)) {
-                            index = min(max(index - delta, 0), lastIndex)
-                            drag = 0
-                        }
+                        .frame(width: columnWidth, alignment: .top)
                     }
-            )
+                }
+                .frame(height: railHeight, alignment: .top)
+            }
         }
         .frame(height: railHeight)
-        .clipped()
         .onAppear(perform: rebuildColumns)
-        .onChange(of: items.count) { _ in
-            // The catalogue re-sorts underneath a rail as App Store metadata
-            // arrives; an index left pointing past the new end would render
-            // a blank rail.
-            rebuildColumns()
-        }
+        // The catalogue re-sorts underneath a rail as App Store metadata
+        // arrives, which changes what belongs in which column.
+        .onChange(of: items.count) { _ in rebuildColumns() }
+    }
+
+    private func contentWidth(columnWidth: CGFloat) -> CGFloat {
+        guard !columns.isEmpty else { return 0 }
+        return CGFloat(columns.count) * columnWidth
+            + CGFloat(columns.count - 1) * columnSpacing
     }
 
     private var railHeight: CGFloat {
         CGFloat(rowsPerColumn) * rowHeight
             + CGFloat(rowsPerColumn - 1) * rowSpacing
+    }
+}
+
+// MARK: - The scroll view itself
+
+/// A horizontal `UIScrollView` that comes to rest on whole pages.
+///
+/// Not `isPagingEnabled`, which pages by the scroll view's own width and so
+/// would skip the peek and the inset. The stop is chosen in
+/// `scrollViewWillEndDragging` instead, from the point momentum was heading
+/// for - which is what makes a short fast flick and a long slow drag both
+/// advance exactly one column.
+private struct PagingScrollView<Content: View>: UIViewRepresentable {
+
+    /// Distance from one column's leading edge to the next.
+    let pageStride: CGFloat
+    /// Inset on both ends, so the first and last columns sit against the
+    /// page's margin rather than the screen edge.
+    let contentInset: CGFloat
+    let contentWidth: CGFloat
+    let height: CGFloat
+    @ViewBuilder var content: () -> Content
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(pageStride: pageStride, hosting: UIHostingController(rootView: content()))
+    }
+
+    func makeUIView(context: Context) -> UIScrollView {
+        let scrollView = UIScrollView()
+        scrollView.delegate = context.coordinator
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
+        // Holds the axis for the rest of a drag once UIKit has picked one, so
+        // a diagonal finger cannot drift the rail sideways mid-scroll.
+        scrollView.isDirectionalLockEnabled = true
+        scrollView.alwaysBounceHorizontal = true
+        // Never vertically: the content is exactly as tall as the bounds, and
+        // this is what makes the recogniser decline a vertical drag and hand
+        // it to the page behind.
+        scrollView.alwaysBounceVertical = false
+        // Comes to rest quickly, which is what a column-sized page wants -
+        // the default rate overshoots several columns on a firm flick.
+        scrollView.decelerationRate = .fast
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.clipsToBounds = true
+        scrollView.backgroundColor = .clear
+        // Taps reach the rows immediately, and a drag still cancels them - the
+        // pair of these is what makes a Get button work without firing at the
+        // end of a swipe across it.
+        scrollView.delaysContentTouches = false
+        scrollView.canCancelContentTouches = true
+
+        let hosted = context.coordinator.hosting.view!
+        hosted.backgroundColor = .clear
+        scrollView.addSubview(hosted)
+
+        return scrollView
+    }
+
+    func updateUIView(_ scrollView: UIScrollView, context: Context) {
+        context.coordinator.pageStride = pageStride
+        context.coordinator.hosting.rootView = content()
+
+        scrollView.contentInset = UIEdgeInsets(top: 0, left: contentInset,
+                                               bottom: 0, right: contentInset)
+        scrollView.contentSize = CGSize(width: contentWidth, height: height)
+        context.coordinator.hosting.view.frame = CGRect(x: 0, y: 0,
+                                                        width: contentWidth, height: height)
+
+        // A left content inset moves where the content *can* be scrolled to,
+        // not where it starts: without this the first column sits flush
+        // against the screen edge and the inset only shows up as slack the
+        // user can drag into. Once only - doing it on every update would drag
+        // the rail back to its first column whenever the catalogue re-sorted.
+        if !context.coordinator.didSetInitialOffset, contentWidth > 0 {
+            context.coordinator.didSetInitialOffset = true
+            scrollView.contentOffset = CGPoint(x: -contentInset, y: 0)
+        }
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate {
+
+        var pageStride: CGFloat
+        let hosting: UIHostingController<Content>
+        var didSetInitialOffset = false
+
+        init(pageStride: CGFloat, hosting: UIHostingController<Content>) {
+            self.pageStride = pageStride
+            self.hosting = hosting
+            super.init()
+
+            // A hosting controller with no parent still claims the window's
+            // safe area, which on a rail shows up as unexplained top padding.
+            if #available(iOS 16.4, *) {
+                hosting.safeAreaRegions = []
+            }
+        }
+
+        func scrollViewWillEndDragging(_ scrollView: UIScrollView,
+                                       withVelocity velocity: CGPoint,
+                                       targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+            guard pageStride > 1 else { return }
+
+            let origin = -scrollView.contentInset.left
+            // Where momentum was going, not where the finger stopped: a flick
+            // that travelled a third of a column still means "next column".
+            let predicted = targetContentOffset.pointee.x - origin
+            var page = (predicted / pageStride).rounded()
+
+            // A deliberate flick that would otherwise round back to where it
+            // started still advances one column.
+            if abs(velocity.x) > 0.2 {
+                let current = ((scrollView.contentOffset.x - origin) / pageStride).rounded()
+                if page == current {
+                    page = velocity.x > 0 ? current + 1 : current - 1
+                }
+            }
+
+            let lastPage = max((scrollView.contentSize.width / pageStride).rounded(.up) - 1, 0)
+            page = min(max(page, 0), lastPage)
+            targetContentOffset.pointee.x = origin + page * pageStride
+        }
     }
 }
