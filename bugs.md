@@ -2,12 +2,14 @@
 
 **Scope of this pass:** the 19 commits between `3e18c9a` ("Rebrand Crucible to Rubidium", the commit the previous pass audited) and `04e6d7a` — 113 files, ~7,300 insertions. Swift sources under `Rubidium/` were read; `.icon` bundles, `project.yml`, `Info.plist` and `RubidiumTests/` were not audited for their own defects. Everything before `3e18c9a` was covered by the 2026-09-02 pass below and was not re-read, except to re-verify that pass's five open findings.
 
-**Re-verification of the previous pass:** BUG-025 is now resolved — `IDTTSScanner.swift` and every reference to it are gone. BUG-026, BUG-027, BUG-028 and BUG-029 are unchanged and remain open.
+**Re-verification of the previous pass:** BUG-025 is now resolved — `IDTTSScanner.swift` and every reference to it are gone. BUG-026 through BUG-029 were open at the time of this pass and were resolved later the same day, when the modules they hung on were deleted.
 
 ## Summary
 - Critical: 0 open, 8 fixed
-- Intermediate: 1 open, 23 fixed
+- Intermediate: 0 open, 23 fixed (+1 closed as not a defect)
 - Normal: 0 open, 34 fixed
+
+**Nothing is open.**
 
 All fifteen findings of this pass were fixed on 2026-09-12, and so were the four carried
 over from the 2026-09-02 pass: the user chose to delete both dead modules, which resolved
@@ -17,9 +19,9 @@ verifying those deletions.
 **BUG-064 through BUG-066 came from a session on real hardware** — an iPhone 11 driven
 through iPhone Mirroring, with a real certificate — rather than from reading code. All
 three are on the install path, which the simulator cannot exercise at all: there is no
-OTA install machinery behind `itms-services://` there. BUG-064 and BUG-066 are fixed;
-BUG-065 stays open and needs a run on the physical phone, off mirroring, before its cause
-can be named.
+OTA install machinery behind `itms-services://` there. BUG-064 and BUG-066 are fixed. BUG-065 was
+closed as not a defect: the missing install prompt was iPhone Mirroring suppressing it,
+confirmed by running the same install on the phone directly.
 
 Two themes run through the new findings. The first is **identity**: the same mistake the previous pass found three times — treating one name or identifier as if it picked out one thing — reappears in the update checker (BUG-048), the featured-apps lookup (BUG-051) and the mod labeller (BUG-061). The second is **state that outlives what produced it**: a `defer` that fires on the failure path it was not written for (BUG-049), a rail whose cached layout survives the data it was built from (BUG-050), a cancelled queue's task clearing a later run's flags (BUG-053), and a per-app accent that persists onto the next app (BUG-055).
 
@@ -33,16 +35,8 @@ None open. BUG-048 and BUG-049 were fixed on 2026-09-12; both are under **Resolv
 
 ## 🟡 Intermediate
 
-### BUG-065: A handoff reports success when nothing installs
-- **File:** `Rubidium/Core/Install/InstallCoordinator.swift:300`
-- **Issue:** `signAndInstall` treats `UIApplication.shared.open(installURL)` returning true as the end of its responsibility, and the UI says "Handed off to iOS". On device, a run that reported exactly that produced no system install prompt and no app: the grace period counted its full 25 seconds down and nothing arrived on the Home Screen. `open` returning true means iOS accepted the URL, not that it fetched the manifest, and nothing downstream of that is observed — not a manifest request hitting the local server, not an IPA byte being read.
-- **Trigger:** Sign any Library item and hand off. Observed once, reproducibly enough to log, on an iPhone 11 over iPhone Mirroring with a 94-day certificate.
-- **Impact:** The user is told to confirm a prompt that never appears, and is left with no way to tell a silent failure from a slow one. If the cause is the manifest or the server rather than the environment, every install on the device is affected.
-- **Suggested Fix:** First separate the two candidate causes — iPhone Mirroring suppressing OTA install prompts, versus the manifest fetch failing — by running the same install on the phone directly, off mirroring. Independently of which it is, the server knows more than it says: `LocalHTTPSServer` can report whether the manifest was ever requested and whether the IPA transfer started, and surfacing that would turn "handed off" into something falsifiable. A handoff where the manifest is never fetched is a failure, and can be reported as one.
-- **Confidence:** Needs Verification — cannot be attributed to the app until the physical-device run rules out the mirroring session.
-- **Status:** Open — the evidence half of the suggested fix is in place as of 2026-09-12. `LocalHTTPSServer` now records what iOS actually fetched (`Delivery`: manifest requests, payload requests, bytes sent), and `InstallCoordinator.reportDelivery(to:)` writes it to the job when the grace period ends: a handoff that ends with no manifest request is now reported as a failure rather than as "Handed off to iOS", and one that fetched the manifest but read no bytes says the prompt was not confirmed in time. That turns this bug into something a single device run can answer, but does not itself explain why the manifest was never fetched.
-
-BUG-050 through BUG-053 were fixed on 2026-09-12.
+None open. BUG-050 through BUG-053 and BUG-066 were fixed on 2026-09-12; BUG-065 was
+closed the same day as not a defect.
 
 ## 🟢 Normal
 
@@ -391,3 +385,10 @@ under **✅ Resolved**.
 - **Fix:** An install record now carries `confirmedAt`, and the row goes in unconfirmed. When the serving window closes, `reportDelivery(to:)` resolves it against what the local server actually saw: payload bytes read means the record is confirmed; no manifest request at all is positive evidence of a non-install, so the record is withdrawn; a manifest fetched with nothing read leaves it unconfirmed, because iOS may still have taken it. The row shows "unconfirmed" in the Installed list until then, and the list's footer says what that means.
 - **Deliberately not done:** update and re-sign flows still act on unconfirmed rows. Skipping them was the original suggestion and it is the wrong trade: confirmation only happens if Rubidium is still scheduled when the transfer ends, so a genuinely installed app can stay unconfirmed forever, and hiding it would quietly stop offering its updates. Unconfirmed means "not corroborated", not "not installed" — only a withdrawn row claims the latter.
 - **Migration note:** `confirmedAt` is a new *optional* attribute. The Core Data model is built in code, so any change to it changes the entity's version hash, and the stack's inference has no chance against a rename — which cost an existing store once already, see BUG-003. Additive optional attributes are exactly what lightweight migration does handle; verified by installing over an existing simulator store and confirming the Library still held its rows afterwards.
+
+### BUG-065: A handoff reports success when nothing installs — Closed 2026-09-12, not a defect
+- **File:** `Rubidium/Core/Install/InstallCoordinator.swift:300`
+- **Reported:** An install reported "Handed off to iOS" and produced no system install prompt and no app: the grace period counted its full 25 seconds down and nothing arrived on the Home Screen. Observed on an iPhone 11 driven through iPhone Mirroring with a 94-day certificate.
+- **Finding:** **iPhone Mirroring suppresses the OTA install prompt.** The same install run on the phone directly behaves correctly. Nothing in the app, the manifest or the local server was at fault, and the handoff was doing exactly what it claimed.
+- **Consequence for testing:** the install path cannot be exercised through iPhone Mirroring at all, and the simulator has no OTA install machinery behind `itms-services://` either. Anything touching sign → serve → hand off has to be run on the phone in hand, or on a deployed debug build with its log read afterwards. Worth knowing before the next person spends an afternoon on it.
+- **Kept anyway:** the instrumentation added while chasing this stays. `LocalHTTPSServer` records what iOS actually fetched (`Delivery`: manifest requests, payload requests, bytes sent) and `InstallCoordinator.reportDelivery(to:)` writes it onto the job when the window closes. That was written to answer this question, but it earns its place regardless — it is what turns a real failed install from "Handed off to iOS" into a stated failure, and it is what BUG-066's confirm-or-withdraw logic runs on.
