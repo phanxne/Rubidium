@@ -71,6 +71,48 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var unsigned: [LibraryItem] = []
     @Published private(set) var signed: [LibraryItem] = []
 
+    /// Whether an original is thrown away once something has been signed from
+    /// it - see `Preferences.usesUnifiedInstall`.
+    ///
+    /// The default is off, and the reason is in this file's header: a
+    /// certificate expiring is routine, and keeping the original is what lets
+    /// a re-sign happen without re-downloading an app whose source may have
+    /// gone away. Unified Install trades that away for one row per app, which
+    /// is a real trade rather than a tidier default.
+    var unifiesInstalls = false
+
+    /// One row per app, signed copy preferred.
+    ///
+    /// What "per app" means here is the original, not the bundle identifier: a
+    /// bundle identifier carries dozens of separately curated mods, so folding
+    /// on it would hide one person's build behind another's. A signed item
+    /// records the original it was built from, so the pairing is exact.
+    var unifiedItems: [LibraryItem] {
+        let signedByOriginal = Dictionary(
+            signed.compactMap { item in item.originalItemID.map { ($0, item) } },
+            uniquingKeysWith: { newer, older in newer.createdAt > older.createdAt ? newer : older })
+
+        // Signed outputs whose original is gone - which after a merge is most
+        // of them - stand on their own.
+        let orphanedSigned = signed.filter { item in
+            guard let originalID = item.originalItemID else { return true }
+            return !unsigned.contains { $0.id == originalID }
+        }
+
+        let paired = unsigned.map { signedByOriginal[$0.id] ?? $0 }
+        return (paired + orphanedSigned).sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// The originals that a merge would delete, and what they take up.
+    ///
+    /// Only originals something has already been signed from: an original with
+    /// no signed copy is the only copy there is, and deleting it would delete
+    /// the app rather than deduplicate it.
+    var mergeableOriginals: [LibraryItem] {
+        let signedOriginalIDs = Set(signed.compactMap(\.originalItemID))
+        return unsigned.filter { signedOriginalIDs.contains($0.id) }
+    }
+
     private let stack: CoreDataStack
 
     init(stack: CoreDataStack = .shared) {
@@ -198,6 +240,18 @@ final class LibraryStore: ObservableObject {
         // signed app's icon.
         let iconCandidates = (try? IPAMetadataReader.read(ipa: fileURL))?.iconCandidates ?? []
 
+        // In Unified Install the original has served its purpose the moment
+        // something is signed from it, and keeping it is what would put two
+        // rows on screen for one app. Done here rather than at the two call
+        // sites so neither can forget.
+        defer {
+            if unifiesInstalls,
+               let originalItemID,
+               let original = unsigned.first(where: { $0.id == originalItemID }) {
+                delete(original)
+            }
+        }
+
         return try insert(id: UUID(),
                           displayName: displayName,
                           bundleIdentifier: bundleIdentifier,
@@ -227,6 +281,19 @@ final class LibraryStore: ObservableObject {
         try? FileManager.default.removeItem(at: item.fileURL)
         try? FileManager.default.removeItem(at: item.iconURL)
         reload()
+    }
+
+    /// Deletes every original that something has already been signed from.
+    ///
+    /// Irreversible: the .ipa files go, and re-signing those apps later - after
+    /// a certificate expires, say - means downloading them again. Callers must
+    /// confirm with the user first, naming what goes.
+    @discardableResult
+    func mergeOriginalsIntoSigned() -> (count: Int, bytes: Int64) {
+        let doomed = mergeableOriginals
+        let bytes = doomed.reduce(Int64(0)) { $0 + $1.fileSize }
+        for item in doomed { delete(item) }
+        return (doomed.count, bytes)
     }
 
     /// Removes signed output while keeping the originals, which is what the

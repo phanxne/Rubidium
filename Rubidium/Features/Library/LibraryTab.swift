@@ -37,6 +37,7 @@ struct LibraryTab: View {
     @EnvironmentObject private var installed: InstalledStore
     @EnvironmentObject private var installer: InstallCoordinator
     @EnvironmentObject private var tweaks: TweakStore
+    @EnvironmentObject private var preferences: Preferences
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var searchText = ""
@@ -120,6 +121,43 @@ struct LibraryTab: View {
     }
 
     @ViewBuilder private var content: some View {
+        if preferences.usesUnifiedInstall {
+            unifiedContent
+        } else {
+            splitContent
+        }
+    }
+
+    /// One section, one row per app, one verb.
+    ///
+    /// The split below is honest about how signing works - a file comes in,
+    /// a different file comes out - and that is exactly what Unified Install
+    /// is for people who do not want to think about. So the row carries
+    /// whichever copy exists, Install means "make this runnable and run it",
+    /// and the sign step happens on the way rather than as a thing to do
+    /// first.
+    @ViewBuilder private var unifiedContent: some View {
+        let items = listed(library.unifiedItems)
+
+        if library.unifiedItems.isEmpty {
+            emptyState
+        } else if items.isEmpty {
+            EmptyStateView(icon: "magnifyingglass",
+                           title: "No matches",
+                           message: "Nothing matches \"\(searchText)\".")
+                .searchable(text: $searchText, prompt: "Search")
+        } else {
+            List {
+                ForEach(items) { item in
+                    row(for: item)
+                }
+            }
+            .listStyle(.plain)
+            .searchable(text: $searchText, prompt: "Search")
+        }
+    }
+
+    @ViewBuilder private var splitContent: some View {
         let signed = scope == .imported ? [] : listed(library.signed)
         let unsigned = scope == .signed ? [] : listed(library.unsigned)
 
@@ -158,7 +196,7 @@ struct LibraryTab: View {
     }
 
     private func row(for item: LibraryItem) -> some View {
-        LibraryRow(item: item)
+        LibraryRow(item: item, isUnified: preferences.usesUnifiedInstall)
             .contentShape(Rectangle())
             .onTapGesture { handleTap(item) }
             .swipeActions(edge: .trailing) {
@@ -232,8 +270,15 @@ struct LibraryTab: View {
 
 private struct LibraryRow: View {
     let item: LibraryItem
+    /// Unified Install has one verb for both kinds - see `unifiedContent`.
+    var isUnified = false
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var actionLabel: String {
+        if isUnified { return "Install" }
+        return item.kind == .unsigned ? "Sign" : "Install"
+    }
 
     var body: some View {
         HStack(spacing: 18) {
@@ -257,7 +302,7 @@ private struct LibraryRow: View {
             // A label, not a Button: the whole row already carries this
             // action through its tap gesture, and a real Button inside it
             // fires alongside that gesture rather than instead of it.
-            Text(item.kind == .unsigned ? "Sign" : "Install")
+            Text(actionLabel)
                 .font(.headline.weight(.bold))
                 .foregroundStyle(.tint)
                 .padding(.horizontal, 12)

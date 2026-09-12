@@ -14,6 +14,11 @@ import SwiftUI
 struct BehaviourView: View {
 
     @EnvironmentObject private var preferences: Preferences
+    @EnvironmentObject private var library: LibraryStore
+
+    /// How many originals a merge would delete, and how much that frees.
+    /// Non-nil while the confirmation is up.
+    @State private var pendingMerge: (count: Int, bytes: Int64)?
 
     var body: some View {
         List {
@@ -39,10 +44,38 @@ struct BehaviourView: View {
                 Toggle("Unified Install", isOn: $preferences.usesUnifiedInstall)
             } footer: {
                 Text("One row per app in the library instead of a downloaded file and a signed "
-                   + "copy of it. Get downloads, Install signs and installs.")
+                   + "copy of it. Get downloads, Install signs and installs.\n\n"
+                   + "While this is on, the downloaded file is deleted once an app has been "
+                   + "signed from it. Re-signing that app later - when the certificate expires, "
+                   + "for instance - means downloading it again.")
             }
         }
         .navigationTitle("Behaviour")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: preferences.usesUnifiedInstall) { isOn in
+            guard isOn else { return }
+            let mergeable = library.mergeableOriginals
+            guard !mergeable.isEmpty else { return }
+            pendingMerge = (mergeable.count,
+                            mergeable.reduce(Int64(0)) { $0 + $1.fileSize })
+        }
+        .alert("Delete the downloaded originals?",
+               isPresented: Binding(get: { pendingMerge != nil },
+                                    set: { if !$0 { pendingMerge = nil } })) {
+            Button("Keep Them", role: .cancel) { pendingMerge = nil }
+            Button("Delete", role: .destructive) {
+                library.mergeOriginalsIntoSigned()
+                pendingMerge = nil
+            }
+        } message: {
+            if let pendingMerge {
+                Text("\(pendingMerge.count) downloaded file\(pendingMerge.count == 1 ? "" : "s") "
+                   + "already \(pendingMerge.count == 1 ? "has" : "have") a signed copy, taking up "
+                   + "\(ByteCountFormatter.string(fromByteCount: pendingMerge.bytes, countStyle: .file)). "
+                   + "Deleting them cannot be undone, and re-signing those apps later means "
+                   + "downloading them again. Unified Install works either way - this only frees "
+                   + "the space now.")
+            }
+        }
     }
 }

@@ -82,9 +82,15 @@ struct RubidiumApp: App {
                 // preference itself; this is the one place that knows about
                 // both. Applied on arrival as well as on change, so a launch
                 // with the setting already off never fires a lookup.
-                .onAppear { appCategories.usesAppStoreInfo = !preferences.disablesAppStoreInfo }
+                .onAppear {
+                    appCategories.usesAppStoreInfo = !preferences.disablesAppStoreInfo
+                    library.unifiesInstalls = preferences.usesUnifiedInstall
+                }
                 .onReceive(preferences.$disablesAppStoreInfo) { disabled in
                     appCategories.usesAppStoreInfo = !disabled
+                }
+                .onReceive(preferences.$usesUnifiedInstall) { unified in
+                    library.unifiesInstalls = unified
                 }
                 .task {
                     // Before anything else: until the session object exists,
