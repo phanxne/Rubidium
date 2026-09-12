@@ -15,10 +15,12 @@ struct BehaviourView: View {
 
     @EnvironmentObject private var preferences: Preferences
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var installed: InstalledStore
 
-    /// How many originals a merge would delete, and how much that frees.
-    /// Non-nil while the confirmation is up.
-    @State private var pendingMerge: (count: Int, bytes: Int64)?
+    /// How many originals a merge would delete, how much that frees, and how
+    /// many of them an installed app would have re-signed from. Non-nil while
+    /// the confirmation is up.
+    @State private var pendingMerge: (count: Int, bytes: Int64, inUse: Int)?
 
     var body: some View {
         List {
@@ -44,26 +46,41 @@ struct BehaviourView: View {
                 Toggle("Unified Install", isOn: $preferences.usesUnifiedInstall)
             } footer: {
                 Text("One row per app in the library instead of a downloaded file and a signed "
-                   + "copy of it. Get downloads, Install signs and installs.\n\n"
-                   + "While this is on, the downloaded file is deleted once an app has been "
-                   + "signed from it. Re-signing that app later - when the certificate expires, "
-                   + "for instance - means downloading it again.")
+                   + "copy of it. Get downloads, Install signs and installs.")
+            }
+
+            Section {
+                Toggle("Keep Originals for Re-signing", isOn: $preferences.keepsOriginals)
+            } footer: {
+                Text("Certificates expire, and re-signing an app needs the file it was built "
+                   + "from. Keeping it means a re-sign is local and takes seconds; without it, "
+                   + "every expiry means downloading every app again - and a modded build the "
+                   + "repository has since dropped cannot be downloaded at all.\n\n"
+                   + "Turn this off to trade that for disk space.")
             }
         }
         .navigationTitle("Behaviour")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: preferences.usesUnifiedInstall) { isOn in
-            // Switched back off while the alert is up: take the offer away
-            // with it, rather than leaving an irreversible deletion on screen
-            // in service of a mode that is no longer on.
-            guard isOn else {
+        // Offered when originals stop being kept, not when the list folds:
+        // this is the setting whose whole point is the disk, so it is the one
+        // that should offer to reclaim what is already there.
+        .onChange(of: preferences.keepsOriginals) { keeps in
+            // Switched back on while the alert is up: take the offer away with
+            // it, rather than leaving an irreversible deletion on screen in
+            // service of a setting that no longer applies.
+            guard !keeps else {
                 pendingMerge = nil
                 return
             }
             let mergeable = library.mergeableOriginals
             guard !mergeable.isEmpty else { return }
+            // The ones an installed app still points at are the expensive
+            // half - those are the re-signs that turn into re-downloads - so
+            // they are counted separately rather than folded into a total.
+            let spare = Set(library.originalsNotNeeded(by: installed.apps).map(\.id))
             pendingMerge = (mergeable.count,
-                            mergeable.reduce(Int64(0)) { $0 + $1.fileSize })
+                            mergeable.reduce(Int64(0)) { $0 + $1.fileSize },
+                            mergeable.filter { !spare.contains($0.id) }.count)
         }
         .alert("Delete the downloaded originals?",
                isPresented: Binding(get: { pendingMerge != nil },
@@ -75,13 +92,32 @@ struct BehaviourView: View {
             }
         } message: {
             if let pendingMerge {
-                Text("\(pendingMerge.count) downloaded file\(pendingMerge.count == 1 ? "" : "s") "
-                   + "already \(pendingMerge.count == 1 ? "has" : "have") a signed copy, taking up "
-                   + "\(ByteCountFormatter.string(fromByteCount: pendingMerge.bytes, countStyle: .file)). "
-                   + "Deleting them cannot be undone, and re-signing those apps later means "
-                   + "downloading them again. Unified Install works either way - this only frees "
-                   + "the space now.")
+                Text(Self.mergeMessage(pendingMerge))
             }
         }
+    }
+
+    /// Split out of the alert because the whole string in one expression is
+    /// past what the type checker will chew through.
+    private static func mergeMessage(_ merge: (count: Int, bytes: Int64, inUse: Int)) -> String {
+        let files = merge.count == 1 ? "1 downloaded file already has" : "\(merge.count) downloaded files already have"
+        let size = ByteCountFormatter.string(fromByteCount: merge.bytes, countStyle: .file)
+
+        let inUse: String
+        switch merge.inUse {
+        case 0:
+            inUse = ""
+        case 1:
+            inUse = "One belongs to an installed app, so that app has to be downloaded again "
+                  + "when its certificate expires. "
+        default:
+            inUse = "\(merge.inUse) belong to installed apps, so those apps have to be "
+                  + "downloaded again when their certificates expire. "
+        }
+
+        return "\(files) a signed copy, taking up \(size). Deleting them cannot be undone. "
+             + inUse
+             + "The setting applies to future signatures either way - this only clears what is "
+             + "already on disk."
     }
 }

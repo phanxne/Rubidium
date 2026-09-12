@@ -87,12 +87,16 @@ struct RubidiumApp: App {
                 .onAppear {
                     appCategories.usesAppStoreInfo = !preferences.disablesAppStoreInfo
                     library.unifiesInstalls = preferences.usesUnifiedInstall
+                    library.keepsOriginals = preferences.keepsOriginals
                 }
                 .onReceive(preferences.$disablesAppStoreInfo) { disabled in
                     appCategories.usesAppStoreInfo = !disabled
                 }
                 .onReceive(preferences.$usesUnifiedInstall) { unified in
                     library.unifiesInstalls = unified
+                }
+                .onReceive(preferences.$keepsOriginals) { keeps in
+                    library.keepsOriginals = keeps
                 }
                 // Reminders are rebuilt whenever either half of "which apps
                 // depend on which certificate" moves. Neither store can do this

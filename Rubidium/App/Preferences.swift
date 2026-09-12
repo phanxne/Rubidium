@@ -20,6 +20,7 @@ final class Preferences: ObservableObject {
         static let appStoreInfo   = "prefs.disablesAppStoreInfo"
         static let dumbMode       = "prefs.dumbMode"
         static let unifiedInstall = "prefs.unifiedInstall"
+        static let keepsOriginals = "prefs.keepsOriginals"
     }
 
     /// Stops every lookup against Apple's public endpoints: genres, ratings,
@@ -55,6 +56,19 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(usesUnifiedInstall, forKey: Key.unifiedInstall) }
     }
 
+    /// Whether a downloaded IPA is kept after something has been signed from
+    /// it.
+    ///
+    /// Kept, by default. Re-signing needs the original - it is what a
+    /// certificate rollover reads, and without it every expiry means
+    /// re-downloading every app, which is the slow half of the job and the
+    /// half that needs a network. Deleting them is a way to reclaim space, not
+    /// a consequence of any other setting; see the note on
+    /// `LibraryStore.keepsOriginals`.
+    @Published var keepsOriginals: Bool {
+        didSet { defaults.set(keepsOriginals, forKey: Key.keepsOriginals) }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -62,5 +76,9 @@ final class Preferences: ObservableObject {
         self.disablesAppStoreInfo = defaults.bool(forKey: Key.appStoreInfo)
         self.isDumbMode = defaults.bool(forKey: Key.dumbMode)
         self.usesUnifiedInstall = defaults.bool(forKey: Key.unifiedInstall)
+        // Defaults to true rather than to `bool(forKey:)`'s false: the safe
+        // value is the one that keeps a file, and an install from before this
+        // setting existed should not lose its original on the next signature.
+        self.keepsOriginals = defaults.object(forKey: Key.keepsOriginals) as? Bool ?? true
     }
 }

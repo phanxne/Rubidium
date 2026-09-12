@@ -160,7 +160,15 @@ struct SettingsTab: View {
 struct StorageView: View {
 
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var installed: InstalledStore
     @State private var confirmingClearSigned = false
+    @State private var confirmingClearSpare = false
+
+    /// Originals that have a signed copy and no installed app pointing at
+    /// them - the only ones that can go without costing a future re-sign.
+    private var spareOriginals: [LibraryItem] {
+        library.originalsNotNeeded(by: installed.apps)
+    }
 
     var body: some View {
         List {
@@ -177,8 +185,27 @@ struct StorageView: View {
                 Text("Usage")
             } footer: {
                 Text("Unsigned originals are kept so an app can be re-signed when its "
-                   + "certificate expires, without downloading it again. Nothing is ever "
-                   + "deleted automatically.")
+                   + "certificate expires, without downloading it again - see Keep Originals "
+                   + "for Re-signing in Behaviour. Nothing is ever deleted automatically.")
+            }
+
+            if !spareOriginals.isEmpty {
+                Section {
+                    Button(role: .destructive) {
+                        confirmingClearSpare = true
+                    } label: {
+                        Label("Delete \(spareOriginals.count) spare original"
+                              + "\(spareOriginals.count == 1 ? "" : "s"), "
+                              + ByteCountFormatter.string(
+                                  fromByteCount: spareOriginals.reduce(0) { $0 + $1.fileSize },
+                                  countStyle: .file),
+                              systemImage: "trash")
+                    }
+                } footer: {
+                    Text("These have a signed copy and nothing installed still points at them, "
+                       + "so deleting them costs no future re-sign. Originals belonging to "
+                       + "installed apps are left alone.")
+                }
             }
 
             if !library.signed.isEmpty {
@@ -237,6 +264,14 @@ struct StorageView: View {
                             isPresented: $confirmingClearSigned,
                             titleVisibility: .visible) {
             Button("Delete", role: .destructive) { library.deleteAllSigned() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete spare originals?",
+                            isPresented: $confirmingClearSpare,
+                            titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                for item in spareOriginals { library.delete(item) }
+            }
             Button("Cancel", role: .cancel) {}
         }
     }

@@ -81,6 +81,16 @@ final class LibraryStore: ObservableObject {
     /// is a real trade rather than a tidier default.
     var unifiesInstalls = false
 
+    /// Whether an original survives being signed from.
+    ///
+    /// Separate from `unifiesInstalls` on purpose, though the two arrived
+    /// together. Unified Install is a promise about the *list* - one row per
+    /// app - and `unifiedItems` keeps that promise by pairing an original with
+    /// its signed copy, not by deleting anything. Deleting the original saves
+    /// disk and costs a full re-download at every re-sign, which is a trade
+    /// worth offering and the wrong thing to bundle into a display mode.
+    var keepsOriginals = true
+
     /// One row per app, signed copy preferred.
     ///
     /// What "per app" means here is the original, not the bundle identifier: a
@@ -114,6 +124,30 @@ final class LibraryStore: ObservableObject {
     var mergeableOriginals: [LibraryItem] {
         let signedOriginalIDs = Set(signed.compactMap(\.originalItemID))
         return unsigned.filter { signedOriginalIDs.contains($0.id) }
+    }
+
+    /// Originals nothing would need again, newest first.
+    ///
+    /// An original is worth keeping while an installed app points at it: that
+    /// is the file a rollover re-signs from, and without it the rollover has to
+    /// find the build in a repository and download it again - assuming the
+    /// repository still carries it, which for a modded build is not a given.
+    /// Anything else with a signed copy beside it is just disk.
+    func originalsNotNeeded(by installed: [InstalledApp]) -> [LibraryItem] {
+        Self.originalsNotNeeded(unsigned: unsigned, signed: signed, installed: installed)
+    }
+
+    static func originalsNotNeeded(unsigned: [LibraryItem],
+                                   signed: [LibraryItem],
+                                   installed: [InstalledApp]) -> [LibraryItem] {
+        // Only originals something has already been signed from - an original
+        // with no signed copy is the only copy of that app there is.
+        let hasSignedCopy = Set(signed.compactMap(\.originalItemID))
+        let stillReferenced = Set(installed.compactMap(\.libraryItemID))
+
+        return unsigned
+            .filter { hasSignedCopy.contains($0.id) && !stillReferenced.contains($0.id) }
+            .sorted { $0.createdAt > $1.createdAt }
     }
 
     private let stack: CoreDataStack
@@ -258,16 +292,18 @@ final class LibraryStore: ObservableObject {
                           certificateID: certificateID,
                           iconCandidates: iconCandidates)
 
-        // In Unified Install the original has served its purpose the moment
-        // something is signed from it, and keeping it is what would put two
-        // rows on screen for one app.
+        // Only when the user has asked for the space back. This used to fire
+        // for Unified Install, on the reasoning that the original had served
+        // its purpose - but `unifiedItems` already shows one row per app
+        // whether or not the original is on disk, so the deletion bought
+        // nothing there and cost a re-download at every expiry.
         //
         // After the insert, never alongside it. This was a `defer`, which runs
         // on every exit including the one where `insert` throws - so a failed
         // registration deleted the original while producing nothing to replace
         // it, and for a build whose repository has since dropped it that copy
         // was the only one.
-        if unifiesInstalls,
+        if !keepsOriginals,
            let originalItemID,
            let original = unsigned.first(where: { $0.id == originalItemID }) {
             delete(original)
