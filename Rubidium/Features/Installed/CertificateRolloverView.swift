@@ -110,10 +110,28 @@ struct CertificateRolloverView: View {
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
+
+                // Asked before the run rather than discovered during it. A
+                // profile that covers one App ID signs every app here
+                // successfully and installs none of them, and finding that out
+                // one slow signature at a time is the worst version of it.
+                if let certificate, let warning = coverageWarning(for: certificate) {
+                    Label(warning, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
         } header: {
             Text("Sign with")
         }
+    }
+
+    /// How much of the selection this certificate can actually carry.
+    private func coverageWarning(for certificate: StoredCertificate) -> String? {
+        let chosen = installed.apps.filter { selected.contains($0.id) }
+        guard !chosen.isEmpty else { return nil }
+        return CertificateCoverage.of(certificate, over: chosen)
+            .warning(certificateName: certificate.name)
     }
 
     private func row(_ app: InstalledApp) -> some View {
@@ -159,6 +177,12 @@ struct CertificateRolloverView: View {
         var parts: [String] = []
         if let signedWith { parts.append(signedWith.name) }
         if !hasOriginal { parts.append("original missing - will re-download") }
+        // Which rows the warning above is about, so a partial mismatch can be
+        // acted on rather than just worried about.
+        if let certificate,
+           !certificate.covers(bundleIdentifier: app.bundleIdentifier) {
+            parts.append("not covered by \(certificate.name)")
+        }
         return parts.isEmpty ? app.bundleIdentifier : parts.joined(separator: " · ")
     }
 

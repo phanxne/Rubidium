@@ -231,7 +231,12 @@ final class CoreDataStack {
             // its version hash changes whenever this list does - inference can
             // handle a new optional attribute, but not a rename, which is what
             // cost an existing store once already. See `InstalledApp`.
-            attribute("confirmedAt",      .dateAttributeType,   optional: true)
+            attribute("confirmedAt",      .dateAttributeType,   optional: true),
+            // When this bundle identifier was first installed, as opposed to
+            // last. The App ID behind it was registered then and is reused by
+            // every re-sign since, which is the whole point of tracking it
+            // separately - see `AppIDBudget`.
+            attribute("firstInstalledAt", .dateAttributeType,   optional: true)
         ])
 
         // -- Relationships ---------------------------------------------------

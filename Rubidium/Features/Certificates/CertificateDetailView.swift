@@ -10,6 +10,7 @@ struct CertificateDetailView: View {
     let certificate: StoredCertificate
 
     @EnvironmentObject private var certificates: CertificateStore
+    @EnvironmentObject private var installed: InstalledStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var profile: ProvisioningProfile?
@@ -20,6 +21,7 @@ struct CertificateDetailView: View {
         List {
             statusSection
             identitySection
+            appIDSection
 
             if let profile {
                 deviceSection(profile)
@@ -102,6 +104,49 @@ struct CertificateDetailView: View {
             }
             DetailRow(label: "Imported",
                       value: certificate.createdAt.formatted(date: .abbreviated, time: .omitted))
+        }
+    }
+
+    /// What this certificate can take on, and what more of it would cost.
+    ///
+    /// Both halves are things people find out the hard way otherwise: that a
+    /// profile covering one App ID cannot carry a library of twelve apps, and
+    /// that a free account runs out of new identifiers after ten in a week.
+    private var appIDSection: some View {
+        let coverage = CertificateCoverage.of(certificate, over: installed.apps)
+        let budget = AppIDBudget.spent(on: installed.apps)
+
+        return Section {
+            if certificate.isWildcardProfile {
+                Label("Covers any bundle identifier", systemImage: "asterisk")
+                    .font(.callout)
+            } else {
+                DetailRow(label: "Installed apps covered",
+                          value: "\(coverage.covered.count) of \(installed.apps.count)")
+            }
+
+            DetailRow(label: "New identifiers this week",
+                      value: "\(budget.spent) of \(AppIDBudget.freeAccountLimit)")
+
+            if let frees = budget.nextFreesUp, budget.spent > 0 {
+                DetailRow(label: "Next one frees up",
+                          value: frees.formatted(date: .abbreviated, time: .omitted))
+            }
+
+            if let warning = coverage.warning(certificateName: certificate.name) {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
+        } header: {
+            Text("App IDs")
+        } footer: {
+            Text("A free Apple account can register ten App IDs in any seven days, and every "
+               + "new bundle identifier costs one. Re-signing an app you already have costs "
+               + "nothing.\n\n"
+               + "This counts what Rubidium installed, so it is a floor rather than a total - "
+               + "identifiers registered through Xcode or another sideloader spend from the "
+               + "same allowance and cannot be seen from here.")
         }
     }
 

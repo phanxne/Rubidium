@@ -148,9 +148,11 @@ final class BackgroundStager {
     /// The apps a run would sign, and the certificate it would sign them with.
     ///
     /// Only apps on a certificate that has expired or is close to it, only
-    /// while a healthy certificate exists to replace it, and only where the
+    /// while a healthy certificate exists to replace it, only where that
+    /// certificate's profile covers the app's identifier, and only where the
     /// original is still on disk. Anything else belongs in the foreground
-    /// queue, where the user can be told what it is doing.
+    /// queue, where the user can be told what it is doing - a signature the
+    /// profile cannot carry is worth refusing loudly, not producing quietly.
     static func work(in stores: StagingStores) -> (certificate: StoredCertificate?,
                                                    apps: [InstalledApp]) {
 
@@ -162,6 +164,7 @@ final class BackgroundStager {
 
         let apps = stores.installed.appsNeedingResign(certificates: certificates)
             .filter { $0.certificateID != healthy.id }
+            .filter { healthy.covers(bundleIdentifier: $0.bundleIdentifier) }
             .filter { app in
                 guard let id = app.libraryItemID,
                       let item = stores.library.item(id: id) else { return false }

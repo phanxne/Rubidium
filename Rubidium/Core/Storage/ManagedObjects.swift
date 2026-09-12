@@ -201,6 +201,7 @@ final class CDInstalledApp: NSManagedObject {
     @NSManaged var libraryItemID: UUID?
     @NSManaged var iconFileName: String?
     @NSManaged var confirmedAt: Date?
+    @NSManaged var firstInstalledAt: Date?
 
     static func fetchRequest() -> NSFetchRequest<CDInstalledApp> {
         NSFetchRequest<CDInstalledApp>(entityName: Entity.installed)

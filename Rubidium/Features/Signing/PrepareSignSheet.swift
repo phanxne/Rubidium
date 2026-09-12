@@ -339,19 +339,13 @@ struct PrepareSignSheet: View {
     /// install.
     private var compatibilityWarning: String? {
         guard let certificate = selectedCertificate,
-              let pattern = certificate.bundleIdentifierPattern,
               !bundleIdentifier.isEmpty else { return nil }
 
-        if pattern == "*" { return nil }
-        if pattern.hasSuffix(".*") {
-            let prefix = String(pattern.dropLast(1))
-            return bundleIdentifier.hasPrefix(prefix)
-                ? nil
-                : "\(bundleIdentifier) is outside the profile's \(pattern) range."
-        }
-        return pattern == bundleIdentifier
-            ? nil
-            : "The profile only covers \(pattern). Signing will succeed but the app will not install."
+        // The rule itself lives with the budget, so this screen and the queue
+        // cannot disagree about what a profile covers - and so that this one
+        // also accounts for randomisation, which it used to ignore.
+        return certificate.coverageProblem(for: bundleIdentifier,
+                                           randomised: options.randomizeBundleIdentifier)
     }
 
     // MARK: Prefill

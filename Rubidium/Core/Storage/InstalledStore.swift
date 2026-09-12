@@ -20,6 +20,14 @@ struct InstalledApp: Identifiable, Equatable {
     let displayName: String
     let version: String?
     let installedAt: Date
+    /// When this bundle identifier was first installed, as opposed to last.
+    ///
+    /// `installedAt` moves forward on every re-install and every re-sign, so
+    /// it cannot answer the question an App ID budget asks: when did this
+    /// identifier first need registering. Nil for rows written before Rubidium
+    /// recorded it; `AppIDBudget` treats those as old, which understates spend
+    /// rather than falsely reporting somebody out of budget.
+    var firstInstalledAt: Date?
     let sourceName: String?
     let certificateID: UUID?
     /// The unsigned original this was built from, for re-signing.
@@ -61,6 +69,7 @@ final class InstalledStore: ObservableObject {
                          displayName: $0.displayName,
                          version: $0.version,
                          installedAt: $0.installedAt,
+                         firstInstalledAt: $0.firstInstalledAt,
                          sourceName: $0.sourceName,
                          certificateID: $0.certificateID,
                          libraryItemID: $0.libraryItemID,
@@ -89,18 +98,28 @@ final class InstalledStore: ObservableObject {
         request.predicate = NSPredicate(format: "bundleIdentifier == %@", bundleIdentifier)
 
         let row: CDInstalledApp
+        let isNew: Bool
         if let existing = try? stack.viewContext.fetch(request).first {
             row = existing
+            isNew = false
         } else {
             row = CDInstalledApp(context: stack.viewContext)
             // Must be assigned before anything reads it: `id` is a
             // non-optional @NSManaged property and is unset on a new object.
             row.id = UUID()
+            isNew = true
         }
 
         row.bundleIdentifier = bundleIdentifier
         row.displayName = displayName
         row.version = version
+
+        // Before `installedAt` moves. A row that predates this field gets the
+        // oldest evidence there is - the install date about to be overwritten -
+        // which is the closest honest answer and errs towards "long ago".
+        if row.firstInstalledAt == nil {
+            row.firstInstalledAt = isNew ? Date() : row.installedAt
+        }
         row.installedAt = Date()
         row.sourceName = sourceName
         row.certificateID = certificateID
