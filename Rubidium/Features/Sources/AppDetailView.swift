@@ -138,6 +138,10 @@ struct AppDetailView: View {
             .padding(.bottom, 16)
         }
         .navigationBarTitleDisplayMode(.inline)
+        // The whole page belongs to one app, so with Dynamic Accent Color on
+        // every action on it - Get, Sign, Install, Show more - takes the
+        // app's own colour.
+        .appAccent(iconURL: appMetadata.iconURL(for: app))
         .onAppear(perform: loadSiblingContent)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

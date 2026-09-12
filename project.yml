@@ -134,6 +134,17 @@ targets:
         # RubidiumIcon.icon is an Icon Composer bundle (iOS 26+), not loose
         # PNGs - it compiles through the asset catalog, not CFBundleIconFiles.
         ASSETCATALOG_COMPILER_APPICON_NAME: RubidiumIcon
+        # The alternates the icon picker offers. Listing them here is what
+        # writes CFBundleAlternateIcons into the built Info.plist, and without
+        # that entry setAlternateIconName(_:) fails at runtime no matter what
+        # is in the bundle.
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES:
+          - CobaltIcon
+          - CesiumIcon
+          - GoldIcon
+          - SiliconIcon
+          - CalciumIcon
+          - CarbonIcon
         SWIFT_OBJC_BRIDGING_HEADER: Rubidium/Bridge/Rubidium-Bridging-Header.h
         HEADER_SEARCH_PATHS:
           - "$(inherited)"

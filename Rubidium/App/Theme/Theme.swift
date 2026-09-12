@@ -56,6 +56,30 @@ extension Color {
                      blue: Double(b + (1 - b) * t),
                      opacity: Double(a))
     }
+
+    /// Whether black text reads better on this colour than white does.
+    var isLight: Bool {
+        let ui = UIColor(self)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        // Rec. 709 luma, which weights green the way the eye does - a plain
+        // average calls a saturated green dark and a saturated blue light.
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6
+    }
+
+    /// The mirror of `lightened(by:)`, for accents that are too pale to read
+    /// on a light background.
+    func darkened(by amount: Double) -> Color {
+        let ui = UIColor(self)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        let t = CGFloat(1 - min(max(amount, 0), 1))
+        return Color(.sRGB,
+                     red: Double(r * t),
+                     green: Double(g * t),
+                     blue: Double(b * t),
+                     opacity: Double(a))
+    }
 }
 
 // MARK: - Accent presets
@@ -66,8 +90,16 @@ struct AccentPreset: Identifiable, Hashable {
     let hex: String
     /// How far to lift the colour in dark mode. Dark accents need more.
     let darkLift: Double
+    /// How far to drop it in light mode, for the pale ones. An accent is text
+    /// on a light background as often as it is a filled pill, and a near-white
+    /// one is invisible as the former however well it reads as the latter.
+    var lightDrop: Double = 0
 
-    var light: Color { id == "rubidium" ? Self.fixedRed : Color(hex: hex) }
+    var light: Color {
+        if id == "rubidium" { return Self.fixedRed }
+        return lightDrop > 0 ? Color(hex: hex).darkened(by: lightDrop) : Color(hex: hex)
+    }
+
     var dark: Color { id == "rubidium" ? Self.fixedRed : Color(hex: hex).lightened(by: darkLift) }
 
     // Explicitly NOT the dynamic Color.red: that auto-shifts to a lighter
@@ -88,7 +120,20 @@ struct AccentPreset: Identifiable, Hashable {
         AccentPreset(id: "azure",     name: "Azure",     hex: "#1D4ED8", darkLift: 0.32),
         AccentPreset(id: "indigo",    name: "Indigo",    hex: "#4338CA", darkLift: 0.30),
         AccentPreset(id: "violet",    name: "Violet",    hex: "#7E22CE", darkLift: 0.28),
-        AccentPreset(id: "graphite",  name: "Graphite",  hex: "#334155", darkLift: 0.40)
+        AccentPreset(id: "graphite",  name: "Graphite",  hex: "#334155", darkLift: 0.40),
+
+        // One per alternate app icon, taken from that icon's own ground
+        // colour - see `AppIconOption`. Choosing an icon offers to move the
+        // accent to its match, and these are what it moves to.
+        AccentPreset(id: "cobalt",    name: "Cobalt",    hex: "#0047AB", darkLift: 0.34),
+        AccentPreset(id: "cesium",    name: "Cesium",    hex: "#00BFFF", darkLift: 0.10,
+                     lightDrop: 0.15),
+        AccentPreset(id: "gold",      name: "Gold",      hex: "#D4AF37", darkLift: 0.12,
+                     lightDrop: 0.18),
+        AccentPreset(id: "silicon",   name: "Silicon",   hex: "#4A5560", darkLift: 0.36),
+        AccentPreset(id: "calcium",   name: "Calcium",   hex: "#F5F5F7", darkLift: 0,
+                     lightDrop: 0.55),
+        AccentPreset(id: "carbon",    name: "Carbon",    hex: "#1C1C1E", darkLift: 0.62)
     ]
 }
 
@@ -117,8 +162,9 @@ final class ThemeManager: ObservableObject {
 
     private enum Key {
         static let scheme       = "theme.colorScheme"
-        static let accentID     = "theme.accentPresetID"
-        static let customAccent = "theme.customAccentHex"
+        static let accentID      = "theme.accentPresetID"
+        static let customAccent  = "theme.customAccentHex"
+        static let dynamicAccent = "theme.dynamicAccent"
     }
 
     @Published var colorSchemePreference: ColorSchemePreference {
@@ -134,6 +180,15 @@ final class ThemeManager: ObservableObject {
         didSet { defaults.set(customAccentHex, forKey: Key.customAccent) }
     }
 
+    /// Whether an app's own artwork colours the actions that belong to it.
+    ///
+    /// Off by default. It is a real change in how the app reads - the accent
+    /// stops being one colour and becomes per-app - and that is a preference,
+    /// not an improvement everyone wants.
+    @Published var usesDynamicAccent: Bool {
+        didSet { defaults.set(usesDynamicAccent, forKey: Key.dynamicAccent) }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -143,6 +198,7 @@ final class ThemeManager: ObservableObject {
         self.accentPresetID = defaults.object(forKey: Key.accentID) as? String
             ?? AccentPreset.rubidium.id
         self.customAccentHex = defaults.string(forKey: Key.customAccent) ?? AccentPreset.rubidium.hex
+        self.usesDynamicAccent = defaults.bool(forKey: Key.dynamicAccent)
     }
 
     var selectedPreset: AccentPreset? {

@@ -214,6 +214,9 @@ struct FeaturedAppCard: View {
         self.category = category
         self.iconURL = iconURL
         self.onOpen = onOpen
+        // A hash of the identifier, only until the artwork resolves: stable
+        // and distinct, but with no relationship to the icon sitting on it.
+        // `IconTint` below replaces it with a sample of the real thing.
         _tint = State(initialValue: DiscoverTint.color(for: browseApp.app.bundleIdentifier,
                                                        saturation: 0.62, brightness: 0.78))
     }
@@ -396,6 +399,9 @@ struct RailAppEntry: View {
 
             AppGetButton(browseApp: browseApp)
         }
+        // One row is one app, so the Get on it is one of that app's own
+        // actions - see `AppAccentModifier`.
+        .appAccent(iconURL: iconURL)
     }
 }
 
