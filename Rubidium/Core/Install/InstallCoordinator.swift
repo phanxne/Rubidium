@@ -128,6 +128,9 @@ final class InstallCoordinator: ObservableObject {
     private var graceDeadline: Date?
     /// The job that started the server, so an orphaned one can be recognised.
     private var servingJobID: UUID?
+    /// The install record written at handoff, still waiting to be corroborated
+    /// or withdrawn. See `reportDelivery(to:)`.
+    private var pendingRecord: (store: InstalledStore, id: UUID)?
     private var foregroundObserver: AnyCancellable?
 
     init() {
@@ -376,15 +379,16 @@ final class InstallCoordinator: ObservableObject {
             job.set(stage: .handedOff)
             job.set(fraction: 1, detail: "Confirm the prompt on your home screen")
 
-            // Handoff is the last thing this app can observe - iOS reports no
-            // completion - so this is where an install is counted.
-
-            installed.record(bundleIdentifier: bundleIdentifier,
-                             displayName: title,
-                             version: version,
-                             sourceName: sourceName ?? item.sourceName,
-                             certificateID: certificate.id,
-                             libraryItemID: item.id)
+            // The handoff is the last thing this app can *observe*, but not
+            // the last thing it can learn: the row goes in unconfirmed, and
+            // what iOS does with the payload decides whether it stays.
+            let recordID = installed.record(bundleIdentifier: bundleIdentifier,
+                                            displayName: title,
+                                            version: version,
+                                            sourceName: sourceName ?? item.sourceName,
+                                            certificateID: certificate.id,
+                                            libraryItemID: item.id)
+            pendingRecord = (installed, recordID)
 
             startGracePeriod(job: job)
 
@@ -540,12 +544,13 @@ final class InstallCoordinator: ObservableObject {
             job.set(fraction: 1, detail: "Confirm the prompt on your home screen")
 
 
-            context.installed.record(bundleIdentifier: bundleIdentifier,
-                                     displayName: item.displayName,
-                                     version: version,
-                                     sourceName: item.sourceName,
-                                     certificateID: item.certificateID,
-                                     libraryItemID: item.originalItemID)
+            let recordID = context.installed.record(bundleIdentifier: bundleIdentifier,
+                                                    displayName: item.displayName,
+                                                    version: version,
+                                                    sourceName: item.sourceName,
+                                                    certificateID: item.certificateID,
+                                                    libraryItemID: item.originalItemID)
+            pendingRecord = (context.installed, recordID)
 
             startGracePeriod(job: job)
         } catch {
@@ -611,26 +616,34 @@ final class InstallCoordinator: ObservableObject {
     /// started, and that is a failure worth naming rather than leaving the user
     /// waiting for a prompt that is not coming.
     private func reportDelivery(to job: InstallJob?) {
-        guard let job else { return }
         let delivery = server.delivery
+        let record = pendingRecord
+        pendingRecord = nil
 
         guard delivery.manifestWasFetched else {
             let message = "iOS never asked for the install manifest, so the install did "
                         + "not start. Check that the install prompt was not dismissed, and "
                         + "try again."
-            job.log(message)
-            job.set(stage: .failed(message))
+            job?.log(message)
+            job?.set(stage: .failed(message))
+            // Positive evidence of a non-install, so the row goes rather than
+            // sitting in the Installed list as something that is on the device.
+            if let record { record.store.withdraw(id: record.id) }
             return
         }
 
         let megabytes = Double(delivery.bytesSent) / 1_048_576
-        job.log(String(format: "iOS fetched the manifest and read %.1f MB.", megabytes))
+        job?.log(String(format: "iOS fetched the manifest and read %.1f MB.", megabytes))
 
-        // Fetched the manifest but read nothing: the user was shown the prompt
-        // and did not confirm it, or confirmed it after the window closed.
-        if !delivery.payloadWasRead {
-            job.set(fraction: 1, detail: "The install prompt was not confirmed in time.")
+        if delivery.payloadWasRead {
+            if let record { record.store.confirm(id: record.id) }
+            return
         }
+
+        // Fetched the manifest but read nothing: the prompt was shown and not
+        // confirmed, or confirmed too late. The row stays, unconfirmed - iOS
+        // may yet have taken it, and this app cannot see the home screen.
+        job?.set(fraction: 1, detail: "The install prompt was not confirmed in time.")
     }
 
     func stopServing() {

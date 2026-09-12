@@ -196,8 +196,10 @@ struct InstalledTab: View {
                 } header: {
                     Text("Installed")
                 } footer: {
-                    Text("Rubidium records what it handed to iOS. It cannot see what is actually "
-                       + "on your home screen, so this list can drift if you delete an app.")
+                    Text("Rubidium cannot see your home screen. An app is marked unconfirmed "
+                       + "until iOS has read its payload from Rubidium; one that stays "
+                       + "unconfirmed may still be installed, and this list drifts either way "
+                       + "if you delete an app.")
                 }
             }
             .listStyle(.insetGrouped)
@@ -439,6 +441,13 @@ private struct InstalledRow: View {
                     if !hasOriginal {
                         Text("· no original")
                             .foregroundStyle(.orange)
+                    }
+                    // Said plainly rather than left to the list's footer: this
+                    // row is what Rubidium handed to iOS, and nothing has
+                    // corroborated that it arrived.
+                    if !app.isConfirmed {
+                        Text("· unconfirmed")
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .font(.caption2)

@@ -226,7 +226,12 @@ final class CoreDataStack {
             attribute("sourceName",       .stringAttributeType, optional: true),
             attribute("certificateID",    .UUIDAttributeType,   optional: true),
             attribute("libraryItemID",    .UUIDAttributeType,   optional: true),
-            attribute("iconFileName",     .stringAttributeType, optional: true)
+            attribute("iconFileName",     .stringAttributeType, optional: true),
+            // Optional and additive on purpose. The model is built in code, so
+            // its version hash changes whenever this list does - inference can
+            // handle a new optional attribute, but not a rename, which is what
+            // cost an existing store once already. See `InstalledApp`.
+            attribute("confirmedAt",      .dateAttributeType,   optional: true)
         ])
 
         // -- Relationships ---------------------------------------------------

@@ -6,7 +6,7 @@
 
 ## Summary
 - Critical: 0 open, 8 fixed
-- Intermediate: 2 open, 22 fixed
+- Intermediate: 1 open, 23 fixed
 - Normal: 0 open, 34 fixed
 
 All fifteen findings of this pass were fixed on 2026-09-12, and so were the four carried
@@ -17,9 +17,9 @@ verifying those deletions.
 **BUG-064 through BUG-066 came from a session on real hardware** — an iPhone 11 driven
 through iPhone Mirroring, with a real certificate — rather than from reading code. All
 three are on the install path, which the simulator cannot exercise at all: there is no
-OTA install machinery behind `itms-services://` there. BUG-064 is fixed; BUG-065 and
-BUG-066 are open, and BUG-065 needs a run on the physical phone, off mirroring, before
-its cause can be named.
+OTA install machinery behind `itms-services://` there. BUG-064 and BUG-066 are fixed;
+BUG-065 stays open and needs a run on the physical phone, off mirroring, before its cause
+can be named.
 
 Two themes run through the new findings. The first is **identity**: the same mistake the previous pass found three times — treating one name or identifier as if it picked out one thing — reappears in the update checker (BUG-048), the featured-apps lookup (BUG-051) and the mod labeller (BUG-061). The second is **state that outlives what produced it**: a `defer` that fires on the failure path it was not written for (BUG-049), a rail whose cached layout survives the data it was built from (BUG-050), a cancelled queue's task clearing a later run's flags (BUG-053), and a per-app accent that persists onto the next app (BUG-055).
 
@@ -41,14 +41,6 @@ None open. BUG-048 and BUG-049 were fixed on 2026-09-12; both are under **Resolv
 - **Suggested Fix:** First separate the two candidate causes — iPhone Mirroring suppressing OTA install prompts, versus the manifest fetch failing — by running the same install on the phone directly, off mirroring. Independently of which it is, the server knows more than it says: `LocalHTTPSServer` can report whether the manifest was ever requested and whether the IPA transfer started, and surfacing that would turn "handed off" into something falsifiable. A handoff where the manifest is never fetched is a failure, and can be reported as one.
 - **Confidence:** Needs Verification — cannot be attributed to the app until the physical-device run rules out the mirroring session.
 - **Status:** Open — the evidence half of the suggested fix is in place as of 2026-09-12. `LocalHTTPSServer` now records what iOS actually fetched (`Delivery`: manifest requests, payload requests, bytes sent), and `InstallCoordinator.reportDelivery(to:)` writes it to the job when the grace period ends: a handoff that ends with no manifest request is now reported as a failure rather than as "Handed off to iOS", and one that fetched the manifest but read no bytes says the prompt was not confirmed in time. That turns this bug into something a single device run can answer, but does not itself explain why the manifest was never fetched.
-
-### BUG-066: An install is recorded before anything is installed
-- **File:** `Rubidium/Core/Install/InstallCoordinator.swift:319`
-- **Issue:** `installed.record(...)` is called immediately after the handoff, on the reasoning that "the handoff is the last thing this app can observe". The result is that the Installed tab lists apps iOS never installed. Confirmed on device during the BUG-065 run: Installed shows `YouTube · com.kebap.app.test · 21.36.6 · 94d left` for an app that is not on the Home Screen.
-- **Trigger:** Any install that fails after the handoff — a refused prompt, a cancelled one, a transfer that loses the race with the background assertion, or whatever BUG-065 turns out to be.
-- **Impact:** The list that is supposed to say what Rubidium put on the device says what Rubidium *tried* to put there, and the two are indistinguishable. Anything built on top of it inherits the error: a certificate rollover re-signs and re-prompts for apps that were never installed, and the update checker offers updates for them. The footer admits the list "can drift", but drift implies something true that later diverged; these rows were never true.
-- **Suggested Fix:** Record the install as unverified, and confirm it separately. The app can probe for the installed app afterwards — `canOpenURL` against its URL scheme where the IPA declares one — and a row that is never confirmed can be shown as "not confirmed" rather than silently counted. At minimum, re-sign and update flows should skip unconfirmed rows rather than acting on them.
-- **Status:** Open
 
 BUG-050 through BUG-053 were fixed on 2026-09-12.
 
@@ -392,3 +384,10 @@ under **✅ Resolved**.
 - **Impact:** The app reaches a dead end it cannot leave: no install can ever succeed again, with a message that describes a state the user cannot see, verify, or clear. Force-quitting is the only cure, and nothing tells them that. Observed on device: an install refused instantly with this message while nothing was installing; after a force-quit, the identical action signed and handed off in about five seconds.
 - **Fix:** The grace period is now driven by a wall-clock deadline rather than by counting sleeps, so time spent suspended still counts. A new `reconcileServing()` tears down a server whose deadline has passed, or one whose owning job is gone — tracked by `servingJobID` — and it runs on every `UIApplication.didBecomeActiveNotification` as well as immediately before both guards. A stale listener is therefore recovered from rather than inherited, while an install genuinely in flight still blocks a second one.
 - **Note:** This was the first thing the codebase did that no `scenePhase`, `applicationState` or activation observer existed to catch; the notification subscription added here is the app's first.
+
+### BUG-066: An install is recorded before anything is installed — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Install/InstallCoordinator.swift:319`
+- **Issue:** `installed.record(...)` ran immediately after the handoff, on the reasoning that "the handoff is the last thing this app can observe", so the Installed tab listed apps iOS never installed. Confirmed on device during the BUG-065 run: Installed showed `YouTube · com.kebap.app.test · 21.36.6 · 94d left` for an app that was not on the Home Screen. Anything built on that list inherited the error — a rollover would re-sign and re-prompt for apps that were never there.
+- **Fix:** An install record now carries `confirmedAt`, and the row goes in unconfirmed. When the serving window closes, `reportDelivery(to:)` resolves it against what the local server actually saw: payload bytes read means the record is confirmed; no manifest request at all is positive evidence of a non-install, so the record is withdrawn; a manifest fetched with nothing read leaves it unconfirmed, because iOS may still have taken it. The row shows "unconfirmed" in the Installed list until then, and the list's footer says what that means.
+- **Deliberately not done:** update and re-sign flows still act on unconfirmed rows. Skipping them was the original suggestion and it is the wrong trade: confirmation only happens if Rubidium is still scheduled when the transfer ends, so a genuinely installed app can stay unconfirmed forever, and hiding it would quietly stop offering its updates. Unconfirmed means "not corroborated", not "not installed" — only a withdrawn row claims the latter.
+- **Migration note:** `confirmedAt` is a new *optional* attribute. The Core Data model is built in code, so any change to it changes the entity's version hash, and the stack's inference has no chance against a rename — which cost an existing store once already, see BUG-003. Additive optional attributes are exactly what lightweight migration does handle; verified by installing over an existing simulator store and confirming the Library still held its rows afterwards.

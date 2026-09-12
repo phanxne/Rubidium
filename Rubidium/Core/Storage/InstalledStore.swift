@@ -24,6 +24,19 @@ struct InstalledApp: Identifiable, Equatable {
     let certificateID: UUID?
     /// The unsigned original this was built from, for re-signing.
     let libraryItemID: UUID?
+    /// When the local server saw iOS actually read this app's payload.
+    ///
+    /// `nil` means the install was handed to iOS and nothing has corroborated
+    /// it since - which is the normal state for a minute or two, and the
+    /// permanent state when the handoff is the last thing that happened. It is
+    /// not the same as failure: an app can be installed and never confirmed,
+    /// because the confirming code only runs if Rubidium is still scheduled
+    /// when the transfer ends. What it rules out is the opposite mistake -
+    /// presenting a row Rubidium merely *asked* for as something that is on
+    /// the device.
+    var confirmedAt: Date?
+
+    var isConfirmed: Bool { confirmedAt != nil }
 }
 
 @MainActor
@@ -50,7 +63,8 @@ final class InstalledStore: ObservableObject {
                          installedAt: $0.installedAt,
                          sourceName: $0.sourceName,
                          certificateID: $0.certificateID,
-                         libraryItemID: $0.libraryItemID)
+                         libraryItemID: $0.libraryItemID,
+                         confirmedAt: $0.confirmedAt)
         }
     }
 
@@ -58,14 +72,18 @@ final class InstalledStore: ObservableObject {
         apps.first { $0.bundleIdentifier == identifier }
     }
 
-    /// Records an install. Re-installing the same bundle ID replaces the entry
-    /// rather than adding a duplicate.
+    /// Records an install attempt, unconfirmed. Re-installing the same bundle
+    /// ID replaces the entry rather than adding a duplicate.
+    ///
+    /// Returns the row's id so the caller can confirm or withdraw it once the
+    /// server knows what iOS did with the payload.
+    @discardableResult
     func record(bundleIdentifier: String,
                 displayName: String,
                 version: String?,
                 sourceName: String?,
                 certificateID: UUID?,
-                libraryItemID: UUID?) {
+                libraryItemID: UUID?) -> UUID {
 
         let request = CDInstalledApp.fetchRequest()
         request.predicate = NSPredicate(format: "bundleIdentifier == %@", bundleIdentifier)
@@ -87,7 +105,36 @@ final class InstalledStore: ObservableObject {
         row.sourceName = sourceName
         row.certificateID = certificateID
         row.libraryItemID = libraryItemID
+        // A re-install is a fresh attempt: whatever confirmed the last one says
+        // nothing about this one.
+        row.confirmedAt = nil
 
+        stack.saveViewContext()
+        reload()
+        return row.id
+    }
+
+    /// Marks a recorded install as corroborated - the payload was read off the
+    /// local server, so something on the device asked for it and got it.
+    func confirm(id: UUID) {
+        let request = CDInstalledApp.fetchRequest()
+        request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
+
+        guard let row = try? stack.viewContext.fetch(request).first else { return }
+        row.confirmedAt = Date()
+        stack.saveViewContext()
+        reload()
+    }
+
+    /// Withdraws a record there is positive evidence against - an install iOS
+    /// never began. Distinct from `forget(_:)`, which is the user hiding a row
+    /// they know about.
+    func withdraw(id: UUID) {
+        let request = CDInstalledApp.fetchRequest()
+        request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
+
+        guard let row = try? stack.viewContext.fetch(request).first else { return }
+        stack.viewContext.delete(row)
         stack.saveViewContext()
         reload()
     }
