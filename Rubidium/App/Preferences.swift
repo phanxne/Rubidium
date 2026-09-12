@@ -23,7 +23,7 @@ final class Preferences: ObservableObject {
     }
 
     /// Stops every lookup against Apple's public endpoints: genres, ratings,
-    /// names, artwork, charts and reviews.
+    /// names, artwork and charts.
     ///
     /// What is left is what the repositories themselves publish, which is what
     /// a sideloading app is really about - the App Store data is a courtesy

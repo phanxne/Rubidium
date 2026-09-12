@@ -56,12 +56,6 @@ final class AppCategoryStore: ObservableObject {
     /// window. Observers redraw off this rather than off each resolution.
     @Published private(set) var revision = 0
 
-    /// bundleIdentifier -> reviews from the App Store's public RSS feed.
-    /// In-memory only - reviews are only ever fetched for a screen actually
-    /// being viewed, so re-fetching per launch is cheap and keeps the cache
-    /// from growing unbounded the way the 15k-app metadata cache would.
-    @Published private(set) var reviews: [String: [AppStoreReview]] = [:]
-
     private let lookup: AppCategoryLookup
     private let cacheFile = Paths.appCategories.appendingPathComponent("metadata.json")
     /// genreId -> (bundleIdentifier -> 1-based chart position). One fetch
@@ -75,7 +69,6 @@ final class AppCategoryStore: ObservableObject {
 
     private var inFlight: Set<String> = []
     private var permanentMisses: Set<String> = []
-    private var reviewsInFlight: Set<String> = []
     private var chartsInFlight: Set<Int> = []
     private var isCoalescing = false
     private var cacheIsDirty = false
@@ -197,25 +190,6 @@ final class AppCategoryStore: ObservableObject {
         inFlight.insert(bundleIdentifier)
         Task {
             await resolveOne(bundleIdentifier)
-        }
-    }
-
-    /// Queues a reviews fetch for the app's App Store listing once its
-    /// metadata (and therefore its trackId) has resolved. No-op until then -
-    /// callers just call this unconditionally in onAppear alongside
-    /// ensureResolving(bundleIdentifier:) and it does the right thing once
-    /// the trackId shows up on a later resolution.
-    func ensureResolvingReviews(bundleIdentifier: String) {
-        guard usesAppStoreInfo,
-              reviews[bundleIdentifier] == nil,
-              reviewsInFlight.contains(bundleIdentifier) == false,
-              let trackId = resolvedStorage[bundleIdentifier]?.trackId else { return }
-        reviewsInFlight.insert(bundleIdentifier)
-        Task {
-            defer { reviewsInFlight.remove(bundleIdentifier) }
-            if let fetched = try? await lookup.reviews(forTrackId: trackId) {
-                reviews[bundleIdentifier] = fetched
-            }
         }
     }
 

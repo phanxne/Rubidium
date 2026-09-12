@@ -25,8 +25,8 @@ struct BehaviourView: View {
             Section {
                 Toggle("Disable App Store Info", isOn: $preferences.disablesAppStoreInfo)
             } footer: {
-                Text("Stops every lookup against Apple: names, icons, categories, ratings, "
-                   + "charts and reviews. Apps are called what their repository calls them and "
+                Text("Stops every lookup against Apple: names, icons, categories, ratings "
+                   + "and charts. Apps are called what their repository calls them and "
                    + "categorised by keyword, and the parts of Discover that only rank by App "
                    + "Store data stop appearing. Nothing already downloaded is deleted, so "
                    + "turning this back on is instant.")

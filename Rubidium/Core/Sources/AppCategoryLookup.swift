@@ -47,17 +47,6 @@ struct AppStoreMetadata: Codable, Equatable {
     var primaryGenreId: Int?
 }
 
-/// One review from the App Store's public, unauthenticated RSS feed - real
-/// author, star rating, title, and body, not Rubidium's invention.
-struct AppStoreReview: Codable, Equatable, Identifiable {
-    var id: String
-    var author: String
-    var rating: Int
-    var title: String
-    var body: String
-    var date: Date?
-}
-
 actor AppCategoryLookup {
 
     static let shared = AppCategoryLookup()
@@ -159,73 +148,6 @@ actor AppCategoryLookup {
             positions[bundleId] = index + 1
         }
         return positions
-    }
-
-    // MARK: - Reviews
-
-    private struct ReviewFeed: Decodable {
-        let feed: Feed
-        struct Feed: Decodable {
-            let entry: [Entry]?
-        }
-        struct Entry: Decodable {
-            let author: Author?
-            let rating: TextValue?
-            let title: TextValue?
-            let content: TextValue?
-            let updated: TextValue?
-            let id: TextValue?
-
-            enum CodingKeys: String, CodingKey {
-                case author, title, content, updated, id
-                case rating = "im:rating"
-            }
-        }
-        struct Author: Decodable {
-            let name: TextValue?
-        }
-        struct TextValue: Decodable {
-            let label: String
-        }
-    }
-
-    private static let reviewDateFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    /// The App Store's public reviews RSS, as JSON. The feed's first entry is
-    /// the app summary, not a review, so it's dropped. Undocumented but
-    /// stable and widely relied on; no auth, same host as lookup.
-    func reviews(forTrackId trackId: Int, country: String = "us") async throws -> [AppStoreReview] {
-        await waitForSlot()
-
-        let url = URL(string: "https://itunes.apple.com/\(country)/rss/customerreviews/id=\(trackId)/sortBy=mostRecent/json")!
-        let (data, response) = try await session.data(from: url)
-
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw LookupError.httpError(http.statusCode)
-        }
-
-        let decoded = try JSONDecoder().decode(ReviewFeed.self, from: data)
-        let entries = (decoded.feed.entry ?? []).dropFirst() // first entry is the app itself
-
-        return entries.compactMap { entry -> AppStoreReview? in
-            guard let author = entry.author?.name?.label,
-                  let ratingText = entry.rating?.label, let rating = Int(ratingText),
-                  let title = entry.title?.label,
-                  let body = entry.content?.label,
-                  let id = entry.id?.label
-            else { return nil }
-
-            var date: Date?
-            if let updatedLabel = entry.updated?.label {
-                date = Self.reviewDateFormatter.date(from: updatedLabel)
-            }
-            return AppStoreReview(id: id, author: author, rating: rating,
-                                  title: title, body: body, date: date)
-        }
     }
 
     enum LookupError: Error {

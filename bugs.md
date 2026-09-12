@@ -7,13 +7,12 @@
 ## Summary
 - Critical: 0 open, 7 fixed
 - Intermediate: 0 open, 22 fixed
-- Normal: 4 open, 29 fixed
+- Normal: 0 open, 34 fixed
 
-**All fifteen findings of this pass were fixed on 2026-09-12** and are recorded under
-**✅ Resolved**. The four that remain open are BUG-026 through BUG-029, carried over
-from the 2026-09-02 pass: two of them are the same product decision (delete a dead
-module or finish it), and the other two are performance fixes inside the module that
-decision covers.
+**Nothing is open.** All fifteen findings of this pass were fixed on 2026-09-12, and so
+were the four carried over from the 2026-09-02 pass: the user chose to delete both dead
+modules, which resolved BUG-026 and BUG-027 and took BUG-028 and BUG-029 with them.
+BUG-063 was found while verifying those deletions.
 
 Two themes run through the new findings. The first is **identity**: the same mistake the previous pass found three times — treating one name or identifier as if it picked out one thing — reappears in the update checker (BUG-048), the featured-apps lookup (BUG-051) and the mod labeller (BUG-061). The second is **state that outlives what produced it**: a `defer` that fires on the failure path it was not written for (BUG-049), a rail whose cached layout survives the data it was built from (BUG-050), a cancelled queue's task clearing a later run's flags (BUG-053), and a per-app accent that persists onto the next app (BUG-055).
 
@@ -31,9 +30,8 @@ None open. BUG-050 through BUG-053 were fixed on 2026-09-12.
 
 ## 🟢 Normal
 
-The four still open are all from the 2026-09-02 pass and all sit on the same
-decision — see **Previous pass** below. BUG-054 through BUG-062 were fixed on
-2026-09-12.
+None open. BUG-054 through BUG-063 were fixed on 2026-09-12, as were BUG-026
+through BUG-029 from the previous pass.
 
 ---
 
@@ -46,36 +44,12 @@ decision — see **Previous pass** below. BUG-054 through BUG-062 were fixed on
 
 42 of that pass's 47 findings were fixed and verified: full rebuild, all 197 `RubidiumTests` passing, and a clean simulator launch on the existing on-disk store. Three of its five Critical findings were the same underlying mistake — treating a bundle identifier as if it identified an app — repeated in three places.
 
-### Still open from that pass
+### The four that outlived that pass
 
-### BUG-026: The App Store reviews pipeline is fully dead
-- **File:** `Rubidium/Core/Sources/AppCategoryStore.swift:107`
-- **Issue:** `ensureResolvingReviews(bundleIdentifier:)` has no caller. Neither does `AppCategoryLookup.reviews(forTrackId:country:)`, the `reviews` published dictionary, the `ReviewFeed` decoding types, `reviewDateFormatter`, or the `AppStoreReview` model.
-- **Impact:** ~80 lines of unreachable networking and parsing. Not currently triggered.
-- **Suggested Fix:** Delete it, or wire it into the detail page it was written for.
-- **Status:** Open — same reasoning as BUG-025; wiring it into the detail page is new feature work, not a fix, and deleting a working pipeline the user hasn't asked to remove is out of scope for this pass.
-
-### BUG-027: The Delta module has no production caller
-- **File:** `Rubidium/Core/Delta/DeltaBuilder.swift:1`
-- **Issue:** `DeltaBuilder`, `DeltaPatcher` and `Delta.decode` are referenced only from `RubidiumTests/DeltaTests.swift`. `DeltaBuilder`'s header acknowledges this for the builder; `DeltaPatcher`'s claims it is "the only half of the delta pipeline that runs on-device," which is not true today — nothing downloads or applies a delta.
-- **Impact:** 379 lines shipped and tested but never executed by the app. Not currently triggered.
-- **Suggested Fix:** Either finish the download path that consumes deltas or move the module out of the app target; and correct `DeltaPatcher`'s header either way.
-- **Status:** Open — finishing the delta-download path is substantial new feature work; deleting a tested module the user may still want is not this pass's call.
-
-### BUG-028: `DeltaBuilder` degrades to O(n²) over the final block
-- **File:** `Rubidium/Core/Delta/DeltaBuilder.swift:57`
-- **Issue:** Once fewer than `blockSize` bytes remain, `windowLength` shrinks by one each iteration, so `window.length != windowLength` is true every time and a fresh `RollingWindow` is constructed — an O(windowLength) initialiser. The rolling checksum, whose entire purpose is to avoid this, is never used across the tail.
-- **Trigger:** Build a delta with the default 64KB block size.
-- **Impact:** Roughly 2×10⁹ byte operations for the last block regardless of file size. Dormant — nothing in the app calls `DeltaBuilder` (see BUG-027).
-- **Suggested Fix:** Stop the sliding search at `new.count - blockSize` and emit the remainder as one literal run.
-- **Status:** Open — left with BUG-027, since fixing perf inside a module nothing calls is not worth doing ahead of the decision on whether the module ships at all.
-
-### BUG-029: `DeltaPatcher` reconstructs the whole file in memory
-- **File:** `Rubidium/Core/Delta/DeltaPatcher.swift:26`
-- **Issue:** `var result = Data(capacity: Int(parsed.newSize))` accumulates the entire output before writing. The old file is memory-mapped; the new one is not.
-- **Impact:** Applying a delta to a 500MB IPA needs 500MB of resident memory and is killed by jetsam — the same constraint `LocalHTTPSServer` streams to avoid ("a 500MB IPA read into memory would be killed by jetsam"). Dormant, per BUG-027.
-- **Suggested Fix:** Write ops straight to a `FileHandle` on the output rather than into a `Data`.
-- **Status:** Open — left with BUG-027, same reasoning as BUG-028.
+BUG-026 through BUG-029 stayed open because each turned on a product decision
+rather than on a defect: whether a module nothing calls should be finished or
+deleted. That decision was taken on 2026-09-12 — delete both — and all four are
+under **✅ Resolved**.
 
 ---
 
@@ -362,3 +336,27 @@ decision — see **Previous pass** below. BUG-054 through BUG-062 were fixed on
 - **File:** `Rubidium/App/Theme/AppIconOption.swift:41`
 - **Issue:** The picker's swatch was drawn from the paired accent. For Rubidium those differ — the icon's ground is a deep maroon, the accent is the app's fixed red — so the first swatch did not look like the icon it installs.
 - **Fix:** `AppIconOption` carries the ground colour separately, read from each icon bundle's `icon.json` fill, and the swatch uses it. Verified on device: the Rubidium swatch now matches its artwork, and the other six are unchanged.
+
+### BUG-026: The App Store reviews pipeline is fully dead — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Sources/AppCategoryStore.swift:107`
+- **Issue:** `ensureResolvingReviews(bundleIdentifier:)` had no caller, and neither did `AppCategoryLookup.reviews(forTrackId:country:)`, the `reviews` published dictionary, the `ReviewFeed` decoding types, `reviewDateFormatter`, or the `AppStoreReview` model — about 80 lines of networking and parsing nothing could reach.
+- **Fix:** Deleted, on the user's instruction. `AppStoreReview`, `ReviewFeed`, `reviewDateFormatter` and `reviews(forTrackId:country:)` are gone from `AppCategoryLookup`; `reviews`, `reviewsInFlight` and `ensureResolvingReviews` are gone from `AppCategoryStore`. The two user-facing strings that promised reviews — Disable App Store Info's footer and `Preferences`' comment — no longer mention them.
+
+### BUG-027: The Delta module has no production caller — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Delta/DeltaBuilder.swift:1`
+- **Issue:** `DeltaBuilder`, `DeltaPatcher` and `Delta.decode` were referenced only from `RubidiumTests/DeltaTests.swift` — 379 lines shipped and tested but never executed, with `DeltaPatcher`'s header claiming it was "the only half of the delta pipeline that runs on-device," which nothing did.
+- **Fix:** Deleted, on the user's instruction: `Rubidium/Core/Delta/` (`DeltaBuilder.swift`, `DeltaPatcher.swift`, `DeltaFormat.swift`) and `RubidiumTests/DeltaTests.swift`. No production code referenced any of it; the only remaining occurrences of the word are `com.rileytestut.Delta` in a bundle-identifier example.
+
+### BUG-028: `DeltaBuilder` degrades to O(n²) over the final block — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Delta/DeltaBuilder.swift:57`
+- **Fix:** Resolved by BUG-027 — the file is gone.
+
+### BUG-029: `DeltaPatcher` reconstructs the whole file in memory — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Delta/DeltaPatcher.swift:26`
+- **Fix:** Resolved by BUG-027 — the file is gone.
+
+### BUG-063: The test target has not compiled since the Radioactive removal — Fixed 2026-09-12
+- **File:** `RubidiumTests/FlappyWorldTests.swift:15`
+- **Issue:** `779f6db` ("Rework Discover, Library and the Get sheet; remove Radioactive") deleted the Radioactive features but left six test files behind that reference them. `FlappyWorld`, `MorseKeyer`, `MorseCode`, `MarketPosition`, `CertificateMarket`, `RansomwarePuzzle`, `TiltMath` and `CarColorPatcher` have no definition anywhere in `Rubidium/`, so the test target failed to build — which means no test in it had run since that commit, including the ones covering the install pipeline and the update checker. The exact cross-file inconsistency this report's taxonomy names as the most common failure mode, and it hid itself by breaking the thing that would have caught it.
+- **Trigger:** `xcodebuild test` on any commit from `779f6db` onward: `cannot find type 'FlappyWorld' in scope`.
+- **Fix:** Deleted the six orphaned files — `CarColorPatcherTests`, `CertificateMarketTests`, `FlappyWorldTests`, `MorseCodeTests`, `RansomwarePuzzleTests`, `TiltMathTests`. The suite builds and runs again: 121 tests, 0 failures.
