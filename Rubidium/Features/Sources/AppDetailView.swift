@@ -15,6 +15,7 @@ struct AppDetailView: View {
     @EnvironmentObject private var tweaks: TweakStore
     @EnvironmentObject private var appMetadata: AppCategoryStore
     @EnvironmentObject private var sources: SourceStore
+    @EnvironmentObject private var preferences: Preferences
     @Environment(\.openURL) private var openURL
 
     @State private var selectedVersion: AltAppVersion?
@@ -967,6 +968,12 @@ struct AppDetailView: View {
     /// single repository); otherwise opens the repository/mod/version picker,
     /// which seeds itself from this screen's own listing.
     private func beginGet() {
+        // Dumb Mode: this page is one listing, so Get takes that listing.
+        guard !preferences.isDumbMode else {
+            download()
+            return
+        }
+
         let builds = sources.builds(forBundleIdentifier: app.bundleIdentifier)
         let total = builds.reduce(0) { $0 + max($1.app.versions.count, 1) }
         guard total > 1 else {

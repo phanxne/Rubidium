@@ -29,7 +29,28 @@ final class AppCategoryStore: ObservableObject {
     /// user was scrolling. Nothing on screen needs to see resolutions
     /// individually: they land seconds apart and touch a handful of rows.
     /// `revision` announces them in batches instead.
-    private(set) var resolved: [String: AppStoreMetadata] = [:]
+    private var resolvedStorage: [String: AppStoreMetadata] = [:]
+
+    /// Whether Apple's public endpoints are consulted at all - see
+    /// `Preferences.disablesAppStoreInfo`.
+    ///
+    /// Switching this off stops every fetch *and* hides what is already
+    /// cached, rather than only one or the other. Leaving the cache readable
+    /// would mean the app someone looked at last week still showed a rating
+    /// while a new one did not, which reads as a bug rather than a setting.
+    /// Nothing is deleted, so switching it back on is instant.
+    var usesAppStoreInfo = true {
+        didSet {
+            guard usesAppStoreInfo != oldValue else { return }
+            revision &+= 1
+        }
+    }
+
+    /// What everything outside this file reads. Empty while App Store info
+    /// is off, which is what makes one switch cover every screen.
+    var resolved: [String: AppStoreMetadata] {
+        usesAppStoreInfo ? resolvedStorage : [:]
+    }
 
     /// Ticks after a batch of resolutions lands, at most once per coalescing
     /// window. Observers redraw off this rather than off each resolution.
@@ -46,7 +67,11 @@ final class AppCategoryStore: ObservableObject {
     /// genreId -> (bundleIdentifier -> 1-based chart position). One fetch
     /// covers every app in that genre, so this is keyed by genre rather than
     /// by app. In-memory: charts move daily and are cheap to re-fetch.
-    private(set) var chartPositions: [Int: [String: Int]] = [:]
+    private var chartStorage: [Int: [String: Int]] = [:]
+
+    var chartPositions: [Int: [String: Int]] {
+        usesAppStoreInfo ? chartStorage : [:]
+    }
 
     private var inFlight: Set<String> = []
     private var permanentMisses: Set<String> = []
@@ -104,6 +129,7 @@ final class AppCategoryStore: ObservableObject {
     ///   is deliberately far larger than the old per-request one: these go out
     ///   batched, so the cost is `limit / 100` requests rather than `limit`.
     func ensureResolving(_ apps: [BrowseApp], limit: Int = 2_000) {
+        guard usesAppStoreInfo else { return }
         // Deduped before the limit is applied, not after. One bundle
         // identifier routinely carries hundreds of separate mod listings
         // (356 for Instagram alone), so taking the first N *listings* spent
@@ -113,7 +139,7 @@ final class AppCategoryStore: ObservableObject {
         var candidates: [String] = []
         for app in apps {
             let identifier = app.app.bundleIdentifier
-            guard resolved[identifier] == nil,
+            guard resolvedStorage[identifier] == nil,
                   permanentMisses.contains(identifier) == false,
                   inFlight.contains(identifier) == false,
                   seen.insert(identifier).inserted else { continue }
@@ -146,7 +172,7 @@ final class AppCategoryStore: ObservableObject {
             }
 
             for (identifier, metadata) in found {
-                resolved[identifier] = metadata
+                resolvedStorage[identifier] = metadata
             }
             // Absent from the response means Apple has no listing under that
             // identifier. That is an answer, and it will not change.
@@ -164,7 +190,8 @@ final class AppCategoryStore: ObservableObject {
     /// Convenience for a single-app screen (AppDetailView) - same
     /// dedup/in-flight guarantees as the batch form.
     func ensureResolving(bundleIdentifier: String) {
-        guard resolved[bundleIdentifier] == nil,
+        guard usesAppStoreInfo,
+              resolvedStorage[bundleIdentifier] == nil,
               permanentMisses.contains(bundleIdentifier) == false,
               inFlight.contains(bundleIdentifier) == false else { return }
         inFlight.insert(bundleIdentifier)
@@ -179,9 +206,10 @@ final class AppCategoryStore: ObservableObject {
     /// ensureResolving(bundleIdentifier:) and it does the right thing once
     /// the trackId shows up on a later resolution.
     func ensureResolvingReviews(bundleIdentifier: String) {
-        guard reviews[bundleIdentifier] == nil,
+        guard usesAppStoreInfo,
+              reviews[bundleIdentifier] == nil,
               reviewsInFlight.contains(bundleIdentifier) == false,
-              let trackId = resolved[bundleIdentifier]?.trackId else { return }
+              let trackId = resolvedStorage[bundleIdentifier]?.trackId else { return }
         reviewsInFlight.insert(bundleIdentifier)
         Task {
             defer { reviewsInFlight.remove(bundleIdentifier) }
@@ -196,7 +224,7 @@ final class AppCategoryStore: ObservableObject {
     /// answer - the App Store shows no chart line for an unranked app either.
     func chartPosition(for bundleIdentifier: String) -> Int? {
         guard let genreId = resolved[bundleIdentifier]?.primaryGenreId else { return nil }
-        return chartPositions[genreId]?[bundleIdentifier]
+        return chartStorage[genreId]?[bundleIdentifier]
     }
 
     /// Fetches the charts for the genres these apps actually occupy, busiest
@@ -212,9 +240,10 @@ final class AppCategoryStore: ObservableObject {
     /// handful of genres covers nearly every app on screen, and the tail
     /// would just spend the budget for a chart nobody scrolls to.
     func ensureResolvingCharts(for apps: [BrowseApp], genreLimit: Int = 8) {
+        guard usesAppStoreInfo else { return }
         var appsPerGenre: [Int: Int] = [:]
         for app in apps {
-            guard let genreId = resolved[app.app.bundleIdentifier]?.primaryGenreId else { continue }
+            guard let genreId = resolvedStorage[app.app.bundleIdentifier]?.primaryGenreId else { continue }
             appsPerGenre[genreId, default: 0] += 1
         }
 
@@ -232,18 +261,20 @@ final class AppCategoryStore: ObservableObject {
     /// (and therefore its genre) is known. One fetch serves every app in that
     /// genre, so repeat calls across a browse session are nearly free.
     func ensureResolvingChart(bundleIdentifier: String) {
-        guard let genreId = resolved[bundleIdentifier]?.primaryGenreId else { return }
+        guard usesAppStoreInfo,
+              let genreId = resolvedStorage[bundleIdentifier]?.primaryGenreId else { return }
         ensureResolvingChart(genreId: genreId)
     }
 
     private func ensureResolvingChart(genreId: Int) {
-        guard chartPositions[genreId] == nil,
+        guard usesAppStoreInfo,
+              chartStorage[genreId] == nil,
               chartsInFlight.contains(genreId) == false else { return }
         chartsInFlight.insert(genreId)
         Task {
             defer { chartsInFlight.remove(genreId) }
             if let positions = try? await lookup.chartPositions(genreId: genreId) {
-                chartPositions[genreId] = positions
+                chartStorage[genreId] = positions
                 noteChanged()
             }
         }
@@ -253,7 +284,7 @@ final class AppCategoryStore: ObservableObject {
         defer { inFlight.remove(bundleIdentifier) }
         do {
             let metadata = try await lookup.metadata(forBundleIdentifier: bundleIdentifier)
-            resolved[bundleIdentifier] = metadata
+            resolvedStorage[bundleIdentifier] = metadata
             noteChanged()
             ensureResolvingChart(bundleIdentifier: bundleIdentifier)
         } catch AppCategoryLookup.LookupError.notFound {
@@ -309,11 +340,11 @@ final class AppCategoryStore: ObservableObject {
         // Each new field checked here invalidates every older entry, so the
         // list is deliberately short: only fields a screen genuinely cannot
         // work without belong in it.
-        resolved = decoded.filter { $0.value.primaryGenreId != nil && $0.value.trackName != nil }
+        resolvedStorage = decoded.filter { $0.value.primaryGenreId != nil && $0.value.trackName != nil }
     }
 
     private func saveCache() {
-        guard let data = try? JSONEncoder().encode(resolved) else { return }
+        guard let data = try? JSONEncoder().encode(resolvedStorage) else { return }
         try? data.write(to: cacheFile, options: .atomic)
     }
 }

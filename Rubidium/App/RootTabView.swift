@@ -66,6 +66,8 @@ enum DeviceChassis {
 
 struct RootTabView: View {
 
+    @EnvironmentObject private var preferences: Preferences
+
     var body: some View {
         tabs
     }
@@ -78,8 +80,18 @@ struct RootTabView: View {
             // lists over the same rows. Discover carries the search now, and
             // repositories - which are plumbing - live behind a button in its
             // navigation bar rather than a fifth of the tab bar.
-            DiscoverTab()
-                .tabItem { Label("Discover", systemImage: "text.rectangle.page") }
+            //
+            // Dumb Mode swaps that first tab outright. Discover is the
+            // arranging - it exists to turn a pile of listings into a feed -
+            // so a mode whose whole point is that nothing is arranged has
+            // nothing to show there.
+            if preferences.isDumbMode {
+                SourcesTab()
+                    .tabItem { Label("Sources", systemImage: "globe.desk") }
+            } else {
+                DiscoverTab()
+                    .tabItem { Label("Discover", systemImage: "text.rectangle.page") }
+            }
 
             LibraryTab()
                 .tabItem { Label("Library", systemImage: "square.grid.2x2.fill") }

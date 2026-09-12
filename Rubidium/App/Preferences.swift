@@ -1,0 +1,66 @@
+//
+//  Preferences.swift
+//  Rubidium
+//
+//  The switches that change what the app *is*, rather than what it looks like.
+//
+//  Appearance settings live on `ThemeManager`. These are different in kind:
+//  each one turns a whole subsystem off, or swaps it for a simpler one, and
+//  the app is expected to behave visibly differently afterwards. Keeping them
+//  apart from the accent and the colour scheme is what stops "Appearance" from
+//  quietly becoming the screen where everything lives.
+//
+
+import Foundation
+
+@MainActor
+final class Preferences: ObservableObject {
+
+    private enum Key {
+        static let appStoreInfo   = "prefs.disablesAppStoreInfo"
+        static let dumbMode       = "prefs.dumbMode"
+        static let unifiedInstall = "prefs.unifiedInstall"
+    }
+
+    /// Stops every lookup against Apple's public endpoints: genres, ratings,
+    /// names, artwork, charts and reviews.
+    ///
+    /// What is left is what the repositories themselves publish, which is what
+    /// a sideloading app is really about - the App Store data is a courtesy
+    /// layer over it. With this on, an app is called what its repo called it
+    /// and categorised by the keyword guess, no request leaves the device for
+    /// anything but the repositories and the downloads themselves, and the
+    /// sections of Discover that exist only to rank by App Store data stop
+    /// appearing rather than showing an arbitrary order.
+    @Published var disablesAppStoreInfo: Bool {
+        didSet { defaults.set(disablesAppStoreInfo, forKey: Key.appStoreInfo) }
+    }
+
+    /// Every listing on its own, grouped by nothing.
+    ///
+    /// Rubidium's default model treats a bundle identifier as the app and the
+    /// listings under it as versions of it, which is what makes one Instagram
+    /// row stand for three hundred builds. That is the right model for
+    /// choosing, and the wrong one for someone who knows exactly which file
+    /// they came for. In this mode Discover becomes Sources, a source is a
+    /// flat list of its own listings, and Get downloads the listing that was
+    /// tapped with no configuration step in between.
+    @Published var isDumbMode: Bool {
+        didSet { defaults.set(isDumbMode, forKey: Key.dumbMode) }
+    }
+
+    /// One row per app in the library instead of an imported file and a signed
+    /// copy of it.
+    @Published var usesUnifiedInstall: Bool {
+        didSet { defaults.set(usesUnifiedInstall, forKey: Key.unifiedInstall) }
+    }
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.disablesAppStoreInfo = defaults.bool(forKey: Key.appStoreInfo)
+        self.isDumbMode = defaults.bool(forKey: Key.dumbMode)
+        self.usesUnifiedInstall = defaults.bool(forKey: Key.unifiedInstall)
+    }
+}

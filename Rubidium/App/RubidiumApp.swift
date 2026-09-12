@@ -28,6 +28,7 @@ struct RubidiumApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     @StateObject private var theme = ThemeManager()
+    @StateObject private var preferences = Preferences()
     @StateObject private var certificates = CertificateStore()
     @StateObject private var library = LibraryStore()
     @StateObject private var sources = SourceStore()
@@ -61,6 +62,7 @@ struct RubidiumApp: App {
         WindowGroup {
             RootTabView()
                 .environmentObject(theme)
+                .environmentObject(preferences)
                 .environmentObject(certificates)
                 .environmentObject(library)
                 .environmentObject(sources)
@@ -76,6 +78,14 @@ struct RubidiumApp: App {
                 .environmentObject(installChoices)
                 .environment(\.managedObjectContext, CoreDataStack.shared.viewContext)
                 .accented(by: theme)
+                // The metadata store is not a view and cannot observe a
+                // preference itself; this is the one place that knows about
+                // both. Applied on arrival as well as on change, so a launch
+                // with the setting already off never fires a lookup.
+                .onAppear { appCategories.usesAppStoreInfo = !preferences.disablesAppStoreInfo }
+                .onReceive(preferences.$disablesAppStoreInfo) { disabled in
+                    appCategories.usesAppStoreInfo = !disabled
+                }
                 .task {
                     // Before anything else: until the session object exists,
                     // iOS has nowhere to deliver the results of downloads that

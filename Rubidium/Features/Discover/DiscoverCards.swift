@@ -103,6 +103,7 @@ struct AppGetButton: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var downloader: AppDownloader
     @EnvironmentObject private var sources: SourceStore
+    @EnvironmentObject private var preferences: Preferences
 
     @State private var errorMessage: String?
     @State private var isPicking = false
@@ -152,6 +153,13 @@ struct AppGetButton: View {
     }
 
     private func beginGet() {
+        // Dumb Mode takes the row at face value: this row is one listing, so
+        // Get downloads that listing and nothing is chosen on the way.
+        guard !preferences.isDumbMode else {
+            download()
+            return
+        }
+
         let builds = sources.builds(forBundleIdentifier: app.bundleIdentifier)
         let total = builds.reduce(0) { $0 + max($1.app.versions.count, 1) }
         if total > 1 {

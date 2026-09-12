@@ -107,6 +107,12 @@ struct SettingsTab: View {
                     }
 
                     NavigationLink {
+                        BehaviourView()
+                    } label: {
+                        settingsLabel("Behaviour", "slider.horizontal.3")
+                    }
+
+                    NavigationLink {
                         LogsView()
                     } label: {
                         settingsLabel("Signing Logs", "doc.text.magnifyingglass")
