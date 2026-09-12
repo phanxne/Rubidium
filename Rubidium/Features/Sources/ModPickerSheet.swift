@@ -69,37 +69,47 @@ struct ModPickerSheet: View {
         currentGroups.first { $0.key == modKey }
     }
 
+    /// The three choices, in one glass card.
+    ///
+    /// Not a `List`. An inset-grouped list paints two opaque backgrounds - one
+    /// for the list, one for each row - and on a glass sheet that reads as a
+    /// grey slab dropped onto clear glass. It also brings a scroll view that
+    /// three rows never need, which on a sheet is worse than useless: a drag
+    /// on it resizes the sheet.
     private var pickerList: some View {
-        List {
+        VStack(spacing: 0) {
             NavigationLink {
                 SelectionListView(title: "Source",
                                   options: sourceOptions,
-                                  selection: repoName,
-                                  searchPrompt: "Source") { name in
+                                  selection: repoName) { name in
                     repoName = name
                     selectFirstMod()
                 }
             } label: {
                 pickerRow(label: "Source", value: repoName)
             }
+            .buttonStyle(.plain)
+
+            rowDivider
 
             NavigationLink {
                 SelectionListView(title: "Modification",
                                   options: modOptions,
-                                  selection: modKey,
-                                  searchPrompt: "Mod") { key in
+                                  selection: modKey) { key in
                     modKey = key
                     build = currentGroup?.defaultBuild
                 }
             } label: {
                 pickerRow(label: "Modification", value: currentGroup?.name ?? "-")
             }
+            .buttonStyle(.plain)
+
+            rowDivider
 
             NavigationLink {
                 SelectionListView(title: "Version",
                                   options: versionOptions,
                                   selection: build?.id,
-                                  searchPrompt: "Version",
                                   showsIcons: false,
                                   sorts: versionSorts) { id in
                     build = currentGroup?.builds.first { $0.id == id }
@@ -108,9 +118,21 @@ struct ModPickerSheet: View {
                 pickerRow(label: "Version",
                           value: build?.displayVersion ?? "-")
             }
+            .buttonStyle(.plain)
         }
-        .listStyle(.insetGrouped)
-        .hiddenScrollIndicators()
+        .glassBackground(cornerRadius: 16)
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Hairline, inset to the text rather than run edge to edge - a full-width
+    /// rule inside a rounded card cuts the card in half.
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(height: 1)
+            .padding(.leading, 16)
     }
 
     // MARK: Options
@@ -132,13 +154,6 @@ struct ModPickerSheet: View {
         currentGroups.map { group in
             SelectionOption(id: group.key,
                             name: group.name,
-                            // How many builds this mod has is the one thing
-                            // that separates a maintained mod from a single
-                            // stale upload, and the list is long enough that
-                            // it is worth saying rather than making someone
-                            // open each one to find out.
-                            detail: group.builds.count == 1
-                                ? "1 build" : "\(group.builds.count) builds",
                             iconURL: group.latest?.listing.app.iconURL)
         }
     }
@@ -196,13 +211,22 @@ struct ModPickerSheet: View {
     }
 
     private func pickerRow(label: String, value: String) -> some View {
-        HStack {
+        HStack(spacing: 8) {
             Text(label)
-            Spacer()
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
             Text(value)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .truncationMode(.tail)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
         }
+        .font(.body)
+        .padding(.horizontal, 16)
+        .frame(height: 50)
+        .contentShape(Rectangle())
     }
 
     // MARK: Get

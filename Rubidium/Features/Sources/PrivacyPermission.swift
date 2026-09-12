@@ -99,19 +99,38 @@ enum PrivacyPermission {
 /// target here is 15, so the rows are measured and broken by hand.
 struct WrappingChips: View {
 
-    let items: [String]
+    /// One pill.
+    struct Item: Hashable {
+        let text: String
+        /// Drawn ahead of the text where there is one. Privacy permissions
+        /// have a symbol each; a raw entitlement key does not.
+        var symbol: String?
+        /// Raw identifiers read as identifiers; plain English does not.
+        var monospaced = false
+    }
+
+    let items: [Item]
     var spacing: CGFloat = 6
+
+    init(items: [Item], spacing: CGFloat = 6) {
+        self.items = items
+        self.spacing = spacing
+    }
+
+    init(items: [String], spacing: CGFloat = 6) {
+        self.init(items: items.map { Item(text: $0, monospaced: true) }, spacing: spacing)
+    }
 
     /// Roughly what one character of the chip font occupies, plus the chip's
     /// own padding. Estimated rather than measured: a real measurement needs
     /// a `GeometryReader` per chip, and being a few points out only changes
     /// where a line happens to break.
-    private func width(of text: String) -> CGFloat {
-        CGFloat(text.count) * 6.2 + 20
+    private func width(of item: Item) -> CGFloat {
+        CGFloat(item.text.count) * 6.5 + 24 + (item.symbol == nil ? 0 : 18)
     }
 
-    private func rows(fitting availableWidth: CGFloat) -> [[String]] {
-        var rows: [[String]] = [[]]
+    private func rows(fitting availableWidth: CGFloat) -> [[Item]] {
+        var rows: [[Item]] = [[]]
         var remaining = availableWidth
 
         for item in items {
@@ -149,19 +168,26 @@ struct WrappingChips: View {
     private var estimatedHeight: CGFloat {
         let available = UIScreen.main.bounds.width - 32
         let lines = max(rows(fitting: available).count, 1)
-        return CGFloat(lines) * 24 + CGFloat(lines - 1) * spacing
+        return CGFloat(lines) * 26 + CGFloat(lines - 1) * spacing
     }
 
-    private func chip(_ text: String) -> some View {
-        Text(text)
-            .font(.caption2.monospaced())
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                Capsule().fill(Color(.tertiarySystemFill))
-            )
+    private func chip(_ item: Item) -> some View {
+        HStack(spacing: 4) {
+            if let symbol = item.symbol {
+                Image(systemName: symbol)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tint)
+            }
+            Text(item.text)
+                .font(item.monospaced ? .caption2.monospaced() : .caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(
+            Capsule().fill(Color(.tertiarySystemFill))
+        )
     }
 }

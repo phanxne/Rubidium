@@ -99,11 +99,10 @@ struct AppDetailView: View {
                         actionDetails
                     }
                     .padding(.horizontal, 16)
-                    // Half of what it was. The original 18 stacked on the
-                    // inline navigation bar's own inset and left the icon
-                    // adrift below the back chevron; nothing at all tucked it
-                    // right up under the chevron instead.
-                    .padding(.top, 9)
+                    // The icon sits clear of the back chevron rather than
+                    // under it. Halving this tucked the two together and made
+                    // the page read as one crowded block from the first pixel.
+                    .padding(.top, 18)
                     .padding(.bottom, 22)
 
                     if hasStatStrip {
@@ -767,39 +766,33 @@ struct AppDetailView: View {
         return style
     }()
 
+    /// Everything the app asks for, as pills.
+    ///
+    /// One shape for both kinds. A privacy permission and an entitlement are
+    /// the same fact to the reader - something this build wants that the stock
+    /// app did not - and giving the first a full-width card with a usage
+    /// description while the second got a chip made the section look like two
+    /// unrelated lists. The usage strings are the source's copy of Apple's,
+    /// they run a sentence each, and they pushed the entitlements a screen
+    /// down; the permission's name is the part that carries the warning.
     private var permissionsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle("Permissions")
-
-            if !privacyPermissions.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(Array(privacyPermissions.enumerated()), id: \.element.key) { index, item in
-                        if index > 0 {
-                            Divider().padding(.leading, 48)
-                        }
-                        privacyRow(item)
-                    }
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color(.secondarySystemBackground))
-                )
-            }
-
-            if !permissions.entitlements.isEmpty {
-                // Wrapped rather than one per line: an app declaring a dozen
-                // entitlements turned this section into a column of
-                // monospaced text longer than the description above it.
-                WrappingChips(items: permissions.entitlements)
-
-                Text("Entitlements the app declares. Rubidium replaces these with your "
-                   + "provisioning profile's entitlements when signing, so any the profile "
-                   + "does not grant will stop working.")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
+            WrappingChips(items: permissionChips)
         }
         .padding(.horizontal, 16)
+    }
+
+    /// Privacy permissions first - those are what the app will actually ask
+    /// the user for - then the entitlements it declares.
+    private var permissionChips: [WrappingChips.Item] {
+        privacyPermissions.map {
+            WrappingChips.Item(text: PrivacyPermission.title(for: $0.key),
+                               symbol: PrivacyPermission.symbolName(for: $0.key))
+        }
+        + permissions.entitlements.map {
+            WrappingChips.Item(text: $0, monospaced: true)
+        }
     }
 
     /// Sorted so the ones that say something come first - a source that lists
@@ -814,29 +807,6 @@ struct AppDetailView: View {
             }
     }
 
-    private func privacyRow(_ item: (key: String, value: String)) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: PrivacyPermission.symbolName(for: item.key))
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.tint)
-                .frame(width: 24, height: 24)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(PrivacyPermission.title(for: item.key))
-                    .font(.subheadline.weight(.semibold))
-                if !item.value.isEmpty {
-                    Text(item.value)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-    }
 
     // MARK: Modified install
 
@@ -918,7 +888,7 @@ struct AppDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("Information")
             VStack(spacing: 6) {
-                DetailRow(label: "Identifier", value: app.bundleIdentifier, monospaced: true)
+                DetailRow(label: "Identifier", value: app.bundleIdentifier)
                 // Real App Store genre when resolved; the repo's own
                 // `category` field is empty on most repos in practice.
                 if let category = storeMetadata?.primaryGenreName ?? app.category {
@@ -934,7 +904,11 @@ struct AppDetailView: View {
                     DetailRow(label: "Compatibility", value: compatibility)
                 }
                 DetailRow(label: "Source", value: browseApp.sourceName)
-                DetailRow(label: "Total Builds", value: "\(app.versions.count)")
+                // Only where it says something. "Total Builds: 1" is the
+                // absence of a version history dressed up as a statistic.
+                if app.versions.count > 1 {
+                    DetailRow(label: "Total Builds", value: "\(app.versions.count)")
+                }
                 if let size = displaySize {
                     DetailRow(label: "Size", value: size)
                 }
@@ -944,12 +918,6 @@ struct AppDetailView: View {
             }
             .font(.callout)
 
-            if !(storeMetadata?.advisories.isEmpty ?? true) {
-                Text(storeMetadata?.advisories.joined(separator: " \u{00B7} ") ?? "")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .padding(.top, 2)
-            }
         }
         .padding(.horizontal, 16)
     }

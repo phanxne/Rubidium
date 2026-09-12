@@ -188,10 +188,55 @@ enum ModCatalog {
     }
 
     /// A trailing version on the *mod's* own name - "Regram_1.0-b10",
-    /// "Theta_1.5", "Theta_1_4".
+    /// "Theta_1.5", "Theta_1_4" - or on the app it was built against, which
+    /// some publishers stamp on with a short tag of their own:
+    /// "YTMusicUltimate_v1.4.1_YTM6.03.1".
+    ///
+    /// That tagged form requires the number to be dotted. Without it the
+    /// pattern would eat any name ending in a digit, and a mod called "Nyx 3"
+    /// would lose the only thing distinguishing it from "Nyx 2".
     private static let trailingVersion =
-        try! NSRegularExpression(pattern: "[_\\-. ]v?\\d+(?:[._-]\\d+)*(?:-?b\\d+)?$",
-                                 options: [.caseInsensitive])
+        try! NSRegularExpression(
+            pattern: "[_\\-. ](?:v?\\d+(?:[._-]\\d+)*(?:-?b\\d+)?|\\p{L}{1,4}\\d+(?:\\.\\d+)+)$",
+            options: [.caseInsensitive])
+
+    /// A trailing phrase that says which systems a build runs on rather than
+    /// which mod it is: "YouTube Plus (iOS16+)", "CercubePlus (Legacy)",
+    /// "YouTube Plus hỗ trợ iOS 14".
+    ///
+    /// Compatibility is not identity. One mod shipped three ways for three
+    /// system versions is one mod, and which of the three a given device can
+    /// run is already decided per build by `isCompatibleWithCurrentDevice` -
+    /// so carrying it in the name splits the list into near-duplicates and
+    /// tells the reader nothing the version list does not.
+    ///
+    /// Only a bracket that *names a system* is taken. "YouTube (YP)" and
+    /// "YouTube (KC)" are different mods by different people and stay that way.
+    private static let compatibilitySuffix =
+        try! NSRegularExpression(
+            pattern: "(?:\\s*[\\(\\[][^\\)\\]]*"
+                   + "(?:ios|ipados|tvos|macos|legacy|arm64|jailbroken|jailbreak)"
+                   + "[^\\)\\]]*[\\)\\]]"
+                   + "|[\\s_-]+(?:for\\s+|hỗ trợ\\s+)?(?:ios|ipados)\\s*\\d+(?:\\.\\d+)*\\s*\\+?)$",
+            options: [.caseInsensitive])
+
+    /// The name with any such phrase taken off, repeatedly - a build can carry
+    /// both a bracket and a trailing clause.
+    static func strippingCompatibility(from name: String) -> String {
+        var stem = name
+        while true {
+            let range = NSRange(stem.startIndex..., in: stem)
+            guard let match = compatibilitySuffix.firstMatch(in: stem, range: range),
+                  let matched = Range(match.range, in: stem) else { break }
+            let shortened = String(stem[stem.startIndex..<matched.lowerBound])
+                .trimmingCharacters(in: separators)
+            // Never down to nothing: a mod genuinely called "iOS 14" would
+            // otherwise lose its whole name.
+            guard shortened.count >= 2 else { break }
+            stem = shortened
+        }
+        return stem
+    }
 
     /// The identity two builds share when they are the same mod.
     ///
@@ -216,7 +261,11 @@ enum ModCatalog {
             guard shortened.count >= 2 else { break }
             stem = shortened
         }
-        return stem.lowercased().filter { $0.isLetter || $0.isNumber }
+        // "+" is a name character here, not punctuation: dropping it filed
+        // "YouTube++" as plain "YouTube" and merged a mod into the app.
+        return stem.lowercased()
+            .replacingOccurrences(of: "+", with: "plus")
+            .filter { $0.isLetter || $0.isNumber }
     }
 
     /// Groups listings into mods, newest build first within each.
@@ -237,8 +286,9 @@ enum ModCatalog {
         var named: [(listing: BrowseApp, version: AltAppVersion, name: String)] = []
         for listing in listings {
             for version in listing.app.versions {
-                named.append((listing, version,
-                              strippingVersion(from: listing.app.name, version: version.version)))
+                let name = strippingCompatibility(
+                    from: strippingVersion(from: listing.app.name, version: version.version))
+                named.append((listing, version, name))
             }
         }
 

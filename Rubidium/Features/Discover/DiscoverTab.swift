@@ -26,7 +26,10 @@ struct DiscoverTab: View {
 
     /// The in-flight rebuilds, held so the next one can cancel them.
     @State private var catalogueRebuild: Task<Void, Never>?
-    @State private var derivedRebuild: Task<Void, Never>?
+    /// Whether a derived rebuild is in flight, and whether another was asked
+    /// for while it ran. See `rebuildDerived`.
+    @State private var isRebuildingDerived = false
+    @State private var derivedRebuildIsPending = false
 
     /// What a rail tap pushes.
     ///
@@ -244,7 +247,9 @@ struct DiscoverTab: View {
             // two apps, or a two-row category strip holding one tile, reads as
             // a rendering bug on a small repository.
             LazyVStack(alignment: .leading, spacing: 30) {
-                if feed.hero.count >= 3 { featuredSection }
+                // One card is a whole section here, unlike the three-row
+                // rails below - so this gates on "any" rather than "enough".
+                if !feed.hero.isEmpty { featuredSection }
                 if feed.essentials.count >= 3 { essentialsSection }
                 if feed.recent.count >= 3 { recentSection }
                 if feed.popular.count >= 3 { popularSection }
@@ -532,16 +537,31 @@ struct DiscoverTab: View {
                                         resolved: categories.resolved,
                                         chartPositions: categories.chartPositions)
 
-        // Cancelling the outstanding rebuild is also the coalescing: metadata
-        // lands in batches a few hundred milliseconds apart while lookups are
-        // streaming in, and only the last one's answer is worth having.
-        derivedRebuild?.cancel()
-        derivedRebuild = Task { @MainActor in
+        // Coalesced by queueing, never by cancelling.
+        //
+        // This used to cancel the outstanding rebuild on every call, which
+        // looked like the same thing and was not. Resolving a large repository
+        // publishes a batch of metadata every few hundred milliseconds for the
+        // better part of a minute, and each batch arrived before the build it
+        // triggered had finished - so every build was cancelled by the next
+        // one and none of them ever published a slice. Half the feed stayed
+        // empty for as long as lookups were streaming in, and a relaunch
+        // "fixed" it only because a warm cache resolves in one batch with
+        // nothing behind it to do the cancelling.
+        //
+        // So: one build at a time, and at most one waiting behind it. The
+        // in-flight build always finishes and publishes, and the queued one
+        // picks up everything that landed while it ran.
+        guard !isRebuildingDerived else {
+            derivedRebuildIsPending = true
+            return
+        }
+        isRebuildingDerived = true
+
+        Task { @MainActor in
             let slices = await Task.detached(priority: .userInitiated) {
                 DiscoverFeedBuilder.build(inputs)
             }.value
-
-            guard !Task.isCancelled else { return }
 
             feed.hero = slices.hero
             feed.popular = slices.popular
@@ -549,6 +569,12 @@ struct DiscoverTab: View {
             feed.healthFitness = slices.healthFitness
             feed.social = slices.social
             feed.categories = slices.categories
+
+            isRebuildingDerived = false
+            if derivedRebuildIsPending {
+                derivedRebuildIsPending = false
+                rebuildDerived()
+            }
         }
     }
 }

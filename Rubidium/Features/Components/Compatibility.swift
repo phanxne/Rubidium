@@ -71,7 +71,23 @@ extension View {
     /// the larger of the two sizes rather than a broken one.
     @ViewBuilder
     func expandableDetents() -> some View {
-        if #available(iOS 16.0, *) {
+        if #available(iOS 16.4, *) {
+            self.presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                // Otherwise a drag on a list inside the sheet resizes the
+                // sheet instead of scrolling the list, and a list taller than
+                // the medium detent cannot be reached at all without first
+                // pulling the sheet to full height.
+                .presentationContentInteraction(.scrolls)
+                // One background at every detent.
+                //
+                // The system picks its own per detent - translucent at medium,
+                // opaque once the sheet reaches full height - and swaps
+                // between them with no transition, so dragging the sheet up
+                // flipped it from clear glass to flat grey in one frame.
+                // Naming a background pins it for both.
+                .presentationBackground(.ultraThinMaterial)
+        } else if #available(iOS 16.0, *) {
             self.presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         } else {
@@ -143,6 +159,14 @@ extension View {
         } else {
             self.background(.ultraThinMaterial, in: Capsule())
         }
+    }
+
+    /// Hides a list row's separator.
+    ///
+    /// `listRowSeparator` is iOS 15, so this is only a wrapper for symmetry
+    /// with the rest of this file - it needs no fallback.
+    func hiddenRowSeparator() -> some View {
+        listRowSeparator(.hidden)
     }
 
     /// Hides a scroll view's own scrollbar.

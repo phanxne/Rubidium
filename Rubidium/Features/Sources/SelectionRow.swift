@@ -41,10 +41,10 @@ struct SelectionRow: View {
     /// Presents this option's release notes. Nil where there are none.
     var onInfo: (() -> Void)?
 
-    /// Big enough to read the artwork, small enough that eight rows still fit
+    /// Big enough to read the artwork, small enough that ten rows still fit
     /// in a half-height sheet.
-    static let height: CGFloat = 64
-    static let iconSize: CGFloat = 40
+    static let height: CGFloat = 56
+    static let iconSize: CGFloat = 36
 
     /// How far the checkmark sits in from the row's trailing edge. Enough to
     /// clear the scroll indicator's track and no more - further in than this
@@ -58,8 +58,12 @@ struct SelectionRow: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
+                // Body, not a title. These rows are one line of a list the
+                // reader scans, not headings - and at title size a mod name
+                // long enough to matter truncates before it has said which
+                // mod it is.
                 Text(option.name)
-                    .font(.title3)
+                    .font(.body)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 if let detail = option.detail {
@@ -116,7 +120,9 @@ struct SelectionListView: View {
     let title: String
     let options: [SelectionOption]
     let selection: String?
-    var searchPrompt: String = "Search"
+    /// Always "Search". Naming the column instead - "Mod", "Version" - reads
+    /// as a label for what is in the field rather than what it does.
+    private let searchPrompt = "Search"
     /// See `SelectionRow.showsIcon`.
     var showsIcons = true
     /// Orderings offered from the navigation bar. Empty hides the button, and
@@ -155,23 +161,28 @@ struct SelectionListView: View {
                     dismiss()
                 }
                 // Zeroed vertically: a List pads every row on top of whatever
-                // height it is given, so the 64pt above came out at 90.
+                // height it is given, so the 56pt above came out at 82.
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                // Both backgrounds off, so the sheet's own glass is what these
+                // rows sit on. A list inside a glass sheet otherwise paints a
+                // flat grey over it.
+                .listRowBackground(Color.clear)
+                .hiddenRowSeparator()
         }
         .listStyle(.plain)
+        .clearListBackground()
         .hiddenScrollIndicators()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { sortButton }
         // Pinned rather than scrolling with the list: the thing a long list
         // needs most is the field that shortens it, and a field that scrolls
-        // away is gone exactly when it is wanted. It floats over the rows
-        // rather than sitting in a bar of its own, which is what the system's
-        // own floating controls do on Liquid Glass.
+        // away is gone exactly when it is wanted. It sits on the bottom edge,
+        // where Settings puts its own, rather than floating clear of it.
         .safeAreaInset(edge: .bottom) {
             SearchField(text: $query, prompt: searchPrompt, floating: true)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 10)
+                .padding(.bottom, 4)
         }
         .sheet(item: $showingInfo) { notes in
             ReleaseNotesSheet(notes: notes)

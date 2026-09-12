@@ -269,8 +269,12 @@ struct FeaturedAppCard: View {
                 // control across the feed. Only the label differs: red on a
                 // dark row is the app's accent, but on a saturated card of
                 // the app's own colour it is one hue too many.
+                // White at low opacity, not the system fill: that fill is
+                // near-black, and on a saturated card it reads as a hole
+                // punched through the artwork rather than a control sitting
+                // on it.
                 AppGetButton(browseApp: browseApp,
-                             solidFill: Color(.tertiarySystemFill))
+                             solidFill: Color.white.opacity(0.22))
             }
             .padding(18)
         }

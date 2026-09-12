@@ -91,12 +91,18 @@ enum DiscoverFeedBuilder {
         return slices
     }
 
-    /// A repo nominating one or two apps used to be enough to pre-empt the
-    /// rated fallback below, and then the section vanished outright at the
-    /// call site's own `count >= 3` gate - a small repo's featuredApps
-    /// silently blanked a section that otherwise had ten good candidates.
+    /// What the repositories themselves nominate, however few that is.
+    ///
+    /// A repo's `featuredApps` is the one editorial signal the format has -
+    /// somebody chose those, for this repo, on purpose - so one nominated app
+    /// beats ten apps sorted by an App Store rating that says nothing about
+    /// the build being offered. Requiring three of them meant a repo that
+    /// nominated two got a rating chart instead of its own picks.
+    ///
+    /// The rating fallback stays for repos that nominate nothing at all,
+    /// which is most of them.
     private static func hero(_ inputs: DiscoverFeedInputs) -> [BrowseApp] {
-        if inputs.featured.count >= 3 { return inputs.featured }
+        if !inputs.featured.isEmpty { return inputs.featured }
 
         return Array(inputs.all.compactMap { app -> (BrowseApp, Double)? in
             guard let metadata = inputs.resolved[app.app.bundleIdentifier],
