@@ -44,6 +44,7 @@ struct RubidiumApp: App {
     // relationship exists between these stores.
     @StateObject private var installer = InstallCoordinator()
     @StateObject private var installQueue = InstallQueue()
+    @StateObject private var expiry = ExpiryNotifier()
 
     init() {
         // A sign that was killed mid-run leaves an extracted IPA behind, which
@@ -76,6 +77,7 @@ struct RubidiumApp: App {
                 .environmentObject(appCategories)
                 .environmentObject(signingOptions)
                 .environmentObject(installChoices)
+                .environmentObject(expiry)
                 .environment(\.managedObjectContext, CoreDataStack.shared.viewContext)
                 .accented(by: theme)
                 // The metadata store is not a view and cannot observe a
@@ -91,6 +93,18 @@ struct RubidiumApp: App {
                 }
                 .onReceive(preferences.$usesUnifiedInstall) { unified in
                     library.unifiesInstalls = unified
+                }
+                // Reminders are rebuilt whenever either half of "which apps
+                // depend on which certificate" moves. Neither store can do this
+                // itself: the notifier needs both at once.
+                .onReceive(certificates.$certificates) { certs in
+                    Task { await expiry.reschedule(certificates: certs, apps: installed.apps) }
+                }
+                .onReceive(installed.$apps) { apps in
+                    Task {
+                        await expiry.reschedule(certificates: certificates.certificates,
+                                                apps: apps)
+                    }
                 }
                 .task {
                     // Before anything else: until the session object exists,

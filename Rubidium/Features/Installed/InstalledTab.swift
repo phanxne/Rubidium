@@ -20,6 +20,7 @@ struct InstalledTab: View {
     @EnvironmentObject private var downloader: AppDownloader
     @EnvironmentObject private var categories: AppCategoryStore
     @EnvironmentObject private var queue: InstallQueue
+    @EnvironmentObject private var expiry: ExpiryNotifier
 
     @State private var activeJob: InstallJob?
     @State private var searchText = ""
@@ -180,10 +181,25 @@ struct InstalledTab: View {
                             row(for: app)
                         }
                     } header: {
-                        Text("Needs re-signing")
+                        HStack {
+                            Text("Needs re-signing")
+                            Spacer()
+                            // The deadline itself, not just that there is one.
+                            // "Needs re-signing" is a state; "stops working
+                            // Friday" is something a person can plan around.
+                            if let deadline = soonestDeadline(among: needingResign) {
+                                Text(deadlineLabel(for: deadline))
+                                    .textCase(nil)
+                                    .foregroundStyle(deadline > Date() ? .orange : .red)
+                            }
+                        }
                     } footer: {
-                        Text("These were signed with a certificate that has expired or is close "
-                           + "to it. Re-sign them before it lapses, or they stop launching.")
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("These were signed with a certificate that has expired or is "
+                               + "close to it. Re-sign them before it lapses, or they stop "
+                               + "launching.")
+                            reminderControl
+                        }
                     }
                 }
 
@@ -222,6 +238,57 @@ struct InstalledTab: View {
             } label: {
                 Label("Forget", systemImage: "eye.slash")
             }
+        }
+    }
+
+    // MARK: Expiry
+
+    /// When the first of these apps stops launching.
+    private func soonestDeadline(among apps: [InstalledApp]) -> Date? {
+        let ids = Set(apps.compactMap(\.certificateID))
+        return certificates.certificates
+            .filter { ids.contains($0.id) }
+            .compactMap(\.expirationDate)
+            .min()
+    }
+
+    private func deadlineLabel(for date: Date) -> String {
+        guard date > Date() else { return "Expired" }
+        let hours = Int(date.timeIntervalSinceNow / 3600)
+        if hours < 24 { return hours <= 1 ? "Stops working within the hour"
+                                          : "Stops working in \(hours)h" }
+        let days = hours / 24
+        return "Stops working in \(days)d"
+    }
+
+    /// Offers the reminder, or says why there is not one.
+    ///
+    /// Deliberately behind a tap rather than asked for at launch: a permission
+    /// prompt before the user has installed anything is one they decline, and
+    /// iOS only asks once.
+    @ViewBuilder private var reminderControl: some View {
+        switch expiry.permission {
+        case .notAsked:
+            Button("Remind Me Before They Expire") {
+                Task {
+                    guard await expiry.requestPermission() else { return }
+                    await expiry.reschedule(certificates: certificates.certificates,
+                                            apps: installed.apps)
+                }
+            }
+            .font(.footnote.weight(.semibold))
+
+        case .granted:
+            Label(expiry.scheduledCount > 0
+                  ? "Reminders on - two days and twelve hours before"
+                  : "Reminders on - nothing left to remind you about",
+                  systemImage: "bell.badge")
+                .font(.footnote)
+
+        case .denied:
+            Text("Notifications are off for Rubidium, so nothing will warn you while the app "
+               + "is closed. Turn them on in iOS Settings.")
+                .font(.footnote)
         }
     }
 
