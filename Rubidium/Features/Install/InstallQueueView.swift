@@ -4,10 +4,11 @@
 //
 //  The runner for a batch of installs.
 //
-//  It is deliberately not a progress bar you can walk away from. Downloading
-//  and signing happen unattended, but every install ends at an iOS prompt on
-//  the home screen, so this screen's real job is to say which app the prompt
-//  that just appeared belongs to, and how many are left behind it.
+//  A run has two halves and they ask opposite things of the user, so the
+//  screen's real job is to say which half it is in. While everything is being
+//  downloaded and signed there is nothing to do and no reason to stay; once
+//  the prompts start, every one of them needs a tap, and what matters is which
+//  app the prompt that just appeared belongs to and how many are behind it.
 //
 
 import SwiftUI
@@ -52,9 +53,7 @@ struct InstallQueueView: View {
             } header: {
                 Text(header)
             } footer: {
-                Text("One at a time, on purpose: iOS installs through a prompt on your home "
-                   + "screen, and only one app can be handed over at a time. Downloading and "
-                   + "signing run on their own; come back when a prompt appears.")
+                Text(footer)
             }
         }
         .listStyle(.insetGrouped)
@@ -76,11 +75,30 @@ struct InstallQueueView: View {
     }
 
     private var header: String {
-        if queue.isRunning { return "Running - \(queue.remaining) left" }
-        if queue.remaining == 0 && !queue.entries.isEmpty {
+        switch queue.phase {
+        case .staging:
+            return "Preparing - \(queue.stagedCount) of \(queue.entries.count) ready"
+        case .installing:
+            return "Installing - \(queue.remaining) left"
+        case .finished:
             return "Finished - \(queue.completed) installed, \(queue.failures.count) failed"
+        case .idle:
+            return "\(queue.remaining) app\(queue.remaining == 1 ? "" : "s")"
         }
-        return "\(queue.remaining) app\(queue.remaining == 1 ? "" : "s")"
+    }
+
+    private var footer: String {
+        switch queue.phase {
+        case .staging:
+            return "Everything is downloaded and signed first. None of that needs you - leave "
+                 + "Rubidium if you like, and come back when the prompts start."
+        case .installing:
+            return "iOS installs through a prompt on your home screen, one app at a time. "
+                 + "Everything is signed already, so all that is left is confirming each one."
+        case .finished, .idle:
+            return "Apps are downloaded and signed in one pass, then handed to iOS one prompt "
+                 + "at a time. Only the second half needs you."
+        }
     }
 
     @ViewBuilder private var certificateSection: some View {
@@ -143,6 +161,10 @@ struct InstallQueueView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        case .staged:
+            Text("Ready")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.tint)
         case .done:
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(.green)

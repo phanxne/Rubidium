@@ -2,20 +2,28 @@
 //  InstallQueue.swift
 //  Rubidium
 //
-//  Runs a list of installs one at a time, from download to home screen.
+//  Runs a list of installs, from download to home screen, in two passes.
 //
-//  The queue is strictly serial, and that is a property of iOS rather than a
+//  The handoff is strictly serial, and that is a property of iOS rather than a
 //  simplification. `itms-services://` hands control to the system installer,
 //  which means every install needs the user to come back to Rubidium and
 //  confirm a prompt; there is exactly one local HTTPS server and exactly one
 //  background assertion keeping it alive; and starting a second install while
 //  the first is still transferring tears down the server the first one is
-//  being read from. So this waits for the previous install's grace period to
-//  end - `InstallCoordinator.isServing` - before touching the next entry.
+//  being read from. So the second pass waits for the previous install's grace
+//  period to end - `InstallCoordinator.isServing` - before touching the next
+//  entry.
 //
-//  What it does buy is the unattended part: downloading and signing need
-//  nobody, and those are the slow steps. A twelve-app rollover is twelve
-//  prompts instead of twelve trips through the Library.
+//  The first pass is the reason for the split. Downloading and signing need
+//  nobody watching, and they are the slow steps; doing them inline, between
+//  one prompt and the next, meant the user tapped Install and then sat through
+//  a download and a signature before the next prompt arrived. Staging
+//  everything first means the second pass is prompts and nothing else - a
+//  twelve-app rollover becomes twelve taps rather than twelve waits.
+//
+//  What that costs is disk. Every signed IPA now exists at once where the
+//  interleaved order only ever held one, so staging checks for room before it
+//  writes - see `hasRoomFor`.
 //
 
 import Combine
@@ -45,6 +53,8 @@ struct QueuedInstall: Identifiable {
         case waiting
         case downloading
         case signing
+        /// Signed, on disk, waiting its turn at the install prompt.
+        case staged
         case installing
         case done
         case failed(String)
@@ -54,6 +64,7 @@ struct QueuedInstall: Identifiable {
             case .waiting:     return "Waiting"
             case .downloading: return "Downloading"
             case .signing:     return "Signing"
+            case .staged:      return "Ready"
             case .installing:  return "Installing"
             case .done:        return "Installed"
             case .failed:      return "Failed"
@@ -73,6 +84,10 @@ struct QueuedInstall: Identifiable {
     let bundleIdentifier: String
     let origin: Origin
     var state: State = .waiting
+    /// The signed IPA staging produced, once there is one. Kept on the entry
+    /// rather than in the run's own memory so a queue that was stopped between
+    /// the two passes still knows what it already signed.
+    var stagedItemID: UUID?
     /// The failure message, or what the current step is doing.
     var detail: String = ""
 }
@@ -100,7 +115,34 @@ final class InstallQueue: ObservableObject {
     /// current one. See `start`.
     private var generation = 0
 
+    /// Which pass a run is in.
+    ///
+    /// The distinction the screen exists to make: during staging nobody needs
+    /// to be holding the phone, and during handing off somebody does.
+    enum Phase { case idle, staging, installing, finished }
+
+    var phase: Phase { Self.phase(entries: entries, isRunning: isRunning) }
+
+    /// Split out pure so the thing the screen reads can be tested without a
+    /// signer, a server or a certificate.
+    static func phase(entries: [QueuedInstall], isRunning: Bool) -> Phase {
+        guard isRunning else {
+            if entries.isEmpty { return .idle }
+            return entries.allSatisfy { $0.state.isTerminal } ? .finished : .idle
+        }
+        // Anything still to download or sign means the first pass is not done,
+        // and the first pass is the one nobody has to watch.
+        let staging = entries.contains { entry in
+            switch entry.state {
+            case .waiting, .downloading, .signing: return true
+            default:                               return false
+            }
+        }
+        return staging ? .staging : .installing
+    }
+
     var remaining: Int { entries.filter { !$0.state.isTerminal }.count }
+    var stagedCount: Int { entries.filter { $0.state == .staged }.count }
     var failures: [QueuedInstall] { entries.filter { if case .failed = $0.state { return true } else { return false } } }
     var completed: Int { entries.filter { $0.state == .done }.count }
 
@@ -156,10 +198,25 @@ final class InstallQueue: ObservableObject {
                 }
             }
 
-            for entry in entries where !entry.state.isTerminal {
+            // --------------------------------------------------------------
+            // Pass one: stage. Nothing here needs the user, the server or the
+            // foreground, and an entry that was already staged by a run that
+            // stopped earlier is not signed twice.
+            // --------------------------------------------------------------
+            for entry in entries where !entry.state.isTerminal && entry.state != .staged {
                 guard !Task.isCancelled else { return }
                 currentID = entry.id
-                await install(entry, certificate: certificate, context: context)
+                await stage(entry, certificate: certificate, context: context)
+            }
+
+            // --------------------------------------------------------------
+            // Pass two: hand off. One prompt at a time, each needing someone
+            // to be looking at the phone.
+            // --------------------------------------------------------------
+            for entry in entries where entry.state == .staged {
+                guard !Task.isCancelled else { return }
+                currentID = entry.id
+                await handOff(entry, context: context)
             }
         }
     }
@@ -173,23 +230,27 @@ final class InstallQueue: ObservableObject {
         isRunning = false
         currentID = nil
         for index in entries.indices where !entries[index].state.isTerminal {
+            // A staged entry has a signed IPA on disk that is still perfectly
+            // installable; say so rather than letting it read as lost work.
+            let staged = entries[index].state == .staged
             entries[index].state = .failed("Cancelled.")
+            entries[index].detail = staged
+                ? "Cancelled. The signed copy is in the Library."
+                : "Cancelled."
         }
     }
 
-    // MARK: One entry
+    // MARK: Pass one - staging
 
-    private func install(_ entry: QueuedInstall,
-                         certificate: StoredCertificate,
-                         context: QueueContext) async {
+    /// Resolves an entry down to an unsigned original and signs it, leaving a
+    /// signed IPA in the Library and nothing handed to iOS.
+    private func stage(_ entry: QueuedInstall,
+                       certificate: StoredCertificate,
+                       context: QueueContext) async {
 
-        // Nothing may start while iOS is still reading the previous install
-        // off the local server - see the note at the top of this file.
-        await waitForServer(context.installer)
-        guard !Task.isCancelled else { return }
-
-        // Resolve the entry down to an unsigned original, downloading it if
-        // that is what it takes.
+        // Deliberately no wait on the server. Staging touches neither it nor
+        // the foreground, so a grace period left over from somewhere else is
+        // no reason to sit idle.
         let item: LibraryItem
         switch entry.origin {
         case .original(let id):
@@ -223,9 +284,11 @@ final class InstallQueue: ObservableObject {
 
         guard !Task.isCancelled else { return }
 
-        // ------------------------------------------------------------------
-        // Sign and install
-        // ------------------------------------------------------------------
+        guard hasRoomFor(item) else {
+            fail(entry, "Not enough free space to sign this app.")
+            return
+        }
+
         var options = context.options.options(forBundleIdentifier: entry.bundleIdentifier)
         // Keep the identifier stable, or iOS installs a second copy alongside
         // the existing app instead of replacing it.
@@ -239,22 +302,72 @@ final class InstallQueue: ObservableObject {
 
         set(entry, .signing, detail: "Signing with \(certificate.name)")
 
-        // Always the full sign-and-install path, even for a re-sign:
-        // `InstallCoordinator.resign` re-derives the original from the install
-        // record, which is the one thing that is wrong when the original had
-        // to be downloaded again a moment ago.
-        let job = await context.installer.signAndInstall(item: item,
-                                                         certificate: certificate,
-                                                         options: options,
-                                                         sourceName: item.sourceName,
-                                                         context: context.install)
+        let result = await context.installer.sign(item: item,
+                                                  certificate: certificate,
+                                                  options: options,
+                                                  sourceName: item.sourceName,
+                                                  context: context.install)
+        switch result {
+        case .failure(let error):
+            fail(entry, error.message)
+        case .success(let signed):
+            setStaged(entry, signedItemID: signed.id)
+        }
+    }
+
+    /// Whether there is room to write a signed copy of this original.
+    ///
+    /// Worth asking only because of the two-pass order: signing everything
+    /// before installing anything means every signed IPA exists at once, where
+    /// the old interleaved run only ever held one. A signature is roughly the
+    /// size of its input, and saying so beforehand is a better failure than
+    /// filling the volume in the middle of a rollover.
+    private func hasRoomFor(_ item: LibraryItem) -> Bool {
+        guard let available = try? Paths.signed
+                .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+                .volumeAvailableCapacityForImportantUsage else {
+            // No answer is not a no. Refusing to sign because the volume would
+            // not say how full it is would be worse than trying.
+            return true
+        }
+        return available > item.fileSize + Self.diskHeadroom
+    }
+
+    /// Left free after a signature, so the device is not driven to the edge.
+    private static let diskHeadroom: Int64 = 200 * 1024 * 1024
+
+    // MARK: Pass two - handing off
+
+    /// Serves one staged IPA and asks iOS to install it.
+    private func handOff(_ entry: QueuedInstall, context: QueueContext) async {
+        guard let stagedItemID = entry.stagedItemID,
+              let signed = context.install.library.item(id: stagedItemID),
+              signed.fileExists else {
+            fail(entry, "The signed IPA is no longer in the Library.")
+            return
+        }
+
+        // Nothing may start while iOS is still reading the previous install
+        // off the local server - see the note at the top of this file.
+        await waitForServer(context.installer)
+        guard !Task.isCancelled else { return }
+
+        set(entry, .installing, detail: "Confirm the prompt on your home screen")
+
+        // Installing an already-signed file rather than signing again: the
+        // signature this entry was staged with is the one that should reach
+        // the phone, and re-deriving it here would waste the whole first pass.
+        let job = await context.installer.install(
+            signed,
+            context: context.install,
+            deletingAfterInstall: context.options
+                .options(forBundleIdentifier: entry.bundleIdentifier)
+                .deleteSignedAfterInstall)
 
         if case .failed(let message) = job.stage {
             fail(entry, message)
             return
         }
-
-        set(entry, .installing, detail: "Confirm the prompt on your home screen")
 
         // The handoff is the last thing this app can observe - iOS reports no
         // completion - so "installed" here means the payload finished being
@@ -262,6 +375,8 @@ final class InstallQueue: ObservableObject {
         await waitForServer(context.installer)
         set(entry, .done, detail: "Handed to iOS")
     }
+
+    // MARK: Downloading
 
     /// Downloads a repository build and returns the unsigned original it
     /// became.
@@ -343,6 +458,13 @@ final class InstallQueue: ObservableObject {
         guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
         entries[index].state = state
         if !detail.isEmpty { entries[index].detail = detail }
+    }
+
+    private func setStaged(_ entry: QueuedInstall, signedItemID: UUID) {
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
+        entries[index].stagedItemID = signedItemID
+        entries[index].state = .staged
+        entries[index].detail = "Signed and ready to install"
     }
 
     private func note(_ entry: QueuedInstall, _ detail: String) {

@@ -201,7 +201,6 @@ final class InstallCoordinator: ObservableObject {
                         context: InstallContext) async -> InstallJob {
 
         let tls = context.tls
-        let certificates = context.certificates
         let library = context.library
         let installed = context.installed
 
@@ -245,37 +244,16 @@ final class InstallCoordinator: ObservableObject {
         // ------------------------------------------------------------------
         job.set(stage: .signing)
 
-        let signedURL = Paths.signed.appendingPathComponent("\(UUID().uuidString).ipa")
-        let result: SigningResult
-
+        let output: SignedOutput
         do {
-            let material = try certificates.material(for: certificate)
-            var effective = options
-            // The manifest's bundle-identifier must match the signed app
-            // exactly, so a dry run cannot produce something installable.
-            effective.dryRun = false
-
-            let request = SigningRequest(
-                inputIPA: item.fileURL,
-                outputIPA: signedURL,
-                certificate: material,
-                options: effective,
-                // Resolved here rather than inside the service: the tweak
-                // library is main-actor state and SigningService is not.
-                injectedDylibs: context.tweaks.dylibs(for: effective.injectedTweakIDs),
-                elleKit: effective.replaceSubstrateWithElleKit
-                    ? context.tweaks.elleKit?.dylibURLs.first
-                    : nil)
-
-            result = try await SigningService.shared.sign(
-                request,
-                onLogLine: { [weak job] line in
-                    Task { @MainActor in job?.log(line) }
-                },
-                progress: { [weak job] update in
-                    Task { @MainActor in
-                        job?.set(fraction: update.fraction * 0.8, detail: update.detail)
-                    }
+            output = try await runSigner(
+                item: item,
+                certificate: certificate,
+                options: options,
+                context: context,
+                onLogLine: { [weak job] line in job?.log(line) },
+                onProgress: { [weak job] fraction, detail in
+                    job?.set(fraction: fraction * 0.8, detail: detail)
                 })
         } catch {
             job.log("")
@@ -284,19 +262,10 @@ final class InstallCoordinator: ObservableObject {
             return job
         }
 
-        guard let outputIPA = result.outputIPA else {
-            let message = SigningError.outputMissing.localizedDescription
-            job.log(message)
-            job.set(stage: .failed(message))
-            return job
-        }
-
-        let bundleIdentifier = result.resolvedBundleIdentifier
-            ?? result.originalBundleIdentifier
-            ?? item.bundleIdentifier
-            ?? ""
-        let version = result.version ?? item.version ?? "1.0"
-        let title = result.displayName ?? item.displayName
+        let outputIPA = output.url
+        let bundleIdentifier = output.bundleIdentifier
+        let version = output.version
+        let title = output.title
 
         // Record the signed output so it is visible in the Library even if the
         // install itself fails.
@@ -407,6 +376,134 @@ final class InstallCoordinator: ObservableObject {
         return job
     }
 
+    // MARK: Signing
+
+    /// Why a staged signature produced nothing installable.
+    ///
+    /// A type rather than a bare string because `Result` wants an `Error`, and
+    /// the one thing every caller does with it is show it to somebody.
+    struct SigningFailure: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// What a successful signature produced, before anything is done with it.
+    private struct SignedOutput {
+        let url: URL
+        let bundleIdentifier: String
+        let version: String
+        let title: String
+    }
+
+    /// Runs the signer and interprets what it hands back.
+    ///
+    /// Shared by the path that serves the file immediately and the one that
+    /// only stages it, so the two cannot drift on what a signed IPA is called,
+    /// versioned or identified as.
+    private func runSigner(item: LibraryItem,
+                           certificate: StoredCertificate,
+                           options: SigningOptions,
+                           context: InstallContext,
+                           onLogLine: @escaping @MainActor (String) -> Void,
+                           onProgress: @escaping @MainActor (Double, String) -> Void)
+        async throws -> SignedOutput {
+
+        let signedURL = Paths.signed.appendingPathComponent("\(UUID().uuidString).ipa")
+
+        let material = try context.certificates.material(for: certificate)
+        var effective = options
+        // The manifest's bundle-identifier must match the signed app exactly,
+        // so a dry run cannot produce something installable.
+        effective.dryRun = false
+
+        let request = SigningRequest(
+            inputIPA: item.fileURL,
+            outputIPA: signedURL,
+            certificate: material,
+            options: effective,
+            // Resolved here rather than inside the service: the tweak library
+            // is main-actor state and SigningService is not.
+            injectedDylibs: context.tweaks.dylibs(for: effective.injectedTweakIDs),
+            elleKit: effective.replaceSubstrateWithElleKit
+                ? context.tweaks.elleKit?.dylibURLs.first
+                : nil)
+
+        let result = try await SigningService.shared.sign(
+            request,
+            onLogLine: { line in Task { @MainActor in onLogLine(line) } },
+            progress: { update in
+                Task { @MainActor in onProgress(update.fraction, update.detail) }
+            })
+
+        guard let outputIPA = result.outputIPA else { throw SigningError.outputMissing }
+
+        return SignedOutput(url: outputIPA,
+                            bundleIdentifier: result.resolvedBundleIdentifier
+                                ?? result.originalBundleIdentifier
+                                ?? item.bundleIdentifier
+                                ?? "",
+                            version: result.version ?? item.version ?? "1.0",
+                            title: result.displayName ?? item.displayName)
+    }
+
+    /// Signs an original into the Library and stops there.
+    ///
+    /// The half of `signAndInstall` that needs nobody watching, split out so a
+    /// batch can do all of it up front. Interleaving the two - sign, hand off,
+    /// sign, hand off - makes the user wait through a download and a signature
+    /// between every prompt; signing everything first turns a rollover into a
+    /// run of prompts with nothing but the transfer between them.
+    ///
+    /// It is also the only shape of this work that could ever run while
+    /// Rubidium is not on screen. UIKit refuses to open a URL from the
+    /// background, so the handoff never can.
+    func sign(item: LibraryItem,
+              certificate: StoredCertificate,
+              options: SigningOptions,
+              sourceName: String? = nil,
+              context: InstallContext,
+              onProgress: @escaping @MainActor (Double, String) -> Void = { _, _ in })
+        async -> Result<LibraryItem, SigningFailure> {
+
+        let output: SignedOutput
+        do {
+            output = try await runSigner(item: item,
+                                         certificate: certificate,
+                                         options: options,
+                                         context: context,
+                                         onLogLine: { _ in },
+                                         onProgress: onProgress)
+        } catch {
+            return .failure(SigningFailure(message: error.localizedDescription))
+        }
+
+        guard !output.bundleIdentifier.isEmpty else {
+            return .failure(SigningFailure(
+                message: "The signed app has no bundle identifier, so no install manifest "
+                       + "can be built."))
+        }
+
+        // Where `signAndInstall` can tolerate a failed insert - it still holds
+        // the file it just wrote and serves from that - a staged signature is
+        // only ever reachable through the Library. A record that did not go in
+        // is a file nothing will find again, so it goes back out.
+        guard let signed = try? context.library.registerSigned(
+                fileURL: output.url,
+                displayName: output.title,
+                bundleIdentifier: output.bundleIdentifier,
+                version: output.version,
+                originalItemID: item.id,
+                certificateID: certificate.id,
+                sourceName: sourceName ?? item.sourceName) else {
+
+            try? FileManager.default.removeItem(at: output.url)
+            return .failure(SigningFailure(
+                message: "The signed IPA could not be recorded in the Library."))
+        }
+
+        return .success(signed)
+    }
+
     /// Re-signs an installed app from its retained original and reinstalls it.
     @discardableResult
     func resign(_ app: InstalledApp,
@@ -444,8 +541,15 @@ final class InstallCoordinator: ObservableObject {
     /// it, not just export the raw file - re-signing an already-signed IPA
     /// would also be wrong, since it would strip the signature that was just
     /// produced and re-derive a fresh one from scratch.
+    ///
+    /// `deletingAfterInstall` is the signing option of the same name, which
+    /// only the sign-and-install path could honour while this one was the
+    /// Library's export button. A staged queue installs through here, so it
+    /// has to be able to honour it too.
     @discardableResult
-    func install(_ item: LibraryItem, context: InstallContext) async -> InstallJob {
+    func install(_ item: LibraryItem,
+                 context: InstallContext,
+                 deletingAfterInstall: Bool = false) async -> InstallJob {
         let job = InstallJob(displayName: item.displayName)
         jobs.append(job)
 
@@ -553,6 +657,12 @@ final class InstallCoordinator: ObservableObject {
             pendingRecord = (context.installed, recordID)
 
             startGracePeriod(job: job)
+
+            if deletingAfterInstall {
+                // After the grace period, not now - the installer is still
+                // reading the file.
+                scheduleSignedCleanup(item, in: context.library)
+            }
         } catch {
             job.log("FAILED: \(error.localizedDescription)")
             job.set(stage: .failed(error.localizedDescription))
