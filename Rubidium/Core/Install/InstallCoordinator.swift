@@ -117,8 +117,66 @@ final class InstallCoordinator: ObservableObject {
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var graceTimer: Task<Void, Never>?
 
+    /// When the current grace period is due to end, as wall-clock time.
+    ///
+    /// The countdown itself cannot be trusted to finish. Handing off to iOS
+    /// backgrounds this app, and a backgrounded app is suspended as soon as
+    /// its assertion runs out - which stops the timer mid-count. Comparing
+    /// against a deadline means the time spent suspended still counts, so the
+    /// server is torn down on the next activation rather than staying up for
+    /// the rest of the app's life.
+    private var graceDeadline: Date?
+    /// The job that started the server, so an orphaned one can be recognised.
+    private var servingJobID: UUID?
+    private var foregroundObserver: AnyCancellable?
+
+    init() {
+        // The only moment this app is guaranteed to be running again after a
+        // handoff. See `reconcileServing`.
+        foregroundObserver = NotificationCenter.default
+            .publisher(for: UIApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.reconcileServing() }
+            }
+    }
+
     var activeJob: InstallJob? {
         jobs.first { !$0.stage.isTerminal }
+    }
+
+    /// Tears down a server that has outlived the handoff it was started for.
+    ///
+    /// Without this the app could reach a state it never left: the listener
+    /// still open, `isServing` still true, and every subsequent install
+    /// refused with "another install is still in progress" until the app was
+    /// force-quit. Seen on device - the grace countdown was interrupted by
+    /// suspension and never ran its tail, and nothing else ever stops the
+    /// server.
+    ///
+    /// Called on every activation, and again before the guards that consult
+    /// `server.isRunning`, so a stale listener is cleared rather than
+    /// inherited.
+    func reconcileServing() {
+        guard server.isRunning || isServing else {
+            graceDeadline = nil
+            servingJobID = nil
+            return
+        }
+
+        if let deadline = graceDeadline {
+            if Date() >= deadline { stopServing() }
+            return
+        }
+
+        // Serving with no grace period means a handoff is still in flight.
+        // That is only legitimate while the job that started it is still
+        // working; anything else is a leak.
+        guard let owner = servingJobID,
+              let job = jobs.first(where: { $0.id == owner }),
+              !job.stage.isTerminal else {
+            stopServing()
+            return
+        }
     }
 
     func dismiss(_ job: InstallJob) {
@@ -155,6 +213,11 @@ final class InstallCoordinator: ObservableObject {
         // rest of its grace window, so `server.isRunning` - true from the
         // moment serving starts until the grace period actually ends - is
         // the signal that covers that window too.
+        // Clears a listener left behind by a handoff that never came back,
+        // so a stale one is recovered from instead of blocking every install
+        // until the app is force-quit.
+        reconcileServing()
+
         guard !server.isRunning else {
             let message = "Another install is still in progress. Wait for it to finish or "
                         + "fail before starting a new one."
@@ -270,6 +333,7 @@ final class InstallCoordinator: ObservableObject {
                                        ipaURL: outputIPA,
                                        ipaName: String(ipaName)))
             isServing = true
+            servingJobID = job.id
 
             guard let ipaURL = URL(string: "https://\(hostname):\(port)/\(ipaName)"),
                   let manifestURL = URL(string: "https://\(hostname):\(port)/manifest.plist"),
@@ -384,6 +448,11 @@ final class InstallCoordinator: ObservableObject {
         // See the matching guard in `signAndInstall` - one server, one grace
         // timer, and `server.isRunning` covers the grace window a terminal
         // `.handedOff` job stage does not.
+        // Clears a listener left behind by a handoff that never came back,
+        // so a stale one is recovered from instead of blocking every install
+        // until the app is force-quit.
+        reconcileServing()
+
         guard !server.isRunning else {
             let message = "Another install is still in progress. Wait for it to finish or "
                         + "fail before starting a new one."
@@ -430,6 +499,7 @@ final class InstallCoordinator: ObservableObject {
                                        ipaURL: item.fileURL,
                                        ipaName: String(ipaName)))
             isServing = true
+            servingJobID = job.id
 
             guard let ipaURL = URL(string: "https://\(hostname):\(port)/\(ipaName)"),
                   let manifestURL = URL(string: "https://\(hostname):\(port)/manifest.plist"),
@@ -494,12 +564,17 @@ final class InstallCoordinator: ObservableObject {
     /// user can see how long they have.
     private func startGracePeriod(job: InstallJob) {
         graceTimer?.cancel()
+        let deadline = Date().addingTimeInterval(TimeInterval(Self.serverGraceSeconds))
+        graceDeadline = deadline
         graceTimer = Task { @MainActor [weak self, weak job] in
-            var remaining = Self.serverGraceSeconds
-            while remaining > 0, !Task.isCancelled {
+            // Driven by the deadline rather than by counting sleeps: a
+            // suspended app does not tick, and on resume the remaining time
+            // has to reflect the wall clock, not where the count left off.
+            while !Task.isCancelled {
+                let remaining = Int(deadline.timeIntervalSinceNow.rounded(.up))
+                guard remaining > 0 else { break }
                 job?.set(grace: remaining)
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
-                remaining -= 1
             }
 
             // Only a countdown that ran to completion may tear anything down.
@@ -511,6 +586,9 @@ final class InstallCoordinator: ObservableObject {
             guard !Task.isCancelled else { return }
 
             job?.set(grace: 0)
+            self?.reportDelivery(to: job)
+            self?.graceDeadline = nil
+            self?.servingJobID = nil
             self?.server.stop()
             self?.isServing = false
             self?.endBackgroundAssertion()
@@ -523,9 +601,43 @@ final class InstallCoordinator: ObservableObject {
         startGracePeriod(job: job)
     }
 
+    /// Says on the job what iOS actually fetched, now that the window has
+    /// closed.
+    ///
+    /// Until this existed, "Handed off to iOS" was the last word on every
+    /// install, successful or not - the app asked iOS to install something and
+    /// then reported its own request back to the user as an outcome. The
+    /// server knows better: an installer that never fetched the manifest never
+    /// started, and that is a failure worth naming rather than leaving the user
+    /// waiting for a prompt that is not coming.
+    private func reportDelivery(to job: InstallJob?) {
+        guard let job else { return }
+        let delivery = server.delivery
+
+        guard delivery.manifestWasFetched else {
+            let message = "iOS never asked for the install manifest, so the install did "
+                        + "not start. Check that the install prompt was not dismissed, and "
+                        + "try again."
+            job.log(message)
+            job.set(stage: .failed(message))
+            return
+        }
+
+        let megabytes = Double(delivery.bytesSent) / 1_048_576
+        job.log(String(format: "iOS fetched the manifest and read %.1f MB.", megabytes))
+
+        // Fetched the manifest but read nothing: the user was shown the prompt
+        // and did not confirm it, or confirmed it after the window closed.
+        if !delivery.payloadWasRead {
+            job.set(fraction: 1, detail: "The install prompt was not confirmed in time.")
+        }
+    }
+
     func stopServing() {
         graceTimer?.cancel()
         graceTimer = nil
+        graceDeadline = nil
+        servingJobID = nil
         server.stop()
         isServing = false
         endBackgroundAssertion()

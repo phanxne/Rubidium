@@ -5,14 +5,21 @@
 **Re-verification of the previous pass:** BUG-025 is now resolved — `IDTTSScanner.swift` and every reference to it are gone. BUG-026, BUG-027, BUG-028 and BUG-029 are unchanged and remain open.
 
 ## Summary
-- Critical: 0 open, 7 fixed
-- Intermediate: 0 open, 22 fixed
+- Critical: 0 open, 8 fixed
+- Intermediate: 2 open, 22 fixed
 - Normal: 0 open, 34 fixed
 
-**Nothing is open.** All fifteen findings of this pass were fixed on 2026-09-12, and so
-were the four carried over from the 2026-09-02 pass: the user chose to delete both dead
-modules, which resolved BUG-026 and BUG-027 and took BUG-028 and BUG-029 with them.
-BUG-063 was found while verifying those deletions.
+All fifteen findings of this pass were fixed on 2026-09-12, and so were the four carried
+over from the 2026-09-02 pass: the user chose to delete both dead modules, which resolved
+BUG-026 and BUG-027 and took BUG-028 and BUG-029 with them. BUG-063 was found while
+verifying those deletions.
+
+**BUG-064 through BUG-066 came from a session on real hardware** — an iPhone 11 driven
+through iPhone Mirroring, with a real certificate — rather than from reading code. All
+three are on the install path, which the simulator cannot exercise at all: there is no
+OTA install machinery behind `itms-services://` there. BUG-064 is fixed; BUG-065 and
+BUG-066 are open, and BUG-065 needs a run on the physical phone, off mirroring, before
+its cause can be named.
 
 Two themes run through the new findings. The first is **identity**: the same mistake the previous pass found three times — treating one name or identifier as if it picked out one thing — reappears in the update checker (BUG-048), the featured-apps lookup (BUG-051) and the mod labeller (BUG-061). The second is **state that outlives what produced it**: a `defer` that fires on the failure path it was not written for (BUG-049), a rail whose cached layout survives the data it was built from (BUG-050), a cancelled queue's task clearing a later run's flags (BUG-053), and a per-app accent that persists onto the next app (BUG-055).
 
@@ -26,7 +33,24 @@ None open. BUG-048 and BUG-049 were fixed on 2026-09-12; both are under **Resolv
 
 ## 🟡 Intermediate
 
-None open. BUG-050 through BUG-053 were fixed on 2026-09-12.
+### BUG-065: A handoff reports success when nothing installs
+- **File:** `Rubidium/Core/Install/InstallCoordinator.swift:300`
+- **Issue:** `signAndInstall` treats `UIApplication.shared.open(installURL)` returning true as the end of its responsibility, and the UI says "Handed off to iOS". On device, a run that reported exactly that produced no system install prompt and no app: the grace period counted its full 25 seconds down and nothing arrived on the Home Screen. `open` returning true means iOS accepted the URL, not that it fetched the manifest, and nothing downstream of that is observed — not a manifest request hitting the local server, not an IPA byte being read.
+- **Trigger:** Sign any Library item and hand off. Observed once, reproducibly enough to log, on an iPhone 11 over iPhone Mirroring with a 94-day certificate.
+- **Impact:** The user is told to confirm a prompt that never appears, and is left with no way to tell a silent failure from a slow one. If the cause is the manifest or the server rather than the environment, every install on the device is affected.
+- **Suggested Fix:** First separate the two candidate causes — iPhone Mirroring suppressing OTA install prompts, versus the manifest fetch failing — by running the same install on the phone directly, off mirroring. Independently of which it is, the server knows more than it says: `LocalHTTPSServer` can report whether the manifest was ever requested and whether the IPA transfer started, and surfacing that would turn "handed off" into something falsifiable. A handoff where the manifest is never fetched is a failure, and can be reported as one.
+- **Confidence:** Needs Verification — cannot be attributed to the app until the physical-device run rules out the mirroring session.
+- **Status:** Open — the evidence half of the suggested fix is in place as of 2026-09-12. `LocalHTTPSServer` now records what iOS actually fetched (`Delivery`: manifest requests, payload requests, bytes sent), and `InstallCoordinator.reportDelivery(to:)` writes it to the job when the grace period ends: a handoff that ends with no manifest request is now reported as a failure rather than as "Handed off to iOS", and one that fetched the manifest but read no bytes says the prompt was not confirmed in time. That turns this bug into something a single device run can answer, but does not itself explain why the manifest was never fetched.
+
+### BUG-066: An install is recorded before anything is installed
+- **File:** `Rubidium/Core/Install/InstallCoordinator.swift:319`
+- **Issue:** `installed.record(...)` is called immediately after the handoff, on the reasoning that "the handoff is the last thing this app can observe". The result is that the Installed tab lists apps iOS never installed. Confirmed on device during the BUG-065 run: Installed shows `YouTube · com.kebap.app.test · 21.36.6 · 94d left` for an app that is not on the Home Screen.
+- **Trigger:** Any install that fails after the handoff — a refused prompt, a cancelled one, a transfer that loses the race with the background assertion, or whatever BUG-065 turns out to be.
+- **Impact:** The list that is supposed to say what Rubidium put on the device says what Rubidium *tried* to put there, and the two are indistinguishable. Anything built on top of it inherits the error: a certificate rollover re-signs and re-prompts for apps that were never installed, and the update checker offers updates for them. The footer admits the list "can drift", but drift implies something true that later diverged; these rows were never true.
+- **Suggested Fix:** Record the install as unverified, and confirm it separately. The app can probe for the installed app afterwards — `canOpenURL` against its URL scheme where the IPA declares one — and a row that is never confirmed can be shown as "not confirmed" rather than silently counted. At minimum, re-sign and update flows should skip unconfirmed rows rather than acting on them.
+- **Status:** Open
+
+BUG-050 through BUG-053 were fixed on 2026-09-12.
 
 ## 🟢 Normal
 
@@ -360,3 +384,11 @@ under **✅ Resolved**.
 - **Issue:** `779f6db` ("Rework Discover, Library and the Get sheet; remove Radioactive") deleted the Radioactive features but left six test files behind that reference them. `FlappyWorld`, `MorseKeyer`, `MorseCode`, `MarketPosition`, `CertificateMarket`, `RansomwarePuzzle`, `TiltMath` and `CarColorPatcher` have no definition anywhere in `Rubidium/`, so the test target failed to build — which means no test in it had run since that commit, including the ones covering the install pipeline and the update checker. The exact cross-file inconsistency this report's taxonomy names as the most common failure mode, and it hid itself by breaking the thing that would have caught it.
 - **Trigger:** `xcodebuild test` on any commit from `779f6db` onward: `cannot find type 'FlappyWorld' in scope`.
 - **Fix:** Deleted the six orphaned files — `CarColorPatcherTests`, `CertificateMarketTests`, `FlappyWorldTests`, `MorseCodeTests`, `RansomwarePuzzleTests`, `TiltMathTests`. The suite builds and runs again: 121 tests, 0 failures.
+
+### BUG-064: A handoff that never returns leaves the app unable to install anything — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Install/InstallCoordinator.swift:159`
+- **Issue:** Both install entry points guard on `!server.isRunning`, which is `listener != nil`. The listener is torn down in exactly one place: the tail of the grace-period task, after counting down 25 one-second sleeps. But handing off to iOS backgrounds Rubidium, and a backgrounded app is suspended once its assertion expires — so the countdown can stop partway and never run its tail. The listener then stays open for the rest of the app's life, and every later install is refused with "Another install is still in progress. Wait for it to finish or fail before starting a new one." Nothing in the UI reports that the server is up or offers to stop it.
+- **Trigger:** Hand off an install and leave the device — lock it, or simply do not return to Rubidium — until the app is suspended. Then try to install anything.
+- **Impact:** The app reaches a dead end it cannot leave: no install can ever succeed again, with a message that describes a state the user cannot see, verify, or clear. Force-quitting is the only cure, and nothing tells them that. Observed on device: an install refused instantly with this message while nothing was installing; after a force-quit, the identical action signed and handed off in about five seconds.
+- **Fix:** The grace period is now driven by a wall-clock deadline rather than by counting sleeps, so time spent suspended still counts. A new `reconcileServing()` tears down a server whose deadline has passed, or one whose owning job is gone — tracked by `servingJobID` — and it runs on every `UIApplication.didBecomeActiveNotification` as well as immediately before both guards. A stale listener is therefore recovered from rather than inherited, while an install genuinely in flight still blocks a second one.
+- **Note:** This was the first thing the codebase did that no `scenePhase`, `applicationState` or activation observer existed to catch; the notification subscription added here is the app's first.

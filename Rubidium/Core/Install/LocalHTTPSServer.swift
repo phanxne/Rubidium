@@ -93,11 +93,44 @@ final class LocalHTTPSServer {
 
     var isRunning: Bool { listener != nil }
 
+    /// What iOS actually asked for while this server was up.
+    ///
+    /// `UIApplication.open("itms-services://…")` returning true says only that
+    /// iOS accepted the URL; it says nothing about whether the installer then
+    /// did anything. These counters are the first real evidence: the installer
+    /// fetches the manifest, then ranges over the IPA. A handoff that ends with
+    /// no manifest request did not start an install, whatever the UI said.
+    struct Delivery {
+        var manifestRequests = 0
+        var payloadRequests = 0
+        var bytesSent: Int64 = 0
+
+        var manifestWasFetched: Bool { manifestRequests > 0 }
+        var payloadWasRead: Bool { bytesSent > 0 }
+    }
+
+    /// Read on the main actor after the fact; written on the connection queue.
+    private var _delivery = Delivery()
+
+    /// Survives `stop()` on purpose - it is read after the server is torn down,
+    /// to describe the install that just ended. `start()` resets it.
+    var delivery: Delivery {
+        lock.lock(); defer { lock.unlock() }
+        return _delivery
+    }
+
+    private func note(_ change: (inout Delivery) -> Void) {
+        lock.lock()
+        change(&_delivery)
+        lock.unlock()
+    }
+
     // MARK: Lifecycle
 
     /// Starts the listener and returns the assigned port.
     func start(identity: TLSIdentity, payload: ServedPayload) async throws -> UInt16 {
         stop()
+        note { $0 = Delivery() }
 
         guard let securityIdentity = identity.makeSecurityIdentity() else {
             throw LocalServerError.identityUnavailable(
@@ -273,6 +306,7 @@ final class LocalHTTPSServer {
 
         switch request.path {
         case payload.manifestPath:
+            note { $0.manifestRequests += 1 }
             send(status: 200, reason: "OK",
                  body: request.method == "HEAD" ? Data() : payload.manifest,
                  contentType: "text/xml",
@@ -280,6 +314,7 @@ final class LocalHTTPSServer {
                  on: connection)
 
         case payload.ipaPath:
+            note { $0.payloadRequests += 1 }
             sendFile(at: payload.ipaURL, request: request, on: connection)
 
         default:
@@ -412,6 +447,7 @@ final class LocalHTTPSServer {
                 connection.cancel()
                 return
             }
+            self?.note { $0.bytesSent += Int64(chunk.count) }
             self?.streamChunk(handle: handle,
                               remaining: remaining - Int64(chunk.count),
                               connection: connection)
