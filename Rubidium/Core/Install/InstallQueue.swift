@@ -300,6 +300,19 @@ final class InstallQueue: ObservableObject {
             break
         }
 
+        // Already signed with this certificate, and signed since the options
+        // last moved: the background stager or an earlier run of this queue
+        // did the work, and doing it again costs minutes to produce the same
+        // file.
+        if let existing = context.install.library.reusableSignature(
+                of: item.id,
+                certificateID: certificate.id,
+                optionsChangedAt: context.options.lastChanged) {
+
+            setStaged(entry, signedItemID: existing.id, detail: "Already signed and ready")
+            return
+        }
+
         set(entry, .signing, detail: "Signing with \(certificate.name)")
 
         let result = await context.installer.sign(item: item,
@@ -460,11 +473,13 @@ final class InstallQueue: ObservableObject {
         if !detail.isEmpty { entries[index].detail = detail }
     }
 
-    private func setStaged(_ entry: QueuedInstall, signedItemID: UUID) {
+    private func setStaged(_ entry: QueuedInstall,
+                           signedItemID: UUID,
+                           detail: String = "Signed and ready to install") {
         guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
         entries[index].stagedItemID = signedItemID
         entries[index].state = .staged
-        entries[index].detail = "Signed and ready to install"
+        entries[index].detail = detail
     }
 
     private func note(_ entry: QueuedInstall, _ detail: String) {

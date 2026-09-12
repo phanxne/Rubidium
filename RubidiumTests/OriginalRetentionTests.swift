@@ -133,3 +133,70 @@ final class OriginalRetentionTests: XCTestCase {
         XCTAssertEqual(spare.map(\.id), [newer.id, older.id])
     }
 }
+
+/// Whether a signature already on disk can stand in for one a queue was about
+/// to make. Getting this wrong is expensive in both directions: reuse too
+/// eagerly and an app is installed with options the user has since changed;
+/// reuse never and the background stager's whole night of work is thrown away
+/// the moment the user opens the queue.
+@MainActor
+final class ReusableSignatureTests: XCTestCase {
+
+    private let original = UUID()
+    private let certificate = UUID()
+    private let changed = Date(timeIntervalSince1970: 1_000)
+
+    private func signature(of originalID: UUID? = nil,
+                           certificateID: UUID? = nil,
+                           createdAt: TimeInterval) -> LibraryItem {
+        LibraryItem(id: UUID(),
+                    displayName: "Example",
+                    bundleIdentifier: "com.example.app",
+                    version: "1.0",
+                    kind: .signed,
+                    fileName: "signed.ipa",
+                    fileSize: 1024,
+                    createdAt: Date(timeIntervalSince1970: createdAt),
+                    sourceName: "Repo",
+                    sourceAppName: nil,
+                    originalItemID: originalID ?? original,
+                    certificateID: certificateID ?? certificate)
+    }
+
+    private func reusable(_ signed: [LibraryItem]) -> LibraryItem? {
+        LibraryStore.reusableSignature(among: signed,
+                                       of: original,
+                                       certificateID: certificate,
+                                       optionsChangedAt: changed)
+    }
+
+    func testASignatureMadeAfterTheLastOptionsChangeIsReused() {
+        let item = signature(createdAt: 2_000)
+        XCTAssertEqual(reusable([item])?.id, item.id)
+    }
+
+    /// The reason the date is part of the rule at all: the user edited what
+    /// this app should be signed with, so what is on disk is not it.
+    func testASignatureOlderThanTheLastOptionsChangeIsNotReused() {
+        XCTAssertNil(reusable([signature(createdAt: 500)]))
+    }
+
+    func testASignatureFromADifferentCertificateIsNotReused() {
+        XCTAssertNil(reusable([signature(certificateID: UUID(), createdAt: 2_000)]))
+    }
+
+    func testASignatureOfADifferentOriginalIsNotReused() {
+        XCTAssertNil(reusable([signature(of: UUID(), createdAt: 2_000)]))
+    }
+
+    func testTheNewestCandidateWins() {
+        let older = signature(createdAt: 2_000)
+        let newer = signature(createdAt: 3_000)
+        XCTAssertEqual(reusable([older, newer])?.id, newer.id)
+        XCTAssertEqual(reusable([newer, older])?.id, newer.id)
+    }
+
+    func testNothingOnDiskMeansNothingToReuse() {
+        XCTAssertNil(reusable([]))
+    }
+}

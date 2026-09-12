@@ -58,6 +58,18 @@ struct BehaviourView: View {
                    + "repository has since dropped cannot be downloaded at all.\n\n"
                    + "Turn this off to trade that for disk space.")
             }
+
+            Section {
+                Toggle("Re-sign in the Background", isOn: $preferences.stagesInBackground)
+            } footer: {
+                Text("When a certificate is close to expiring and a healthy one is available, "
+                   + "Rubidium re-signs the affected apps on its own and tells you when they "
+                   + "are ready - so all that is left is confirming each install.\n\n"
+                   + "It signs only apps whose original it still has, and only while the "
+                   + "phone is unlocked: the signing key is deliberately unreadable to a "
+                   + "locked device, so this cannot run overnight. Anything it could not do "
+                   + "is handled in the queue as usual.")
+            }
         }
         .navigationTitle("Behaviour")
         .navigationBarTitleDisplayMode(.inline)

@@ -150,6 +150,38 @@ final class LibraryStore: ObservableObject {
             .sorted { $0.createdAt > $1.createdAt }
     }
 
+    /// A signature already on disk that a queue can install instead of making
+    /// a new one.
+    ///
+    /// Re-signing an app is minutes of work that produces a byte-identical
+    /// result when nothing has changed, and something has to notice that -
+    /// otherwise the background stager signs an app overnight and the queue
+    /// the user starts in the morning signs it all over again.
+    ///
+    /// "Nothing has changed" means the same original, the same certificate,
+    /// and a signature made since the last edit to the signing options. The
+    /// last of those is why this takes a date rather than reading it: options
+    /// live in files, not in the Library.
+    func reusableSignature(of originalID: UUID,
+                           certificateID: UUID,
+                           optionsChangedAt: Date) -> LibraryItem? {
+        Self.reusableSignature(among: signed.filter(\.fileExists),
+                               of: originalID,
+                               certificateID: certificateID,
+                               optionsChangedAt: optionsChangedAt)
+    }
+
+    static func reusableSignature(among signed: [LibraryItem],
+                                  of originalID: UUID,
+                                  certificateID: UUID,
+                                  optionsChangedAt: Date) -> LibraryItem? {
+        signed
+            .filter { $0.originalItemID == originalID
+                   && $0.certificateID == certificateID
+                   && $0.createdAt > optionsChangedAt }
+            .max { $0.createdAt < $1.createdAt }
+    }
+
     private let stack: CoreDataStack
 
     init(stack: CoreDataStack = .shared) {

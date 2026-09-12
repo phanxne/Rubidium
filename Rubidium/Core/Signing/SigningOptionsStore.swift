@@ -60,6 +60,22 @@ final class SigningOptionsStore: ObservableObject {
         return override
     }
 
+    /// When the options a signature would use last changed.
+    ///
+    /// Read off the files rather than tracked in memory, so it survives a
+    /// launch and costs nothing to maintain. What it is for: deciding whether
+    /// a signed copy made earlier still reflects what the user has asked for,
+    /// or whether re-signing is the only honest answer. See
+    /// `LibraryStore.reusableSignature`.
+    var lastChanged: Date {
+        [defaultsURL, overridesURL]
+            .compactMap {
+                try? $0.resourceValues(forKeys: [.contentModificationDateKey])
+                    .contentModificationDate
+            }
+            .max() ?? .distantPast
+    }
+
     func hasOverride(forBundleIdentifier bundleIdentifier: String?) -> Bool {
         guard let bundleIdentifier else { return false }
         return overrides[bundleIdentifier] != nil

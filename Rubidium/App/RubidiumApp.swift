@@ -6,19 +6,27 @@
 import SwiftUI
 import UIKit
 
-/// Exists for one callback.
-///
-/// When a background download finishes while Rubidium is not running, iOS
-/// relaunches the app just long enough to deal with it and hands over a
-/// completion handler that must be called once every delegate callback has
-/// been delivered. There is no SwiftUI equivalent, and an app that never calls
-/// it back gets killed.
+/// Exists for two callbacks SwiftUI has no equivalent of.
 final class AppDelegate: NSObject, UIApplicationDelegate {
 
+    /// When a background download finishes while Rubidium is not running, iOS
+    /// relaunches the app just long enough to deal with it and hands over a
+    /// completion handler that must be called once every delegate callback has
+    /// been delivered. An app that never calls it back gets killed.
     func application(_ application: UIApplication,
                      handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         BackgroundDownloadSession.shared.setSystemCompletionHandler(completionHandler)
+    }
+
+    /// Background task handlers have to be registered before launching
+    /// finishes, or iOS has nowhere to deliver a task it has already decided
+    /// to run. There is no SwiftUI hook early enough.
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
+                     = nil) -> Bool {
+        BackgroundStager.shared.register()
+        return true
     }
 }
 
@@ -85,6 +93,20 @@ struct RubidiumApp: App {
                 // both. Applied on arrival as well as on change, so a launch
                 // with the setting already off never fires a lookup.
                 .onAppear {
+                    // The live stores, so a staging run that happens while the
+                    // app is in memory writes through the same Library the UI
+                    // is reading rather than a second copy of it.
+                    BackgroundStager.shared.useStores {
+                        StagingStores(certificates: certificates,
+                                      library: library,
+                                      installed: installed,
+                                      tweaks: tweaks,
+                                      options: signingOptions,
+                                      installer: installer,
+                                      tls: tls)
+                    }
+                    BackgroundStager.shared.scheduleIfNeeded()
+
                     appCategories.usesAppStoreInfo = !preferences.disablesAppStoreInfo
                     library.unifiesInstalls = preferences.usesUnifiedInstall
                     library.keepsOriginals = preferences.keepsOriginals
@@ -97,6 +119,15 @@ struct RubidiumApp: App {
                 }
                 .onReceive(preferences.$keepsOriginals) { keeps in
                     library.keepsOriginals = keeps
+                }
+                // What there is to stage changes with both of these: a fresh
+                // certificate is what makes a re-sign possible at all, and an
+                // install is what makes one necessary.
+                .onReceive(certificates.$certificates) { _ in
+                    BackgroundStager.shared.scheduleIfNeeded()
+                }
+                .onReceive(installed.$apps) { _ in
+                    BackgroundStager.shared.scheduleIfNeeded()
                 }
                 // Reminders are rebuilt whenever either half of "which apps
                 // depend on which certificate" moves. Neither store can do this

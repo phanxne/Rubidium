@@ -21,6 +21,9 @@ final class Preferences: ObservableObject {
         static let dumbMode       = "prefs.dumbMode"
         static let unifiedInstall = "prefs.unifiedInstall"
         static let keepsOriginals = "prefs.keepsOriginals"
+        // Read by `BackgroundStager` straight from `UserDefaults`: a launch
+        // into the background has no scene and so no `Preferences` instance.
+        static let backgroundStaging = "prefs.backgroundStaging"
     }
 
     /// Stops every lookup against Apple's public endpoints: genres, ratings,
@@ -69,6 +72,19 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(keepsOriginals, forKey: Key.keepsOriginals) }
     }
 
+    /// Whether apps on a lapsing certificate are re-signed without being
+    /// asked, ready for the user to install when they next open Rubidium.
+    ///
+    /// Only ever signs; downloading is left to the foreground, where a build
+    /// that turns out to differ from the installed one can be pointed out. See
+    /// `BackgroundStager`.
+    @Published var stagesInBackground: Bool {
+        didSet {
+            defaults.set(stagesInBackground, forKey: Key.backgroundStaging)
+            BackgroundStager.shared.scheduleIfNeeded()
+        }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -80,5 +96,6 @@ final class Preferences: ObservableObject {
         // value is the one that keeps a file, and an install from before this
         // setting existed should not lose its original on the next signature.
         self.keepsOriginals = defaults.object(forKey: Key.keepsOriginals) as? Bool ?? true
+        self.stagesInBackground = defaults.object(forKey: Key.backgroundStaging) as? Bool ?? true
     }
 }
