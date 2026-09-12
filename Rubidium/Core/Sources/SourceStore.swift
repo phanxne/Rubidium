@@ -240,13 +240,26 @@ final class SourceStore: ObservableObject {
     nonisolated static func featured(from aggregated: [BrowseApp],
                                      featuredIDs: [[String]],
                                      limit: Int = 12) -> [BrowseApp] {
-        let newest = Dictionary(aggregated.map { ($0.app.bundleIdentifier, $0) },
-                                uniquingKeysWith: { first, _ in first })
+        // Canonical on both sides.
+        //
+        // `aggregate` collapses a build family onto its canonical identifier
+        // and keeps whichever build wins, so the entry standing for
+        // `com.rileytestut.AltStore` may carry the raw identifier
+        // `…AltStore.Beta`, or the other way round. Keying this table on the
+        // raw identifier and looking up a repository's nomination verbatim
+        // therefore missed whenever the two spellings disagreed, and the
+        // nomination was silently dropped from the hero rail. Deduping on the
+        // raw string had the mirror problem: two repositories nominating the
+        // same app under different channel spellings produced two cards.
+        let newest = Dictionary(
+            aggregated.map { (Self.canonicalIdentifier($0.app.bundleIdentifier), $0) },
+            uniquingKeysWith: { first, _ in first })
         var seen: Set<String> = []
         var featured: [BrowseApp] = []
 
         for source in featuredIDs {
-            for bundleIdentifier in source {
+            for nominated in source {
+                let bundleIdentifier = Self.canonicalIdentifier(nominated)
                 guard seen.insert(bundleIdentifier).inserted,
                       let app = newest[bundleIdentifier] else { continue }
                 featured.append(app)

@@ -22,7 +22,18 @@ struct SourcesTab: View {
 
     @EnvironmentObject private var sources: SourceStore
 
-    @State private var isAddingSource = false
+    /// One presentation at a time, driven by a value rather than by a pair of
+    /// booleans. Two `.sheet` modifiers on one view is a SwiftUI trap: the
+    /// second shadows the first, and the sheet that does present comes up
+    /// inert - it draws, but nothing inside it takes a touch.
+    private enum Presented: String, Identifiable {
+        case addSource
+        case repositories
+
+        var id: String { rawValue }
+    }
+
+    @State private var presented: Presented?
 
     private var enabled: [StoredSource] {
         sources.sources.filter { sources.isEnabled($0) }
@@ -33,6 +44,8 @@ struct SourcesTab: View {
             Group {
                 if sources.sources.isEmpty {
                     empty
+                } else if enabled.isEmpty {
+                    allDisabled
                 } else {
                     list
                 }
@@ -40,13 +53,27 @@ struct SourcesTab: View {
             .navigationTitle("Sources")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button { isAddingSource = true } label: {
+                    Button { presented = .addSource } label: {
                         Image(systemName: "plus")
                     }
+                    .accessibilityLabel("Add Source")
+                }
+                // Dumb Mode replaces Discover with this screen, and Discover
+                // was the only way to reach the switches - so without this a
+                // source switched off before the mode was turned on could
+                // never be switched back on.
+                ToolbarItem(placement: .primaryAction) {
+                    Button { presented = .repositories } label: {
+                        Image(systemName: "switch.2")
+                    }
+                    .accessibilityLabel("Manage Sources")
                 }
             }
-            .sheet(isPresented: $isAddingSource) {
-                AddSourceSheet()
+            .sheet(item: $presented) { sheet in
+                switch sheet {
+                case .addSource:    AddSourceSheet()
+                case .repositories: RepositoriesSheet()
+                }
             }
             .refreshable { await sources.refreshAll(force: true) }
         }
@@ -98,17 +125,39 @@ struct SourcesTab: View {
     }
 
     private var empty: some View {
+        message(title: "No Sources Yet",
+                detail: "Add a repository and everything it publishes shows up here.",
+                actionTitle: "Add a Source") { presented = .addSource }
+    }
+
+    /// Distinct from `empty` on purpose: the list is drawn from the *enabled*
+    /// sources, so with every switch off this screen - which in Dumb Mode is
+    /// the app's main screen - was blank with nothing to read and nothing to
+    /// tap.
+    private var allDisabled: some View {
+        message(title: "Every Source Is Switched Off",
+                detail: "Turn one back on to browse what it publishes.",
+                actionTitle: "Manage Sources") { presented = .repositories }
+    }
+
+    private func message(title: String,
+                         detail: String,
+                         actionTitle: String,
+                         action: @escaping () -> Void) -> some View {
         VStack(spacing: 10) {
             Image(systemName: "globe.desk")
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
-            Text("No Sources Yet")
+            Text(title)
                 .font(.title3.bold())
-            Text("Add a repository and everything it publishes shows up here.")
+            Text(detail)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
+            Button(actionTitle, action: action)
+                .font(.subheadline.weight(.semibold))
+                .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

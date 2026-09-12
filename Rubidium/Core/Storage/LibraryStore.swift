@@ -92,15 +92,18 @@ final class LibraryStore: ObservableObject {
             signed.compactMap { item in item.originalItemID.map { ($0, item) } },
             uniquingKeysWith: { newer, older in newer.createdAt > older.createdAt ? newer : older })
 
-        // Signed outputs whose original is gone - which after a merge is most
-        // of them - stand on their own.
-        let orphanedSigned = signed.filter { item in
-            guard let originalID = item.originalItemID else { return true }
-            return !unsigned.contains { $0.id == originalID }
-        }
+        // Everything the fold did not choose still has to be reachable.
+        //
+        // Filtering these down to "signed outputs whose original is gone" was
+        // wrong: a second signed copy of an original that still exists matched
+        // neither list, so it could not be installed, exported or deleted from
+        // the Library while still taking up the space. Anything the fold did
+        // not pick stands on its own row instead.
+        let chosen = Set(signedByOriginal.values.map(\.id))
+        let remainingSigned = signed.filter { !chosen.contains($0.id) }
 
         let paired = unsigned.map { signedByOriginal[$0.id] ?? $0 }
-        return (paired + orphanedSigned).sorted { $0.createdAt > $1.createdAt }
+        return (paired + remainingSigned).sorted { $0.createdAt > $1.createdAt }
     }
 
     /// The originals that a merge would delete, and what they take up.
@@ -240,19 +243,7 @@ final class LibraryStore: ObservableObject {
         // signed app's icon.
         let iconCandidates = (try? IPAMetadataReader.read(ipa: fileURL))?.iconCandidates ?? []
 
-        // In Unified Install the original has served its purpose the moment
-        // something is signed from it, and keeping it is what would put two
-        // rows on screen for one app. Done here rather than at the two call
-        // sites so neither can forget.
-        defer {
-            if unifiesInstalls,
-               let originalItemID,
-               let original = unsigned.first(where: { $0.id == originalItemID }) {
-                delete(original)
-            }
-        }
-
-        return try insert(id: UUID(),
+        let signed = try insert(id: UUID(),
                           displayName: displayName,
                           bundleIdentifier: bundleIdentifier,
                           version: version,
@@ -266,6 +257,23 @@ final class LibraryStore: ObservableObject {
                           originalItemID: originalItemID,
                           certificateID: certificateID,
                           iconCandidates: iconCandidates)
+
+        // In Unified Install the original has served its purpose the moment
+        // something is signed from it, and keeping it is what would put two
+        // rows on screen for one app.
+        //
+        // After the insert, never alongside it. This was a `defer`, which runs
+        // on every exit including the one where `insert` throws - so a failed
+        // registration deleted the original while producing nothing to replace
+        // it, and for a build whose repository has since dropped it that copy
+        // was the only one.
+        if unifiesInstalls,
+           let originalItemID,
+           let original = unsigned.first(where: { $0.id == originalItemID }) {
+            delete(original)
+        }
+
+        return signed
     }
 
     // MARK: Deleting

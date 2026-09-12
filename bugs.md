@@ -1,36 +1,52 @@
-# Bug Report — Rubidium — 2026-09-02 (fixes applied 2026-09-03)
+# Bug Report — Rubidium — 2026-09-12
 
-**Scope:** `Rubidium/` — the 109 authored Swift files (23,787 lines). `Vendor/` (zsign, OpenSSL, minizip), `build/`, `graphify-out/` and `.git` are excluded as third-party or generated. `RubidiumTests/` was read only as evidence of what production code is reachable, not audited for its own defects.
+**Scope of this pass:** the 19 commits between `3e18c9a` ("Rebrand Crucible to Rubidium", the commit the previous pass audited) and `04e6d7a` — 113 files, ~7,300 insertions. Swift sources under `Rubidium/` were read; `.icon` bundles, `project.yml`, `Info.plist` and `RubidiumTests/` were not audited for their own defects. Everything before `3e18c9a` was covered by the 2026-09-02 pass below and was not re-read, except to re-verify that pass's five open findings.
 
-**Not covered by this pass:** the Radioactive joke-feature views (`MotionRituals.swift`, `AudioRituals.swift`, `FlappySign.swift`, `CertificateMarketScreen.swift`), `EntitlementsView.swift`, `SettingsTab.swift` and `LibraryTab.swift` were not read line by line. Everything on the browse → download → sign → install → update path was.
+**Re-verification of the previous pass:** BUG-025 is now resolved — `IDTTSScanner.swift` and every reference to it are gone. BUG-026, BUG-027, BUG-028 and BUG-029 are unchanged and remain open.
 
 ## Summary
-- Critical: 0 open, 5 fixed
-- Intermediate: 0 open, 18 fixed
-- Normal: 5 open, 19 fixed
+- Critical: 0 open, 7 fixed
+- Intermediate: 0 open, 22 fixed
+- Normal: 4 open, 29 fixed
 
-42 of 47 findings are fixed and verified: full rebuild, all 197 `RubidiumTests` passing, and a clean simulator launch on the existing on-disk store (confirms the Core Data schema change introduced mid-fix did not trigger a migration wipe). The 5 remaining open findings (BUG-025 through BUG-029) are dormant dead-code and are left for a product decision — restore, wire up, or delete — rather than fixed silently, since none of the three options is a "bug fix" in the sense this pass covers.
+**All fifteen findings of this pass were fixed on 2026-09-12** and are recorded under
+**✅ Resolved**. The four that remain open are BUG-026 through BUG-029, carried over
+from the 2026-09-02 pass: two of them are the same product decision (delete a dead
+module or finish it), and the other two are performance fixes inside the module that
+decision covers.
 
-Three of the five Critical findings were the same underlying mistake — treating a bundle identifier as if it identified an app — repeated in three places. That assumption is false for this app's entire domain: `com.burbn.instagram` alone is carried as 38 differently-named mods across the added repositories. The update checker was already hardened against it; the download and library paths were not.
+Two themes run through the new findings. The first is **identity**: the same mistake the previous pass found three times — treating one name or identifier as if it picked out one thing — reappears in the update checker (BUG-048), the featured-apps lookup (BUG-051) and the mod labeller (BUG-061). The second is **state that outlives what produced it**: a `defer` that fires on the failure path it was not written for (BUG-049), a rail whose cached layout survives the data it was built from (BUG-050), a cancelled queue's task clearing a later run's flags (BUG-053), and a per-app accent that persists onto the next app (BUG-055).
+
+BUG-048 is the most consequential: as written, the update checker cannot offer an update for any build whose repository listing name differs from the name inside the IPA, which is nearly every modded build in the repositories this app is built around.
 
 ---
 
 ## 🔴 Critical
 
-_(none open)_
+None open. BUG-048 and BUG-049 were fixed on 2026-09-12; both are under **Resolved**.
 
 ## 🟡 Intermediate
 
-_(none open)_
+None open. BUG-050 through BUG-053 were fixed on 2026-09-12.
 
 ## 🟢 Normal
 
-### BUG-025: The IDTTS scanner is unreachable
-- **File:** `Rubidium/Features/Sources/AppDetailView.swift:111`
-- **Issue:** The call site is commented out ("idttsSection hidden temporarily during the App Store layout pass"). `idttsSection`, `idttsReportView`, `runIDTTSScan`, the three `@State` properties backing them, and all 270 lines of `Rubidium/Core/Signing/IDTTSScanner.swift` have no reachable caller.
-- **Impact:** Dead weight that still compiles, still ships, and still looks maintained. Not currently triggered.
-- **Suggested Fix:** Restore the section or delete the feature; a commented-out call site is not a decision.
-- **Status:** Open — deliberately not restored or deleted in this pass; the existing comment reads as an intentional, temporary hold during a design pass rather than an oversight, and reversing that call is a product decision, not a bug fix.
+The four still open are all from the 2026-09-02 pass and all sit on the same
+decision — see **Previous pass** below. BUG-054 through BUG-062 were fixed on
+2026-09-12.
+
+---
+
+
+## Previous pass — 2026-09-02 (fixes applied 2026-09-03)
+
+**Scope:** `Rubidium/` — the 109 authored Swift files (23,787 lines). `Vendor/` (zsign, OpenSSL, minizip), `build/`, `graphify-out/` and `.git` were excluded as third-party or generated. `RubidiumTests/` was read only as evidence of what production code is reachable.
+
+**Not covered by that pass:** the Radioactive joke-feature views, `EntitlementsView.swift`, `SettingsTab.swift` and `LibraryTab.swift` were not read line by line. Everything on the browse → download → sign → install → update path was.
+
+42 of that pass's 47 findings were fixed and verified: full rebuild, all 197 `RubidiumTests` passing, and a clean simulator launch on the existing on-disk store. Three of its five Critical findings were the same underlying mistake — treating a bundle identifier as if it identified an app — repeated in three places.
+
+### Still open from that pass
 
 ### BUG-026: The App Store reviews pipeline is fully dead
 - **File:** `Rubidium/Core/Sources/AppCategoryStore.swift:107`
@@ -268,3 +284,81 @@ _(none open)_
 ### BUG-047: Discover's comment contradicted what the view actually recomputed — Fixed (auto-resolved by BUG-016/BUG-023, verified 2026-09-03)
 - **File:** `Rubidium/Features/Discover/DiscoverTab.swift:65`
 - **Fix:** With BUG-016 and BUG-023 fixed, `hero`, `chartToppers` and the category buckets all now live in the cached, revision-driven `rebuildDerived()`, so the comment's claim is true again.
+
+### BUG-025: The IDTTS scanner is unreachable — Fixed 2026-09-12
+`Rubidium/Core/Signing/IDTTSScanner.swift` and every reference to it were deleted during the Discover rework. Verified: no file, no symbol, no call site.
+
+### BUG-048: The update checker can never match a modded build — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Sources/UpdateChecker.swift:115`
+- **Issue:** `narrow(_:to:)` filtered candidate listings with `$0.app.name == app.displayName`. Those strings come from different places — the repository's listing name versus the name inside the IPA's Info.plist — so no modded build could ever match, and no update was ever offered for one.
+- **Fix:** `updates(installed:catalog:listingNames:)` now takes the recorded listing names, and `narrow` matches against the set of `{listing name, display name}`, keeping the fall-through for an install that has neither. `InstalledTab.refreshUpdates()` builds that table from the Library's `sourceAppName`.
+
+### BUG-049: A failed sign registration deletes the original it was signing — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Storage/LibraryStore.swift:247`
+- **Issue:** `registerSigned` deleted the unsigned original from inside a `defer`, which also runs when `insert(...)` throws — destroying the downloaded IPA on a path where no signed copy was ever created.
+- **Fix:** The deletion moved out of the `defer` and onto the success path, after the insert returns.
+
+### BUG-050: Discover's rails keep showing the first set of apps they were given — Fixed 2026-09-12
+- **File:** `Rubidium/Features/Discover/PagedRail.swift:109`
+- **Issue:** The cached `columns` rebuilt only `.onChange(of: items.count)`, and every rail is a fixed-size window over a re-sorting list — the membership changes while the count does not.
+- **Fix:** The rebuild now keys on `items.map(\.id)`, so a re-sort rebuilds the columns even when the window's size is unchanged.
+
+### BUG-051: Featured apps published on a channel suffix drop out of the hero rail — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Sources/SourceStore.swift`
+- **Issue:** `featured(from:featuredIDs:limit:)` looked nominations up by raw bundle identifier, so a repository that nominates `com.example.app` while publishing `com.example.app.beta` matched nothing.
+- **Fix:** The lookup table is keyed on `Self.canonicalIdentifier(...)`, and each nomination is canonicalised before both the lookup and the `seen` insertion — the same rule the rest of the store already uses to decide what counts as the same app.
+
+### BUG-052: A second download of the same listing strands the first caller forever — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Sources/AppDownloader.swift`
+- **Issue:** Starting a second download for a record whose waiter continuation was already stored overwrote that continuation, and the first caller's `withCheckedContinuation` never resumed.
+- **Fix:** The existing waiter is removed and resumed with `.cancelled` before the new one is stored.
+
+### BUG-053: A cancelled queue's task clears the flags of the run that replaced it — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Install/InstallQueue.swift:150`
+- **Issue:** A cancelled run reaches its `defer` minutes later, by which time another run may have started; clearing `isRunning`/`currentID`/`run` unconditionally reported a live queue as idle and re-opened the mutating entry points.
+- **Fix:** A `generation` counter is bumped per `start` and by `cancel()`, and the `defer` clears the flags only when its generation is still the live one — written as an `if`, since `return` cannot transfer control out of a `defer`.
+
+### BUG-054: "It will be imported on the next launch" deletes the file instead — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Sources/AppDownloader.swift`
+- **Issue:** `finish` reported that message and then called `fileAway`, which deletes the temporary file when no library is attached — so the file the message promised was already gone.
+- **Fix:** `finish` guards on the library being present and returns before `fileAway`, leaving the downloaded file where the next launch can find it.
+
+### BUG-055: A per-app accent survives onto the next app — Fixed 2026-09-12
+- **File:** `Rubidium/App/Theme/DynamicAccent.swift:65`
+- **Issue:** `resolve()` returned early when `IconPalette` produced no colour, leaving `sampled` at the previous app's value. Rows are reused as Discover's rails re-sort, so one app's Get button wore another app's colour.
+- **Fix:** `sampled` is assigned unconditionally — the resolved colour, or `nil`, which falls back to the environment's accent.
+
+### BUG-056: Unified Install hides every signed copy but the newest — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Storage/LibraryStore.swift`
+- **Issue:** `unifiedItems` paired each unsigned original with one signed copy and dropped the rest, so a signed app whose original was deleted vanished from the Library entirely.
+- **Fix:** The signed copies that were not paired are carried through alongside the paired rows, and the combined list is sorted by creation date.
+
+### BUG-057: Sources shows a blank screen when every source is switched off — Fixed 2026-09-12
+- **File:** `Rubidium/Features/Sources/SourcesTab.swift:34`
+- **Issue:** The screen branched on `sources.sources.isEmpty` while the list renders the *enabled* sources, so switching them all off left Dumb Mode's main screen blank — nothing to read and nothing to tap.
+- **Fix:** A third branch renders an "Every Source Is Switched Off" state. Two things were found while verifying it and fixed with it: the switches lived behind Discover's globe button, which Dumb Mode replaces, so they were unreachable in that mode — SourcesTab now carries its own Manage Sources button — and both empty states now offer the action that resolves them. The tab's two `.sheet(isPresented:)` modifiers were merged into one `.sheet(item:)`, since a second sheet on the same view is shadowed by the first.
+
+### BUG-058: The merge prompt outlives the mode that justified it — Fixed 2026-09-12
+- **File:** `Rubidium/Features/Settings/BehaviourView.swift:56`
+- **Issue:** `onChange` returned early when the toggle went off without clearing `pendingMerge`, leaving an irreversible "merge and delete the originals" confirmation on screen for a mode that was no longer on.
+- **Fix:** Switching the toggle off clears `pendingMerge`.
+
+### BUG-059: `InstallQueue.append` is unguarded, and unused — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Install/InstallQueue.swift`
+- **Issue:** Unlike `replace`, `remove` and `clear`, `append` had no `isRunning` guard. `start` iterates the entries array as it stood when the loop began — it is a value type — so an appended entry would never be visited and would sit at `.waiting` while `remaining` kept counting it.
+- **Fix:** `append` is guarded like its siblings.
+
+### BUG-060: Cancelling a download that has no task strands its caller — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Sources/AppDownloader.swift`
+- **Issue:** `cancel(_:)` relied on the URLSession task's completion handler to resume the waiter, so cancelling a record whose task had not been created yet left the caller suspended forever.
+- **Fix:** `cancel(_:)` resumes the waiter itself.
+
+### BUG-061: The dominant listing name is computed across repositories, then applied per repository — Fixed 2026-09-12
+- **File:** `Rubidium/Core/Sources/ModCatalog.swift:299`
+- **Issue:** The name-frequency count ran over every listing in scope while the grouping key is per repository, so a mod's name could win the global count and cause its own entries to be relabelled with publisher handles while the genuinely generic listing kept its name.
+- **Fix:** The frequency table is keyed by repository, and each entry is compared against its own repository's dominant name.
+
+### BUG-062: The Rubidium icon swatch is not the Rubidium icon's colour — Fixed 2026-09-12
+- **File:** `Rubidium/App/Theme/AppIconOption.swift:41`
+- **Issue:** The picker's swatch was drawn from the paired accent. For Rubidium those differ — the icon's ground is a deep maroon, the accent is the app's fixed red — so the first swatch did not look like the icon it installs.
+- **Fix:** `AppIconOption` carries the ground colour separately, read from each icon bundle's `icon.json` fill, and the swatch uses it. Verified on device: the Rubidium swatch now matches its artwork, and the other six are unchanged.

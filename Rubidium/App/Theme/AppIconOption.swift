@@ -24,10 +24,17 @@ struct AppIconOption: Identifiable, Hashable {
     /// which is the one value that call treats specially.
     let alternateName: String?
     let name: String
-    /// The accent preset cut from this icon's own ground colour, read off its
-    /// bundle's `icon.json` fill. Choosing the icon offers to move the accent
-    /// here too.
+    /// The accent preset this icon pairs with. Choosing the icon offers to
+    /// move the accent here too.
     let accentID: String
+    /// The icon's own ground, read off its bundle's `icon.json` fill.
+    ///
+    /// Separate from the accent because for one icon they differ: Rubidium's
+    /// ground is a deep maroon that reads as brown on a button, so its accent
+    /// is the app's fixed red instead - and drawing the swatch from the accent
+    /// meant the first swatch in the picker did not look like the icon it
+    /// installs.
+    let groundHex: String
 
     var id: String { alternateName ?? "primary" }
 
@@ -35,22 +42,27 @@ struct AppIconOption: Identifiable, Hashable {
         AccentPreset.all.first { $0.id == accentID } ?? .rubidium
     }
 
-    /// The ground colour, for the swatch in the picker. Not the accent's
-    /// light-mode value: the swatch stands for the icon, which is the same
-    /// colour in both schemes.
-    var color: Color { Color(hex: accent.hex) }
+    /// The swatch's colour. The same in both schemes: it stands for the icon,
+    /// and an icon does not change with the appearance setting.
+    var color: Color { Color(hex: groundHex) }
 
     static let all: [AppIconOption] = [
-        // The app's own red. Its ground is a deep maroon that reads as brown
-        // on a button, so its accent is the fixed red the app already uses
-        // rather than a sample of the artwork.
-        AppIconOption(alternateName: nil, name: "Rubidium", accentID: "rubidium"),
-        AppIconOption(alternateName: "CobaltIcon", name: "Cobalt", accentID: "cobalt"),
-        AppIconOption(alternateName: "CesiumIcon", name: "Cesium", accentID: "cesium"),
-        AppIconOption(alternateName: "GoldIcon", name: "Gold", accentID: "gold"),
-        AppIconOption(alternateName: "SiliconIcon", name: "Silicon", accentID: "silicon"),
-        AppIconOption(alternateName: "CalciumIcon", name: "Calcium", accentID: "calcium"),
-        AppIconOption(alternateName: "CarbonIcon", name: "Carbon", accentID: "carbon"),
+        // Grounds are `icon.json`'s own fills. Rubidium's is the one that
+        // differs from its accent - see `groundHex`.
+        AppIconOption(alternateName: nil, name: "Rubidium",
+                      accentID: "rubidium", groundHex: "#8D0000"),
+        AppIconOption(alternateName: "CobaltIcon", name: "Cobalt",
+                      accentID: "cobalt", groundHex: "#0047AB"),
+        AppIconOption(alternateName: "CesiumIcon", name: "Cesium",
+                      accentID: "cesium", groundHex: "#00BFFF"),
+        AppIconOption(alternateName: "GoldIcon", name: "Gold",
+                      accentID: "gold", groundHex: "#D4AF37"),
+        AppIconOption(alternateName: "SiliconIcon", name: "Silicon",
+                      accentID: "silicon", groundHex: "#4A5560"),
+        AppIconOption(alternateName: "CalciumIcon", name: "Calcium",
+                      accentID: "calcium", groundHex: "#F5F5F7"),
+        AppIconOption(alternateName: "CarbonIcon", name: "Carbon",
+                      accentID: "carbon", groundHex: "#1C1C1E"),
     ]
 }
 

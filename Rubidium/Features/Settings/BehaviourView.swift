@@ -53,7 +53,13 @@ struct BehaviourView: View {
         .navigationTitle("Behaviour")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: preferences.usesUnifiedInstall) { isOn in
-            guard isOn else { return }
+            // Switched back off while the alert is up: take the offer away
+            // with it, rather than leaving an irreversible deletion on screen
+            // in service of a mode that is no longer on.
+            guard isOn else {
+                pendingMerge = nil
+                return
+            }
             let mergeable = library.mergeableOriginals
             guard !mergeable.isEmpty else { return }
             pendingMerge = (mergeable.count,

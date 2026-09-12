@@ -327,8 +327,19 @@ struct InstalledTab: View {
         // per bundle identifier, which for an app carried as dozens of mods
         // throws away every listing except the newest - including, almost
         // always, the one actually installed.
+        // The repository's own name for each install's listing, which is the
+        // only thing that tells one mod of an app from another - see
+        // `UpdateChecker.narrow`. It lives on the Library item the install was
+        // built from, so it is resolved here rather than stored twice.
+        let listingNames = Dictionary(
+            (library.unsigned + library.signed).compactMap { item in
+                item.sourceAppName.map { (item.id, $0) }
+            },
+            uniquingKeysWith: { first, _ in first })
+
         updates = UpdateChecker.updates(installed: installed.apps,
-                                        catalog: sources.apps)
+                                        catalog: sources.apps,
+                                        listingNames: listingNames)
     }
 
     /// Fetches the new build, then hands it to the signing sheet.

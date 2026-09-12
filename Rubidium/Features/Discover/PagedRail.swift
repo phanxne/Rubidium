@@ -104,9 +104,15 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
         }
         .frame(height: railHeight)
         .onAppear(perform: rebuildColumns)
+        // Keyed on which apps these are, not how many.
+        //
         // The catalogue re-sorts underneath a rail as App Store metadata
-        // arrives, which changes what belongs in which column.
-        .onChange(of: items.count) { _ in rebuildColumns() }
+        // arrives, and every rail is handed a fixed-size window onto it -
+        // `prefix(15)`, `prefix(9)`. So the membership of that window changes
+        // while its count does not, and watching the count meant a rail kept
+        // whatever it was first given: this view's `@State` survives the
+        // parent's re-render, so nothing else was going to rebuild it.
+        .onChange(of: items.map(\.id)) { _ in rebuildColumns() }
     }
 
     private func contentWidth(columnWidth: CGFloat) -> CGFloat {

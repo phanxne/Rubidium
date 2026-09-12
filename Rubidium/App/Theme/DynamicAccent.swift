@@ -62,9 +62,14 @@ struct AppAccentModifier: ViewModifier {
             sampled = nil
             return
         }
-        guard let colour = await IconPalette.shared.color(for: iconURL) else { return }
-        let readable = Self.readable(colour, on: colorScheme)
-        withAnimation(.easeInOut(duration: 0.2)) { sampled = readable }
+        // Assigned whether or not there is a colour. Returning early on a
+        // miss left the previous app's colour in place, and these rows are
+        // reused - Discover's rails re-sort under a stable identity - so the
+        // Get button on one app ended up wearing another app's colour, which
+        // is the one thing this is for.
+        let resolved = await IconPalette.shared.color(for: iconURL)
+            .map { Self.readable($0, on: colorScheme) }
+        withAnimation(.easeInOut(duration: 0.2)) { sampled = resolved }
     }
 
     /// The sampled colour brought inside the band an accent has to live in.

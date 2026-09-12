@@ -206,7 +206,7 @@ final class ThemeManager: ObservableObject {
         return AccentPreset.all.first { $0.id == accentPresetID }
     }
 
-    /// Accent for the given scheme, lifted when dark so a deep navy stays visible.
+    /// Accent for the given scheme, lifted when dark so a deep colour stays visible.
     func accent(for scheme: ColorScheme) -> Color {
         if let preset = selectedPreset {
             return scheme == .dark ? preset.dark : preset.light

@@ -42,7 +42,7 @@ struct AppearanceView: View {
                 Text("Accent")
             } footer: {
                 Text("Dark mode uses a lightened version of the accent automatically - a deep "
-                   + "colour like Rubidium's navy is unreadable against a dark background otherwise.")
+                   + "colour like Cobalt is unreadable against a dark background otherwise.")
             }
 
             Section {

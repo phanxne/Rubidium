@@ -221,6 +221,13 @@ final class AppDownloader: ObservableObject {
         session.start(record)
 
         return await withCheckedContinuation { continuation in
+            // Superseded, not dropped. Two Get buttons can point at the same
+            // listing - a rail row, a search result and the detail page all
+            // do - and both calls resolve to the same record, so assigning
+            // over the previous waiter left the first caller awaiting a
+            // continuation nothing would ever resume. An `InstallQueue` entry
+            // waiting on that stalls the whole queue with no failure shown.
+            waiters.removeValue(forKey: record.id)?.resume(returning: .cancelled)
             waiters[record.id] = continuation
         }
     }
@@ -231,6 +238,13 @@ final class AppDownloader: ObservableObject {
     func cancel(_ job: Job) {
         session.cancel(job.id)
         jobs.removeAll { $0.id == job.id }
+        // Resumed here rather than left to the session's callback. `cancel`
+        // only reaches a task the session can still find, and after a relaunch
+        // - or a transfer that finished a moment before the tap - there is no
+        // task to cancel and therefore no `didCompleteWithError` to follow.
+        // The caller would wait forever for a download the UI has already
+        // forgotten. `finish` tolerates the waiter being gone.
+        waiters.removeValue(forKey: job.id)?.resume(returning: .cancelled)
     }
 
     func dismiss(_ job: Job) {
@@ -264,6 +278,20 @@ final class AppDownloader: ObservableObject {
         let state: Job.State
         switch result {
         case .success(let file):
+            // Nothing to file it into yet, so leave the record and the file
+            // where they are and let `restore()` pick them up next launch.
+            //
+            // This has to return before the discard below, which would delete
+            // the very directory the file is sitting in - the message said the
+            // download would be imported next launch while the code threw it
+            // away.
+            guard library != nil else {
+                jobs.removeAll { $0.id == id }
+                waiters.removeValue(forKey: id)?
+                    .resume(returning: .failed("The Library is not ready. "
+                                             + "It will be imported on the next launch."))
+                return
+            }
             state = fileAway(record, file: file)
         case .failure(let error):
             state = (error as NSError).code == NSURLErrorCancelled
@@ -292,9 +320,9 @@ final class AppDownloader: ObservableObject {
 
     /// Validates a finished transfer and hands it to the Library.
     private func fileAway(_ record: DownloadRecord, file: URL) -> Job.State {
+        // `finish` has already returned for the case where there is no
+        // Library, so this is unreachable rather than a second policy.
         guard let library else {
-            // Nothing to file it into yet. The record survives, so the next
-            // launch picks the file up from `restore`.
             return .failed("The Library is not ready. It will be imported on the next launch.")
         }
 

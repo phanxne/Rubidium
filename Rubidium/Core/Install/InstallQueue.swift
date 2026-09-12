@@ -96,6 +96,9 @@ final class InstallQueue: ObservableObject {
     @Published private(set) var currentID: UUID?
 
     private var run: Task<Void, Never>?
+    /// Bumped per run, so a finishing task can tell whether it is still the
+    /// current one. See `start`.
+    private var generation = 0
 
     var remaining: Int { entries.filter { !$0.state.isTerminal }.count }
     var failures: [QueuedInstall] { entries.filter { if case .failed = $0.state { return true } else { return false } } }
@@ -109,6 +112,11 @@ final class InstallQueue: ObservableObject {
     }
 
     func append(_ entry: QueuedInstall) {
+        // Guarded like its siblings. `start` iterates `entries` as it stood
+        // when the loop began - it is a value type - so an entry appended
+        // mid-run is never visited, and sits at `.waiting` forever while
+        // `remaining` keeps counting it.
+        guard !isRunning else { return }
         entries.append(entry)
     }
 
@@ -128,11 +136,24 @@ final class InstallQueue: ObservableObject {
         guard !isRunning, !entries.isEmpty else { return }
         isRunning = true
 
+        // Which run this is. A cancelled run is usually parked inside a long
+        // await - signing a large IPA, or waiting on the server - and only
+        // reaches its `defer` minutes later, by which time another run may
+        // have started. Clearing the flags unconditionally there reported a
+        // live queue as idle, which re-enabled `replace`/`remove`/`clear` and
+        // let a second `start` run concurrently against the one local server.
+        generation &+= 1
+        let generation = self.generation
+
         run = Task { @MainActor in
             defer {
-                isRunning = false
-                currentID = nil
-                run = nil
+                // Only if this is still the live run; `return` is not allowed
+                // out of a `defer`, hence the `if` rather than a guard.
+                if generation == self.generation {
+                    isRunning = false
+                    currentID = nil
+                    run = nil
+                }
             }
 
             for entry in entries where !entry.state.isTerminal {
@@ -146,6 +167,9 @@ final class InstallQueue: ObservableObject {
     func cancel() {
         run?.cancel()
         run = nil
+        // Retires the generation as well, so the cancelled task's `defer`
+        // knows it no longer owns these flags.
+        generation &+= 1
         isRunning = false
         currentID = nil
         for index in entries.indices where !entries[index].state.isTerminal {

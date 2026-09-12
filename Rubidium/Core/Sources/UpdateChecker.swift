@@ -37,14 +37,22 @@ enum UpdateChecker {
     /// Every installed app a repository now carries a newer build of.
     ///
     /// Newest first, so the most recently released update leads.
+    ///
+    /// `listingNames` maps a Library item's id to the repository's own name
+    /// for the listing it came from. The caller supplies it because only the
+    /// Library has it: an install record stores the name read out of the
+    /// *archive*, and for a modded build that is the app's name rather than
+    /// the listing's - see `narrow`.
     static func updates(installed: [InstalledApp],
-                        catalog: [BrowseApp]) -> [AvailableUpdate] {
+                        catalog: [BrowseApp],
+                        listingNames: [UUID: String] = [:]) -> [AvailableUpdate] {
         let byBundleIdentifier = Dictionary(grouping: catalog,
                                             by: { $0.app.bundleIdentifier })
 
         return installed.compactMap { app -> AvailableUpdate? in
             guard let candidates = byBundleIdentifier[app.bundleIdentifier] else { return nil }
-            return update(for: app, among: candidates)
+            let listingName = app.libraryItemID.flatMap { listingNames[$0] }
+            return update(for: app, among: candidates, listingName: listingName)
         }
         .sorted { left, right in
             switch (left.newVersion.date, right.newVersion.date) {
@@ -58,13 +66,14 @@ enum UpdateChecker {
     }
 
     private static func update(for app: InstalledApp,
-                               among candidates: [BrowseApp]) -> AvailableUpdate? {
+                               among candidates: [BrowseApp],
+                               listingName: String?) -> AvailableUpdate? {
         // An install with no recorded version cannot be compared against
         // anything. Claiming an update would be a guess, and a guess here
         // costs the user a re-sign and a re-install.
         guard let installedVersion = app.version, !installedVersion.isEmpty else { return nil }
 
-        let sameApp = narrow(candidates, to: app)
+        let sameApp = narrow(candidates, to: app, listingName: listingName)
         guard !sameApp.isEmpty else { return nil }
 
         // The best build is the one carrying the newest version this device
@@ -102,8 +111,24 @@ enum UpdateChecker {
     /// silently replaces the user's build with a stranger's. A curator who
     /// renames a listing between versions therefore stops offering updates
     /// through this path, and the switch has to be made deliberately.
+    ///
+    /// Which name to compare against is the part that was wrong. An install
+    /// record's `displayName` is read out of the archive - "Instagram" - while
+    /// a repository listing is named by its curator - "IGRocketRegram_1.0-b7".
+    /// Comparing those two matched nothing for any build whose listing was not
+    /// named after the app, which is nearly every modded one, so no update was
+    /// ever offered for exactly the builds this app exists to manage. The
+    /// repository's name for the listing is recorded, on the Library item the
+    /// install came from, and `listingName` is it.
+    ///
+    /// Both names are accepted rather than only the recorded one. They are the
+    /// same string for a cleanly-named repository, the recorded one is absent
+    /// for anything imported from Files, and accepting either widens nothing:
+    /// every candidate still has to carry a name the user has already seen on
+    /// this install.
     private static func narrow(_ candidates: [BrowseApp],
-                               to app: InstalledApp) -> [BrowseApp] {
+                               to app: InstalledApp,
+                               listingName: String?) -> [BrowseApp] {
         var narrowed = candidates
 
         if let sourceName = app.sourceName {
@@ -111,8 +136,12 @@ enum UpdateChecker {
             if !sameSource.isEmpty { narrowed = sameSource }
         }
 
-        guard !app.displayName.isEmpty else { return narrowed }
-        return narrowed.filter { $0.app.name == app.displayName }
+        let names = Set([listingName, app.displayName]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty })
+
+        guard !names.isEmpty else { return narrowed }
+        return narrowed.filter { names.contains($0.app.name) }
     }
 
     /// Numeric string comparison, matching how the rest of the app orders

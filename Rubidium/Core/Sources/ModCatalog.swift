@@ -292,18 +292,29 @@ enum ModCatalog {
             }
         }
 
-        // The name the app itself goes by here, which is the one that carries
-        // no information about which build this is.
-        var frequency: [String: Int] = [:]
-        for entry in named { frequency[entry.name, default: 0] += 1 }
-        let appName = frequency.max { left, right in
-            left.value != right.value ? left.value < right.value : left.key > right.key
-        }?.key
+        // The name the app itself goes by, per repository - which is the one
+        // that carries no information about which build this is.
+        //
+        // Per repository because the key below is, and mixing the two scopes
+        // inverted the labelling: a small repository carrying two "InstaRocket"
+        // listings and one "Instagram" would have the mod's name win the count
+        // across everything, relabel the mod's entries with publisher handles
+        // as if they were generic, and leave the genuinely generic entry
+        // alone.
+        var frequency: [String: [String: Int]] = [:]
+        for entry in named {
+            frequency[entry.listing.sourceName, default: [:]][entry.name, default: 0] += 1
+        }
+        let appName = frequency.mapValues { counts in
+            counts.max { left, right in
+                left.value != right.value ? left.value < right.value : left.key > right.key
+            }?.key
+        }
 
         var byKey: [String: (repoName: String, entries: [Entry])] = [:]
         for entry in named {
             let label: String
-            if entry.name == appName {
+            if entry.name == appName[entry.listing.sourceName] ?? nil {
                 label = publisher(from: entry.version.localizedDescription)
                     ?? injectedLabel(from: entry.version.localizedDescription)
                     ?? entry.name
