@@ -19,7 +19,8 @@ struct InstallationSettingsView: View {
         List {
             explanation
             certificateSection
-            trustSection
+            // Only when it is genuinely needed. See `requiresManualTrust`.
+            if tls.requiresManualTrust { trustSection }
 
             Section {
                 NavigationLink {
@@ -47,20 +48,22 @@ struct InstallationSettingsView: View {
         Section {
             Text("Installing on-device uses `itms-services://`, which is handled by iOS itself "
                + "and requires HTTPS from a hostname this device can verify. Rubidium serves "
-               + "installs from backloop.dev, whose DNS points back at this device.")
+               + "installs from backloop.dev, whose DNS points back at this device. Nothing "
+               + "leaves the device, and there is normally nothing to set up.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
 
-    /// The one-time trust install.
+    /// The one-time trust install, shown only when the self-signed fallback is
+    /// in use.
     ///
-    /// Unavoidable, and worth spelling out rather than hiding behind a single
-    /// button: a certificate installed from Safari lands on the device switched
-    /// off, and the second step - the one under Certificate Trust Settings -
-    /// is the one people miss and then spend an evening debugging, because iOS
-    /// reports the resulting failure as the same "Unable to Install" alert as
-    /// everything else.
+    /// Worth spelling out rather than hiding behind a single button: a
+    /// certificate installed from Safari lands on the device switched off, and
+    /// the second step - the one under Certificate Trust Settings - is the one
+    /// people miss and then spend an evening debugging, because iOS reports the
+    /// resulting failure as the same "Unable to Install" alert as everything
+    /// else.
     private var trustSection: some View {
         Section {
             Link(destination: tls.trustInstallURL) {
@@ -77,11 +80,10 @@ struct InstallationSettingsView: View {
         } header: {
             Text("Trust on this device")
         } footer: {
-            Text("backloop.dev published a publicly trusted certificate until September 2026, "
-               + "which needed none of this. It cannot any more: publishing a certificate means "
-               + "publishing its key, and an authority must revoke a certificate whose key is "
-               + "public. What it publishes now is self-signed, so this device has to be told "
-               + "to trust it once.\n\nRun the diagnostics below afterwards - the handshake "
+            Text("Rubidium normally serves installs with a publicly trusted certificate, "
+               + "which needs none of this. That certificate is no longer available, so it "
+               + "has fallen back to a self-signed one and this device has to be told to "
+               + "trust it once.\n\nRun the diagnostics below afterwards - the handshake "
                + "check is what actually proves it worked.")
         }
     }

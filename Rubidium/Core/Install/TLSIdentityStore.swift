@@ -8,16 +8,17 @@
 //  is handled by iOS's own installer process, which requires HTTPS from a
 //  hostname the device can both resolve and verify.
 //
-//  The hostname comes from backloop.dev, whose every subdomain resolves to
-//  127.0.0.1. The certificate used to come from there too, already trusted by
-//  every device on earth, which made this whole screen a formality. That is
-//  over - see BackloopProvisioner for why it cannot be brought back - and what
-//  the domain publishes now is self-signed.
+//  The hostname and the certificate both come from backloop.dev, which
+//  publishes two: a publicly trusted Let's Encrypt wildcard and a self-signed
+//  one. `BackloopProvisioner` prefers the first and explains at length why,
+//  and `isPubliclyTrusted` records which one is actually stored.
 //
-//  Which means the trust step is real, and the user has to take it: an app
-//  cannot add anything to the system trust store, because
-//  SecTrustSettingsSetTrustSettings is macOS-only. `trustInstallURL` is where
-//  they take it, once per device.
+//  That flag decides whether this screen has anything to ask for. With the
+//  trusted certificate it does not - an install works with no setup at all.
+//  With the self-signed fallback the trust step is real and unavoidable, since
+//  an app cannot add anything to the system trust store
+//  (SecTrustSettingsSetTrustSettings is macOS-only); `trustInstallURL` is
+//  where the user takes it, once per device.
 //
 
 import Foundation
@@ -81,7 +82,19 @@ final class TLSIdentityStore: ObservableObject {
         static let commonName = "install.tls.commonName"
         static let importedAt = "install.tls.importedAt"
         static let expiresAt = "install.tls.expiresAt"
+        static let publiclyTrusted = "install.tls.publiclyTrusted"
+        static let generation = "install.tls.generation"
     }
+
+    /// Bumped when the stored certificate should be thrown away and fetched
+    /// again even though it has not expired.
+    ///
+    /// Needed exactly once so far, and the reason is the point: the
+    /// self-signed certificate a previous version stored is valid until 2036,
+    /// so `needsRefresh` would say no forever and a device that already has it
+    /// would keep failing every install with a certificate iOS will not trust.
+    /// Expiry alone cannot express "this was the wrong certificate".
+    private static let generation = 2
 
     private static let keychainAccount = "app.rubidium.tls.server"
     private static let p12Service = "app.rubidium.tls.p12"
@@ -100,6 +113,20 @@ final class TLSIdentityStore: ObservableObject {
     /// installer starts rejecting it.
     @Published private(set) var expiresAt: Date?
 
+    /// Whether the certificate now stored chains to a root the device already
+    /// trusts.
+    ///
+    /// Drives whether the trust instructions are shown at all. They are three
+    /// steps across two apps, and putting them in front of somebody whose
+    /// installs already work teaches them that Rubidium asks for things it does
+    /// not need. Defaults to true for a store written before this was recorded:
+    /// the diagnostics' handshake is what settles it either way, and guessing
+    /// "trusted" errs towards not nagging.
+    @Published private(set) var isPubliclyTrusted = true
+
+    /// The one-time trust install is only real for the self-signed fallback.
+    var requiresManualTrust: Bool { isConfigured && !isPubliclyTrusted }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -107,11 +134,14 @@ final class TLSIdentityStore: ObservableObject {
         self.commonName = defaults.string(forKey: Key.commonName)
         self.importedAt = defaults.object(forKey: Key.importedAt) as? Date
         self.expiresAt = defaults.object(forKey: Key.expiresAt) as? Date
+        self.isPubliclyTrusted = defaults.object(forKey: Key.publiclyTrusted) as? Bool ?? true
     }
 
-    /// Nothing stored yet, or a leaf within a day of expiry.
+    /// Nothing stored yet, a leaf within a day of expiry, or a certificate
+    /// stored by a version that chose a different one.
     var needsRefresh: Bool {
         guard commonName != nil else { return true }
+        guard defaults.integer(forKey: Key.generation) == Self.generation else { return true }
         guard let expiresAt else { return true }
         return expiresAt.timeIntervalSinceNow < 24 * 60 * 60
     }
@@ -152,10 +182,13 @@ final class TLSIdentityStore: ObservableObject {
         commonName = identity.commonName
         importedAt = Date()
         expiresAt = backloop.expiresAt
+        isPubliclyTrusted = backloop.isPubliclyTrusted
 
         defaults.set(identity.commonName, forKey: Key.commonName)
         defaults.set(importedAt, forKey: Key.importedAt)
         defaults.set(backloop.expiresAt, forKey: Key.expiresAt)
+        defaults.set(backloop.isPubliclyTrusted, forKey: Key.publiclyTrusted)
+        defaults.set(Self.generation, forKey: Key.generation)
 
         return identity.commonName
     }

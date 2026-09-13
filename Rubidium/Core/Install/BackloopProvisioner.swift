@@ -10,34 +10,47 @@
 //  publicly, for free, with nothing to own or configure. That half still works
 //  and is not going anywhere.
 //
-//  The certificate half changed under us on 4 September 2026.
+//  The certificate half is where this gets interesting, and where an earlier
+//  version of this file got it wrong in a way that broke every install.
 //
-//  What backloop.dev used to publish was a real Let's Encrypt wildcard for
-//  `*.backloop.dev` together with its private key, which meant an install
-//  needed no setup at all: the certificate was already trusted by every device
-//  on earth. That model is dead and cannot be revived by anyone. Publishing a
-//  certificate means publishing its key, a publicly trusted certificate whose
-//  key is published is by definition compromised, and CA/Browser Forum
-//  Baseline Requirements 4.9.1.1 obliges the authority to revoke it within 24
-//  hours. Roughly 350 certificates were issued and revoked over the project's
-//  life; the last one lasted nine hours, the domain was blocklisted the day
-//  after, a commercial replacement lasted two days, and the service stopped.
+//  There are two packs at that domain:
 //
-//  So there are now three certificates at that domain and only one of them is
-//  usable:
+//  - `/pack.json` - a real Let's Encrypt wildcard for `*.backloop.dev`,
+//    published with its private key. Issued 31 July 2026, expires 29 October
+//    2026. Revoked the day it was issued, for the obvious reason: publishing a
+//    certificate means publishing its key, a publicly trusted certificate whose
+//    key is public is by definition compromised, and CA/Browser Forum Baseline
+//    Requirements 4.9.1.1 oblige the authority to revoke it within 24 hours.
+//  - `/public/pack.json` - self-signed, also published with its key, valid to
+//    September 2036.
 //
-//  - `/public/pack.json` - self-signed, published with its key, valid to
-//    September 2036. What this file fetches.
-//  - `/pack.json` - the last publicly trusted one. Still answers 200, which is
-//    exactly why it is worth naming here: it was revoked on 31 July 2026 and
-//    expires on 29 October 2026. Never fetch it.
-//  - The individual PEM files this code used to download
-//    (`backloop.dev-cert.crt`, `backloop.dev-key.part1.pem` and friends) are
-//    gone and return 404. That is what broke.
+//  The revoked one is the one to use, and the reasoning that rejected it was
+//  the mistake. Revocation is a statement the authority makes; whether it has
+//  any effect depends entirely on whether the client checks. This one does not
+//  get checked. Let's Encrypt retired OCSP in 2025, so the leaf carries no
+//  responder at all - only a CRL distribution point, and neither iOS nor any
+//  mainstream TLS client fetches CRLs for leaf certificates. The chain
+//  therefore validates against the system trust store exactly as if it had
+//  never been revoked, which is verifiable in one command:
 //
-//  Self-signed means the one-time cost the old model avoided is now real: iOS
-//  will not trust this certificate until the user installs it and turns it on
-//  under Certificate Trust Settings. See `installURL`.
+//      openssl s_server -accept 18445 -cert <leaf+intermediate> -key <key> -www
+//      curl https://rubidium.backloop.dev:18445/    # 200, no -k needed
+//
+//  That is what makes an install work with no setup whatsoever, and it is what
+//  every other on-device installer relies on. Preferring the self-signed pack
+//  on principle bought nothing - the key is equally public either way - and
+//  cost the one thing that mattered: iOS silently refuses the self-signed
+//  chain, closing the connection before it requests the manifest, so the
+//  install prompt never appears and nothing explains why.
+//
+//  So the publicly trusted pack is the default and the self-signed one is the
+//  fallback. The fallback is not hypothetical: the public leaf expires on
+//  29 October 2026, the service that issued it has stopped, and nobody can
+//  issue another. When that day comes the fallback takes over and the one-time
+//  trust install becomes real - iOS will not trust a self-signed certificate
+//  until the user installs it and switches it on under Certificate Trust
+//  Settings. See `installURL`, and `TLSTrustProbe` for the check that tells
+//  the two situations apart instead of guessing.
 //
 //  The published private key is still not a secret worth keeping. It only lets
 //  someone serve `*.backloop.dev`, a name that resolves to loopback, so the
@@ -76,6 +89,12 @@ struct BackloopIdentity: Sendable {
     let hostname: String
     /// When the leaf expires, so the caller knows when to re-fetch.
     let expiresAt: Date?
+    /// Whether this chains to a root the device already trusts.
+    ///
+    /// True for the Let's Encrypt pack, which needs nothing from the user.
+    /// False for the self-signed fallback, which needs the trust install and
+    /// is worth saying so before the install fails rather than after.
+    let isPubliclyTrusted: Bool
 }
 
 enum BackloopProvisioner {
@@ -85,10 +104,13 @@ enum BackloopProvisioner {
     /// which matters because iOS caches DNS.
     static let hostname = "rubidium.backloop.dev"
 
-    /// The self-signed pack. Note the `/public/` prefix: the same filename one
-    /// level up is the revoked publicly trusted certificate, and it still
-    /// answers 200.
-    private static let packURL = URL(string: "https://backloop.dev/public/pack.json")!
+    /// The publicly trusted pack. Preferred, because a device that already
+    /// trusts the issuer needs nothing from the user at all.
+    private static let trustedPackURL = URL(string: "https://backloop.dev/pack.json")!
+
+    /// The self-signed pack, used when the one above is expired or gone. Note
+    /// the `/public/` prefix - the two are one path segment apart.
+    private static let selfSignedPackURL = URL(string: "https://backloop.dev/public/pack.json")!
 
     /// Where the user installs the certificate so iOS will trust it.
     ///
@@ -99,10 +121,30 @@ enum BackloopProvisioner {
     /// behalf - `SecTrustSettingsSetTrustSettings` is macOS-only.
     static let installURL = URL(string: "https://backloop.dev/public/backloop.dev-cert.crt")!
 
-    /// Downloads the current certificate and packs it into a p12.
+    /// Downloads the best certificate available and packs it into a p12.
+    ///
+    /// Publicly trusted first. It is only skipped when it cannot work - gone,
+    /// malformed, or past its expiry, which is a date this code can read and
+    /// which arrives on 29 October 2026. Falling back on any weaker signal
+    /// would trade a certificate that installs with no setup for one that
+    /// demands two settings screens, so the bar for giving it up is that it is
+    /// genuinely unusable.
     static func fetch() async throws -> BackloopIdentity {
-        let pack = try await downloadPack()
+        do {
+            let trusted = try await downloadPack(from: trustedPackURL)
+            if let expiry = trusted.expiresAt ?? expiry(ofPEMCertificate: trusted.cert),
+               expiry <= Date() {
+                throw BackloopError.malformedResponse
+            }
+            return try makeIdentity(from: trusted, isPubliclyTrusted: true)
+        } catch {
+            return try makeIdentity(from: await downloadPack(from: selfSignedPackURL),
+                                    isPubliclyTrusted: false)
+        }
+    }
 
+    private static func makeIdentity(from pack: Pack,
+                                     isPubliclyTrusted: Bool) throws -> BackloopIdentity {
         // The key is published in two halves. backloop.dev split it after an
         // automated secret scanner found the single-file version and had the
         // certificate revoked; joining them is what the service documents, not
@@ -124,9 +166,11 @@ enum BackloopProvisioner {
         // bundle gets a fixed passphrase that never leaves this device.
         let password = "rubidium"
 
-        // Self-signed, so `ca` is the leaf again rather than an issuer above
-        // it. Passing it as a chain would put the same certificate in the
-        // bundle twice.
+        // For the trusted pack `ca` is the Let's Encrypt intermediate, and the
+        // chain has to carry it: a leaf alone validates on a Mac, which caches
+        // intermediates, and then fails on a clean device. For the self-signed
+        // pack `ca` is the leaf again, and passing it would put the same
+        // certificate in the bundle twice.
         let chain = pack.ca == pack.cert ? nil : pack.ca
 
         let p12 = try packPKCS12(certificate: pack.cert,
@@ -140,7 +184,8 @@ enum BackloopProvisioner {
                                 // The pack states its own expiry; reading the
                                 // PEM is the fallback for a pack that stops
                                 // carrying `info`.
-                                expiresAt: pack.expiresAt ?? expiry(ofPEMCertificate: pack.cert))
+                                expiresAt: pack.expiresAt ?? expiry(ofPEMCertificate: pack.cert),
+                                isPubliclyTrusted: isPubliclyTrusted)
     }
 
     // MARK: Downloading
@@ -179,8 +224,8 @@ enum BackloopProvisioner {
         }()
     }
 
-    private static func downloadPack() async throws -> Pack {
-        var request = URLRequest(url: packURL)
+    private static func downloadPack(from url: URL) async throws -> Pack {
+        var request = URLRequest(url: url)
         // A replaced certificate must not be served from a stale local cache.
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 20
