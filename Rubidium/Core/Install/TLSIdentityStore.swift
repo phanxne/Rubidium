@@ -124,8 +124,68 @@ final class TLSIdentityStore: ObservableObject {
     /// "trusted" errs towards not nagging.
     @Published private(set) var isPubliclyTrusted = true
 
-    /// The one-time trust install is only real for the self-signed fallback.
-    var requiresManualTrust: Bool { isConfigured && !isPubliclyTrusted }
+    /// Whether this device will actually complete a handshake with the
+    /// install server.
+    ///
+    /// The only honest answer, and not one that can be derived from what is
+    /// stored. `isPubliclyTrusted` says which certificate was downloaded, which
+    /// is a good guess and nothing more: a self-signed one the user has already
+    /// trusted works fine, and a publicly trusted one can still fail for
+    /// reasons that have nothing to do with which pack it came from. Screens
+    /// that decide what to ask of the user ask this instead.
+    enum TrustState: Equatable {
+        case unknown
+        case checking
+        case trusted
+        case untrusted(String)
+
+        var isUntrusted: Bool {
+            if case .untrusted = self { return true }
+            return false
+        }
+    }
+
+    @Published private(set) var trustState: TrustState = .unknown
+
+    /// Stands the server up exactly as an install would and connects to it the
+    /// way iOS's installer does.
+    ///
+    /// Costs one loopback handshake against a server that serves nothing, and
+    /// settles a question that three screens were previously guessing at.
+    func verifyTrust() async {
+        guard isConfigured else {
+            trustState = .unknown
+            return
+        }
+
+        trustState = .checking
+
+        let identity: TLSIdentity
+        do {
+            identity = try loadIdentity()
+        } catch {
+            trustState = .untrusted(error.localizedDescription)
+            return
+        }
+
+        let server = LocalHTTPSServer()
+        defer { server.stop() }
+
+        let payload = ServedPayload(manifest: Data(),
+                                    ipaURL: URL(fileURLWithPath: "/dev/null"),
+                                    ipaName: "none.ipa")
+        do {
+            let port = try await server.start(identity: identity, payload: payload)
+            switch await TLSTrustProbe.verify(hostname: hostname, port: port) {
+            case .success:
+                trustState = .trusted
+            case .failure(let error):
+                trustState = .untrusted(error.localizedDescription)
+            }
+        } catch {
+            trustState = .untrusted(error.localizedDescription)
+        }
+    }
 
     private let defaults: UserDefaults
 

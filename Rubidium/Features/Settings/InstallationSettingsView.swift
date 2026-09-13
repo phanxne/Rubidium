@@ -19,8 +19,9 @@ struct InstallationSettingsView: View {
         List {
             explanation
             certificateSection
-            // Only when it is genuinely needed. See `requiresManualTrust`.
-            if tls.requiresManualTrust { trustSection }
+            // Only when the handshake has actually been tried and refused.
+            // See `TLSIdentityStore.trustState`.
+            if tls.trustState.isUntrusted { trustSection }
 
             Section {
                 NavigationLink {
@@ -38,8 +39,15 @@ struct InstallationSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Fetched on sight rather than behind a button: there is only one
         // possible certificate, so asking the user to ask for it is a step that
-        // can only be answered one way.
-        .task { await provisionIfNeeded() }
+        // can only be answered one way. The handshake follows it, because
+        // whether the trust steps below are needed is a fact about this device
+        // that only a real connection can establish - and because a screen that
+        // says "ready" without having tried is what sent somebody chasing a
+        // signing bug for a day.
+        .task {
+            await provisionIfNeeded()
+            await tls.verifyTrust()
+        }
     }
 
     // MARK: Sections
@@ -105,10 +113,16 @@ struct InstallationSettingsView: View {
         Section {
             if let commonName = tls.commonName {
                 VStack(alignment: .leading, spacing: 3) {
-                    Label(commonName, systemImage: "lock.shield.fill")
-                        .foregroundStyle(.green)
+                    Label(commonName, systemImage: trustIcon)
+                        .foregroundStyle(trustColour)
                     Text(tls.hostname)
                         .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                    Text(certificateSource)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(trustSummary)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             } else if isProvisioning {
@@ -134,6 +148,45 @@ struct InstallationSettingsView: View {
             Text("Fetched automatically and replaced before it expires - there is nothing to "
                + "buy, own or point at anything.\n\nThis is unrelated to the signing "
                + "certificate in Settings › Certificates.")
+        }
+    }
+
+    /// Which of backloop.dev's two packs this device ended up with.
+    ///
+    /// Worth a line of its own because the two fail completely differently and
+    /// look identical from the outside - which cost a day of debugging once.
+    private var certificateSource: String {
+        tls.isPubliclyTrusted
+            ? "Publicly trusted certificate."
+            : "Self-signed fallback - the public certificate was unavailable."
+    }
+
+    /// What the handshake found, in one line. This is the screen's real
+    /// answer: everything above it describes what was downloaded, and only
+    /// this says whether iOS will talk to it.
+    private var trustSummary: String {
+        switch tls.trustState {
+        case .unknown:    return "Not checked yet."
+        case .checking:   return "Checking this device trusts it…"
+        case .trusted:    return "Trusted on this device - installs need no further setup."
+        case .untrusted:  return "Not trusted on this device yet. Installs will fail silently "
+                               + "until the steps below are done."
+        }
+    }
+
+    private var trustIcon: String {
+        switch tls.trustState {
+        case .trusted:   return "lock.shield.fill"
+        case .untrusted: return "exclamationmark.shield.fill"
+        default:         return "shield"
+        }
+    }
+
+    private var trustColour: Color {
+        switch tls.trustState {
+        case .trusted:   return .green
+        case .untrusted: return .orange
+        default:         return .secondary
         }
     }
 
