@@ -300,19 +300,6 @@ final class InstallQueue: ObservableObject {
             break
         }
 
-        // Before spending minutes on a signature the profile cannot carry.
-        // zsign will happily produce it; iOS will refuse it at the prompt,
-        // with nothing to say why. In a batch that is every entry failing the
-        // same way, one slow signature at a time.
-        let identifier = options.bundleIdentifier ?? item.bundleIdentifier ?? ""
-        if !identifier.isEmpty,
-           let problem = certificate.coverageProblem(
-               for: identifier,
-               randomised: options.randomizeBundleIdentifier) {
-            fail(entry, problem)
-            return
-        }
-
         // Already signed with this certificate, and signed since the options
         // last moved: the background stager or an earlier run of this queue
         // did the work, and doing it again costs minutes to produce the same

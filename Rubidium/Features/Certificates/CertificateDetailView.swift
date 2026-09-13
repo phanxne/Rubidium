@@ -114,58 +114,43 @@ struct CertificateDetailView: View {
         }
     }
 
-    /// Free-account limits are only shown for a free account's profile - see
-    /// `ProvisioningProfile.isPersonalTeam` - and coverage only where the
-    /// profile does not already cover everything.
+    /// Only for a free account's profile - see
+    /// `ProvisioningProfile.isPersonalTeam`. A paid profile has no practical
+    /// App ID limit, so there is nothing here worth a section.
     private var showsAppIDSection: Bool {
-        profile?.isPersonalTeam == true || !certificate.isWildcardProfile
+        profile?.isPersonalTeam == true
     }
 
-    /// What this certificate can take on, and what more of it would cost.
+    /// What registering more identifiers would cost.
     ///
-    /// Both halves are things people find out the hard way otherwise: that a
-    /// profile covering one App ID cannot carry a library of twelve apps, and
-    /// that a free account runs out of new identifiers after ten in a week.
+    /// Something people find out the hard way otherwise: a free account runs
+    /// out of new identifiers after ten in a week, and the tenth is usually
+    /// discovered on the day it matters.
+    ///
+    /// Says nothing about which apps this profile "covers". The profile's App
+    /// ID and a signed app's bundle identifier do not have to match - see the
+    /// note on `AppIDBudget` - so there is nothing to report.
     private var appIDSection: some View {
-        let coverage = CertificateCoverage.of(certificate, over: installed.apps)
         let budget = AppIDBudget.spent(on: installed.apps)
 
-        let isFreeAccount = profile?.isPersonalTeam == true
-
         return Section {
-            if !certificate.isWildcardProfile {
-                DetailRow(label: "Installed apps covered",
-                          value: "\(coverage.covered.count) of \(installed.apps.count)")
-            }
+            DetailRow(label: "New identifiers this week",
+                      value: "\(budget.spent) of \(AppIDBudget.freeAccountLimit)")
 
-            if isFreeAccount {
-                DetailRow(label: "New identifiers this week",
-                          value: "\(budget.spent) of \(AppIDBudget.freeAccountLimit)")
-
-                if let frees = budget.nextFreesUp, budget.spent > 0 {
-                    DetailRow(label: "Next one frees up",
-                              value: frees.formatted(date: .abbreviated, time: .omitted))
-                }
-            }
-
-            if let warning = coverage.warning(certificateName: certificate.name) {
-                Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+            if let frees = budget.nextFreesUp, budget.spent > 0 {
+                DetailRow(label: "Next one frees up",
+                          value: frees.formatted(date: .abbreviated, time: .omitted))
             }
         } header: {
-            Text(isFreeAccount ? "App IDs" : "Coverage")
+            Text("App IDs")
         } footer: {
-            Text(isFreeAccount
-                 ? "This profile lasts a week, which is a free Apple account. Such an account "
-                 + "can register ten App IDs in any seven days and hold three apps at a time, "
-                 + "and every new bundle identifier costs one of the ten. Re-signing an app "
-                 + "you already have costs nothing.\n\n"
-                 + "The count is what Rubidium installed, so it is a floor rather than a "
-                 + "total - identifiers registered through Xcode or another sideloader spend "
-                 + "from the same allowance and cannot be seen from here."
-                 : "This profile covers only part of what is installed. Apps outside it will "
-                 + "sign and then refuse to install, so they are left out of a re-sign.")
+            Text("This profile lasts a week, which is a free Apple account. Such an account "
+               + "can register ten App IDs in any seven days and hold three apps at a time, "
+               + "and every new bundle identifier costs one of the ten. Re-signing an app "
+               + "you already have costs nothing.\n\n"
+               + "The count is what Rubidium installed, so it is a floor rather than a "
+               + "total - identifiers registered through Xcode or another sideloader spend "
+               + "from the same allowance and cannot be seen from here.")
         }
     }
 

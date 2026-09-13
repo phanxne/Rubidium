@@ -65,10 +65,22 @@ struct IPAMutator {
     // MARK: - Resolved identity
 
     /// Bundle ID after randomisation, or nil to leave zsign's input untouched.
+    ///
+    /// Nil for a rename that is not a rename. The sign sheet now shows the
+    /// app's own identifier rather than one bent to fit the profile, so the
+    /// common case is a field whose value equals what is already in the
+    /// bundle; passing that to zsign as `-b` makes it walk the app rewriting
+    /// every extension and plugin identifier to match the one they already
+    /// have. Callers fall back to the original identifier when this is nil.
     func resolvedBundleIdentifier(originalBundleID: String?) -> String? {
         let base = options.bundleIdentifier ?? originalBundleID
         guard let base, !base.isEmpty else { return options.bundleIdentifier }
-        return options.randomizeBundleIdentifier ? "\(base).\(randomToken)" : options.bundleIdentifier
+
+        if options.randomizeBundleIdentifier { return "\(base).\(randomToken)" }
+
+        guard let requested = options.bundleIdentifier,
+              requested != originalBundleID else { return nil }
+        return requested
     }
 
     func resolvedDisplayName(originalName: String?) -> String? {

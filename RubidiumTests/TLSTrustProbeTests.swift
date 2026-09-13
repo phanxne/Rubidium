@@ -52,3 +52,44 @@ final class TLSTrustProbeTests: XCTestCase {
         XCTAssertTrue(advice.contains("Settings › Installation"))
     }
 }
+
+/// The sign path's identifier handling, after the profile-coverage rule that
+/// used to rewrite identifiers was removed.
+@MainActor
+final class ResolvedBundleIdentifierTests: XCTestCase {
+
+    private func mutator(_ configure: (inout SigningOptions) -> Void) -> IPAMutator {
+        var options = SigningOptions()
+        configure(&options)
+        return IPAMutator(appDirectory: URL(fileURLWithPath: "/tmp/none.app"), options: options)
+    }
+
+    /// The common case now that the sheet prefills the app's own identifier:
+    /// the requested value matches what is already there, so zsign is given
+    /// nothing to rename.
+    func testAnUnchangedIdentifierIsNotPassedThrough() {
+        let mutator = mutator { $0.bundleIdentifier = "com.google.ios.youtube" }
+        XCTAssertNil(mutator.resolvedBundleIdentifier(originalBundleID: "com.google.ios.youtube"))
+    }
+
+    func testADeliberateRenameIsPassedThrough() {
+        let mutator = mutator { $0.bundleIdentifier = "com.example.second" }
+        XCTAssertEqual(mutator.resolvedBundleIdentifier(originalBundleID: "com.google.ios.youtube"),
+                       "com.example.second")
+    }
+
+    func testNoRequestedIdentifierLeavesTheOriginalAlone() {
+        let mutator = mutator { _ in }
+        XCTAssertNil(mutator.resolvedBundleIdentifier(originalBundleID: "com.google.ios.youtube"))
+    }
+
+    /// Randomisation still builds on the original, so a second copy installs
+    /// alongside the first rather than replacing it.
+    func testRandomisingStillDerivesFromTheOriginal() {
+        let mutator = mutator { $0.randomizeBundleIdentifier = true }
+        let resolved = mutator.resolvedBundleIdentifier(originalBundleID: "com.google.ios.youtube")
+        XCTAssertNotNil(resolved)
+        XCTAssertTrue(resolved!.hasPrefix("com.google.ios.youtube."))
+        XCTAssertNotEqual(resolved, "com.google.ios.youtube")
+    }
+}

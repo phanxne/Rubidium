@@ -60,14 +60,6 @@ struct PrepareSignSheet: View {
                 signingSection
                 advancedSection
 
-                if let warning = compatibilityWarning {
-                    Section {
-                        Label(warning, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
-                    }
-                }
-
                 // Room for the button that floats over the form, so the last
                 // row can still be reached and read.
                 Color.clear
@@ -341,20 +333,6 @@ struct PrepareSignSheet: View {
         return resolved
     }
 
-    /// Warns when the chosen bundle ID is not covered by the profile - the
-    /// single most common reason a technically-successful sign still will not
-    /// install.
-    private var compatibilityWarning: String? {
-        guard let certificate = selectedCertificate,
-              !bundleIdentifier.isEmpty else { return nil }
-
-        // The rule itself lives with the budget, so this screen and the queue
-        // cannot disagree about what a profile covers - and so that this one
-        // also accounts for randomisation, which it used to ignore.
-        return certificate.coverageProblem(for: bundleIdentifier,
-                                           randomised: options.randomizeBundleIdentifier)
-    }
-
     // MARK: Prefill
 
     private func prefill() {
@@ -375,34 +353,23 @@ struct PrepareSignSheet: View {
         prefillBundleIdentifier()
     }
 
-    /// Starts from the app's own identifier, and only moves it when moving it
-    /// keeps the app intact.
+    /// Shows the app's own identifier, and leaves it alone.
     ///
     /// An identifier is not a formality. Extensions, app groups, keychain
     /// access groups, URL schemes and iCloud containers are all named after it,
     /// and rewriting the app's own identifier drags every one of them along -
     /// so the thing that installs is no longer quite the app that was
-    /// downloaded. Doing that silently, to make one profile fit, is worse than
-    /// saying the profile does not fit.
+    /// downloaded.
     ///
-    /// So: a prefix profile can host the app under its own leaf name, which
-    /// costs nothing and lets several apps coexist. An exact App ID cannot host
-    /// anything but itself, and the honest answer there is a warning, not a
-    /// rewrite - `compatibilityWarning` says so, and the field stays editable
-    /// for anyone who does want to overwrite the identity on purpose.
+    /// There is no reason to. The profile's App ID does not have to match what
+    /// is being signed: the signature carries the profile's
+    /// `application-identifier` and the bundle keeps its own
+    /// `CFBundleIdentifier`, iOS installs it, and an exact-App-ID profile
+    /// signs a whole library this way. An earlier version rewrote the
+    /// identifier to make the two agree, which fixed nothing and broke the
+    /// apps it touched. The field stays editable for anyone who wants a second
+    /// copy alongside the original.
     private func prefillBundleIdentifier() {
-        let original = item.bundleIdentifier ?? ""
-        bundleIdentifier = original
-
-        guard let pattern = selectedCertificate?.bundleIdentifierPattern,
-              pattern.hasSuffix(".*"),
-              !original.hasPrefix(String(pattern.dropLast(1))) else { return }
-
-        // Only for a prefix profile, and only when the app is not already
-        // inside it: keep the app's own last component so the result still
-        // reads as that app rather than as a slot.
-        let prefix = String(pattern.dropLast(1))
-        let leaf = original.split(separator: ".").last.map(String.init) ?? "app"
-        bundleIdentifier = prefix + leaf
+        bundleIdentifier = item.bundleIdentifier ?? ""
     }
 }
