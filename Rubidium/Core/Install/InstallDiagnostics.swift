@@ -151,44 +151,12 @@ final class InstallDiagnostics: ObservableObject {
 
     /// Connects to the listener through the configured hostname using default
     /// system verification. Success proves the entire chain.
+    ///
+    /// The connection itself lives in `TLSTrustProbe`, because the install path
+    /// needs to ask the same question before it hands off - and an answer that
+    /// only this screen can produce is one most people will never see.
     private func performHandshake(hostname: String, port: UInt16) async -> DiagnosticCheck {
-        let result: Result<Void, Error> = await withCheckedContinuation { continuation in
-            guard let endpointPort = NWEndpoint.Port(rawValue: port) else {
-                continuation.resume(returning: .failure(LocalServerError.noPortAssigned))
-                return
-            }
-
-            let parameters = NWParameters(tls: NWProtocolTLS.Options(),
-                                          tcp: NWProtocolTCP.Options())
-            let connection = NWConnection(host: NWEndpoint.Host(hostname),
-                                          port: endpointPort,
-                                          using: parameters)
-
-            let state = HandshakeState(connection: connection, continuation: continuation)
-
-            connection.stateUpdateHandler = { update in
-                switch update {
-                case .ready:
-                    state.finish(.success(()))
-                case .failed(let error):
-                    state.finish(.failure(error))
-                case .waiting(let error):
-                    // On loopback, "waiting" means it cannot make progress -
-                    // treat it as failure rather than hanging until the timeout.
-                    state.finish(.failure(error))
-                default:
-                    break
-                }
-            }
-
-            connection.start(queue: .global(qos: .userInitiated))
-
-            DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
-                state.finish(.failure(DiagnosticError.timedOut))
-            }
-        }
-
-        switch result {
+        switch await TLSTrustProbe.verify(hostname: hostname, port: port) {
         case .success:
             return DiagnosticCheck(
                 title: "TLS handshake",
@@ -196,48 +164,8 @@ final class InstallDiagnostics: ObservableObject {
         case .failure(let error):
             return DiagnosticCheck(
                 title: "TLS handshake",
-                outcome: .failed(
-                    detail: error.localizedDescription,
-                    advice: "The certificate was rejected for this hostname. Almost always "
-                          + "this means it has not been trusted on this device yet: install it "
-                          + "from Settings › Installation, then switch it on under Settings › "
-                          + "General › About › Certificate Trust Settings. Both steps are "
-                          + "needed. If it is already on, check that the certificate covers "
-                          + "\(hostname) and has not expired."))
-        }
-    }
-
-    /// Guarantees the continuation is resumed exactly once across the state
-    /// handler and the timeout, which race.
-    private final class HandshakeState: @unchecked Sendable {
-        private let lock = NSLock()
-        private var isFinished = false
-        private let connection: NWConnection
-        private var continuation: CheckedContinuation<Result<Void, Error>, Never>?
-
-        init(connection: NWConnection,
-             continuation: CheckedContinuation<Result<Void, Error>, Never>) {
-            self.connection = connection
-            self.continuation = continuation
-        }
-
-        func finish(_ outcome: Result<Void, Error>) {
-            lock.lock()
-            guard !isFinished else { lock.unlock(); return }
-            isFinished = true
-            let pending = continuation
-            continuation = nil
-            lock.unlock()
-
-            connection.cancel()
-            pending?.resume(returning: outcome)
-        }
-    }
-
-    private enum DiagnosticError: LocalizedError {
-        case timedOut
-        var errorDescription: String? {
-            "The connection timed out. The hostname most likely does not resolve to this device."
+                outcome: .failed(detail: error.localizedDescription,
+                                 advice: TLSTrustProbe.trustAdvice(hostname: hostname)))
         }
     }
 

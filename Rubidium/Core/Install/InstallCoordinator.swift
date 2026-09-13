@@ -322,6 +322,14 @@ final class InstallCoordinator: ObservableObject {
 
             job.log("Serving \(manifestURL.absoluteString)")
 
+            if let problem = await trustFailure(hostname: hostname, port: port) {
+                job.log("iOS will not trust this server, so the install would be dropped "
+                      + "silently. Stopping here instead.")
+                job.set(stage: .failed(problem))
+                stopServing()
+                return job
+            }
+
             // ------------------------------------------------------------------
             // Hand off
             // ------------------------------------------------------------------
@@ -624,6 +632,14 @@ final class InstallCoordinator: ObservableObject {
 
             job.log("Serving \(manifestURL.absoluteString)")
 
+            if let problem = await trustFailure(hostname: hostname, port: port) {
+                job.log("iOS will not trust this server, so the install would be dropped "
+                      + "silently. Stopping here instead.")
+                job.set(stage: .failed(problem))
+                stopServing()
+                return job
+            }
+
             guard let installURL = ManifestBuilder.installURL(manifestURL: manifestURL) else {
                 throw LocalServerError.noPortAssigned
             }
@@ -671,6 +687,29 @@ final class InstallCoordinator: ObservableObject {
         }
 
         return job
+    }
+
+    // MARK: Pre-flight
+
+    /// Whether iOS would actually talk to the server that is now running.
+    ///
+    /// Nil when the handshake succeeds; otherwise the message to fail the job
+    /// with. This has to happen before the handoff rather than after, because
+    /// there is no after: `UIApplication.open` returns true for a URL the
+    /// installer goes on to abandon, and a certificate this device does not
+    /// trust is abandoned before a single byte is requested. Without this the
+    /// job reports "Handed off to the system installer", waits out its grace
+    /// period and ends with an install that never happened and no reason given.
+    ///
+    /// It costs one loopback handshake. See `TLSTrustProbe`.
+    private func trustFailure(hostname: String, port: UInt16) async -> String? {
+        switch await TLSTrustProbe.verify(hostname: hostname, port: port) {
+        case .success:
+            return nil
+        case .failure(let error):
+            return error.localizedDescription + "\n\n"
+                 + TLSTrustProbe.trustAdvice(hostname: hostname)
+        }
     }
 
     // MARK: Server lifetime
