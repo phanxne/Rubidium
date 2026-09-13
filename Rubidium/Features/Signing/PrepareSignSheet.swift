@@ -4,9 +4,16 @@
 //
 //  Confirms what will be signed, with what, before starting.
 //
-//  Bundle ID is front and centre because it is the thing that actually has to
-//  change: an imported IPA's identifier almost never matches the App ID in the
-//  user's provisioning profile, and a mismatch is a guaranteed failure.
+//  Bundle ID is front and centre because it is the thing most likely to stop an
+//  install - a profile that does not cover the app's identifier produces a
+//  signature that succeeds and an install that is refused with no explanation.
+//
+//  It is shown, not silently changed. The identifier is the app's identity:
+//  extensions, app groups, keychain access groups, URL schemes and iCloud
+//  containers are all named after it, so rewriting it rewrites all of them and
+//  what installs is no longer quite the app that was downloaded. This sheet
+//  keeps the app's own identifier and warns when the profile cannot carry it.
+//  The field stays editable for anyone who means to overwrite it.
 //
 
 import SwiftUI
@@ -368,29 +375,34 @@ struct PrepareSignSheet: View {
         prefillBundleIdentifier()
     }
 
-    /// Suggests a bundle ID that the selected profile actually covers.
+    /// Starts from the app's own identifier, and only moves it when moving it
+    /// keeps the app intact.
+    ///
+    /// An identifier is not a formality. Extensions, app groups, keychain
+    /// access groups, URL schemes and iCloud containers are all named after it,
+    /// and rewriting the app's own identifier drags every one of them along -
+    /// so the thing that installs is no longer quite the app that was
+    /// downloaded. Doing that silently, to make one profile fit, is worse than
+    /// saying the profile does not fit.
+    ///
+    /// So: a prefix profile can host the app under its own leaf name, which
+    /// costs nothing and lets several apps coexist. An exact App ID cannot host
+    /// anything but itself, and the honest answer there is a warning, not a
+    /// rewrite - `compatibilityWarning` says so, and the field stays editable
+    /// for anyone who does want to overwrite the identity on purpose.
     private func prefillBundleIdentifier() {
         let original = item.bundleIdentifier ?? ""
+        bundleIdentifier = original
 
-        guard let pattern = selectedCertificate?.bundleIdentifierPattern else {
-            bundleIdentifier = original
-            return
-        }
+        guard let pattern = selectedCertificate?.bundleIdentifierPattern,
+              pattern.hasSuffix(".*"),
+              !original.hasPrefix(String(pattern.dropLast(1))) else { return }
 
-        if pattern == "*" {
-            // Wildcard profile: the original identifier is already covered.
-            bundleIdentifier = original
-        } else if pattern.hasSuffix(".*") {
-            let prefix = String(pattern.dropLast(1))
-            if original.hasPrefix(prefix) {
-                bundleIdentifier = original
-            } else {
-                let leaf = original.split(separator: ".").last.map(String.init) ?? "app"
-                bundleIdentifier = prefix + leaf
-            }
-        } else {
-            // Explicit App ID: it is the only identifier that will install.
-            bundleIdentifier = pattern
-        }
+        // Only for a prefix profile, and only when the app is not already
+        // inside it: keep the app's own last component so the result still
+        // reads as that app rather than as a slot.
+        let prefix = String(pattern.dropLast(1))
+        let leaf = original.split(separator: ".").last.map(String.init) ?? "app"
+        bundleIdentifier = prefix + leaf
     }
 }
