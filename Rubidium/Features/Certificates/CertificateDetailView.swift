@@ -21,7 +21,14 @@ struct CertificateDetailView: View {
         List {
             statusSection
             identitySection
-            appIDSection
+
+            // Only where it has something to say. A paid certificate with a
+            // wildcard profile has no coverage to warn about and no App ID
+            // allowance worth counting, and a section that always reads "fine"
+            // teaches people to skip it.
+            if showsAppIDSection {
+                appIDSection
+            }
 
             if let profile {
                 deviceSection(profile)
@@ -107,6 +114,13 @@ struct CertificateDetailView: View {
         }
     }
 
+    /// Free-account limits are only shown for a free account's profile - see
+    /// `ProvisioningProfile.isPersonalTeam` - and coverage only where the
+    /// profile does not already cover everything.
+    private var showsAppIDSection: Bool {
+        profile?.isPersonalTeam == true || !certificate.isWildcardProfile
+    }
+
     /// What this certificate can take on, and what more of it would cost.
     ///
     /// Both halves are things people find out the hard way otherwise: that a
@@ -116,21 +130,22 @@ struct CertificateDetailView: View {
         let coverage = CertificateCoverage.of(certificate, over: installed.apps)
         let budget = AppIDBudget.spent(on: installed.apps)
 
+        let isFreeAccount = profile?.isPersonalTeam == true
+
         return Section {
-            if certificate.isWildcardProfile {
-                Label("Covers any bundle identifier", systemImage: "asterisk")
-                    .font(.callout)
-            } else {
+            if !certificate.isWildcardProfile {
                 DetailRow(label: "Installed apps covered",
                           value: "\(coverage.covered.count) of \(installed.apps.count)")
             }
 
-            DetailRow(label: "New identifiers this week",
-                      value: "\(budget.spent) of \(AppIDBudget.freeAccountLimit)")
+            if isFreeAccount {
+                DetailRow(label: "New identifiers this week",
+                          value: "\(budget.spent) of \(AppIDBudget.freeAccountLimit)")
 
-            if let frees = budget.nextFreesUp, budget.spent > 0 {
-                DetailRow(label: "Next one frees up",
-                          value: frees.formatted(date: .abbreviated, time: .omitted))
+                if let frees = budget.nextFreesUp, budget.spent > 0 {
+                    DetailRow(label: "Next one frees up",
+                              value: frees.formatted(date: .abbreviated, time: .omitted))
+                }
             }
 
             if let warning = coverage.warning(certificateName: certificate.name) {
@@ -139,14 +154,18 @@ struct CertificateDetailView: View {
                     .foregroundStyle(.orange)
             }
         } header: {
-            Text("App IDs")
+            Text(isFreeAccount ? "App IDs" : "Coverage")
         } footer: {
-            Text("A free Apple account can register ten App IDs in any seven days, and every "
-               + "new bundle identifier costs one. Re-signing an app you already have costs "
-               + "nothing.\n\n"
-               + "This counts what Rubidium installed, so it is a floor rather than a total - "
-               + "identifiers registered through Xcode or another sideloader spend from the "
-               + "same allowance and cannot be seen from here.")
+            Text(isFreeAccount
+                 ? "This profile lasts a week, which is a free Apple account. Such an account "
+                 + "can register ten App IDs in any seven days and hold three apps at a time, "
+                 + "and every new bundle identifier costs one of the ten. Re-signing an app "
+                 + "you already have costs nothing.\n\n"
+                 + "The count is what Rubidium installed, so it is a floor rather than a "
+                 + "total - identifiers registered through Xcode or another sideloader spend "
+                 + "from the same allowance and cannot be seen from here."
+                 : "This profile covers only part of what is installed. Apps outside it will "
+                 + "sign and then refuse to install, so they are left out of a re-sign.")
         }
     }
 

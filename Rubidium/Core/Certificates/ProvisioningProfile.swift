@@ -49,6 +49,20 @@ struct ProvisioningProfile: Sendable {
         return Calendar.current.dateComponents([.day], from: Date(), to: expirationDate).day
     }
 
+    /// Whether this looks like a free Apple account's profile.
+    ///
+    /// Apple issues a personal-team profile for seven days and a paid one for
+    /// a year, so the gap between issue and expiry separates them cleanly - and
+    /// it is the profile's own dates that answer this, not the certificate's
+    /// import date, which says only when Rubidium first saw it.
+    ///
+    /// What it decides: whether the free account's limits are worth putting on
+    /// screen at all. On a paid certificate they are noise.
+    var isPersonalTeam: Bool {
+        guard let creationDate, let expirationDate else { return false }
+        return expirationDate.timeIntervalSince(creationDate) <= 8 * 24 * 3600
+    }
+
     var isExpired: Bool {
         guard let expirationDate else { return false }
         return expirationDate < Date()
