@@ -39,6 +39,7 @@ struct AppAccentModifier: ViewModifier {
     @EnvironmentObject private var theme: ThemeManager
     @Environment(\.themeAccent) private var themeAccent
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     @State private var sampled: Color?
 
@@ -54,7 +55,7 @@ struct AppAccentModifier: ViewModifier {
     /// when the scheme flips - the readable form of one sample differs
     /// between light and dark.
     private var taskKey: String {
-        "\(iconURL?.absoluteString ?? "")|\(theme.usesDynamicAccent)|\(colorScheme)"
+        "\(iconURL?.absoluteString ?? "")|\(theme.usesDynamicAccent)|\(colorScheme)|\(contrast)"
     }
 
     private func resolve() async {
@@ -68,7 +69,7 @@ struct AppAccentModifier: ViewModifier {
         // Get button on one app ended up wearing another app's colour, which
         // is the one thing this is for.
         let resolved = await IconPalette.shared.color(for: iconURL)
-            .map { Self.readable($0, on: colorScheme) }
+            .map { Self.readable($0, on: colorScheme, contrast: contrast) }
         withAnimation(.easeInOut(duration: 0.2)) { sampled = resolved }
     }
 
@@ -76,25 +77,89 @@ struct AppAccentModifier: ViewModifier {
     ///
     /// `IconPalette` already clamps for a card *background*, which is a
     /// different job: a background only has to stay behind white text, while
-    /// an accent also has to be legible as text on the page. So this floors
-    /// the brightness in dark mode and ceilings it in light, and floors the
-    /// saturation in both - a fully desaturated accent reads as a disabled
-    /// control rather than a coloured one.
-    static func readable(_ color: Color, on scheme: ColorScheme) -> Color {
+    /// an accent also has to be legible as text on the page.
+    ///
+    /// The clamp that does that cannot be on HSB brightness, because
+    /// brightness is blind to hue: yellow and blue at the same brightness
+    /// differ by roughly thirteen times in luminance. Clamping brightness
+    /// alone left a yellow accent at 1.8:1 against a white page while a blue
+    /// one sat at 10.9:1 - six of twelve sampled hues failed in light mode,
+    /// and blue inverted to 1.6:1 in dark. So this targets the ratio itself
+    /// and moves brightness only as far as the page actually requires,
+    /// leaving hue untouched.
+    static func readable(_ color: Color,
+                         on scheme: ColorScheme,
+                         contrast: ColorSchemeContrast = .standard) -> Color {
         let ui = UIColor(color)
         var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
         guard ui.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
             return color
         }
 
-        let adjustedSaturation = min(max(saturation, 0.35), 0.92)
-        let adjustedBrightness = scheme == .dark
-            ? min(max(brightness, 0.62), 1.0)
-            : min(max(brightness, 0.42), 0.78)
+        // A fully desaturated accent reads as a disabled control rather than
+        // a coloured one.
+        let adjusted = min(max(saturation, Self.saturationFloor), 0.92)
+
+        // 3:1 is where the system's own colours sit at the default setting -
+        // systemOrange measures 2.3:1 on white - and 4.5:1 is the small-text
+        // bar they reach only with Increase Contrast on. Matching that keeps
+        // a sampled accent as legible as a stock one without turning every
+        // warm hue to mud.
+        let target = contrast == .increased ? 4.5 : 3.0
+        let paper: Double = scheme == .dark ? 0 : 1
+
+        // Walk away from the page and stop at the first value that clears the
+        // bar, so a hue already legible keeps the colour the artwork had.
+        //
+        // Brightness alone is not always enough. A saturated blue at full
+        // brightness is still only 2.6:1 on black, because saturated blue has
+        // very little luminance at any brightness - so when the walk runs out
+        // of room, saturation comes down too, which moves the colour towards
+        // the light end rather than round the hue circle.
+        let step: CGFloat = scheme == .dark ? 0.02 : -0.02
+        let start = scheme == .dark ? max(brightness, 0.45) : min(brightness, 0.95)
+
+        // Where the walk ends up when nothing in range clears the bar.
+        var chosenBrightness: CGFloat = scheme == .dark ? 1 : 0.06
+        var chosenSaturation = Self.saturationFloor
+
+        var trial = adjusted
+        search: while trial >= Self.saturationFloor {
+            var candidate = start
+            while candidate >= 0.06 && candidate <= 1 {
+                if Self.ratio(hue: hue, saturation: trial,
+                              brightness: candidate, against: paper) >= target {
+                    chosenBrightness = candidate
+                    chosenSaturation = trial
+                    break search
+                }
+                candidate += step
+            }
+            trial -= 0.04
+        }
 
         return Color(hue: Double(hue),
-                     saturation: Double(adjustedSaturation),
-                     brightness: Double(adjustedBrightness))
+                     saturation: Double(chosenSaturation),
+                     brightness: Double(chosenBrightness))
+    }
+
+    /// Below this an accent stops reading as a colour at all.
+    private static let saturationFloor: CGFloat = 0.35
+
+    /// WCAG relative luminance, the measure `readable` clamps against.
+    private static func ratio(hue: CGFloat,
+                              saturation: CGFloat,
+                              brightness: CGFloat,
+                              against paper: Double) -> Double {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1)
+            .getRed(&r, green: &g, blue: &b, alpha: &a)
+        let channel = { (value: CGFloat) -> Double in
+            let v = Double(value)
+            return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+        return (max(luminance, paper) + 0.05) / (min(luminance, paper) + 0.05)
     }
 }
 

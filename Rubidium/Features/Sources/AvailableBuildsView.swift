@@ -118,7 +118,7 @@ struct AvailableBuildsView: View {
 
             Text("\(group.builds.count) build\(group.builds.count == 1 ? "" : "s")")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -178,7 +178,7 @@ private struct BuildsForVersionView: View {
                        != Self.publisher(from: note) {
                     Text(note)
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
             }

@@ -107,7 +107,7 @@ struct SigningDylibsView: View {
                     if listed.isEmpty {
                         Text("No injected dylibs.")
                             .font(.footnote)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     } else {
                         ForEach(listed, id: \.self) { name in
                             RemovalToggle(title: name,
@@ -153,7 +153,7 @@ struct SigningFrameworksView: View {
                 if contents.frameworks.isEmpty && contents.plugIns.isEmpty {
                     Text("No Frameworks or PlugIns Found.")
                         .font(.footnote)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 } else {
                     if !contents.frameworks.isEmpty {
                         Section("Frameworks") {

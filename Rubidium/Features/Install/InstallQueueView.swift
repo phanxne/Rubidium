@@ -153,7 +153,7 @@ struct InstallQueueView: View {
         case .waiting:
             Text("Waiting")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         case .downloading, .signing, .installing:
             HStack(spacing: 6) {
                 ProgressView()

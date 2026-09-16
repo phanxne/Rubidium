@@ -8,6 +8,8 @@
 //
 
 import XCTest
+import SwiftUI
+import UIKit
 @testable import Rubidium
 
 final class TLSTrustProbeTests: XCTestCase {
@@ -91,5 +93,58 @@ final class ResolvedBundleIdentifierTests: XCTestCase {
         XCTAssertNotNil(resolved)
         XCTAssertTrue(resolved!.hasPrefix("com.google.ios.youtube."))
         XCTAssertNotEqual(resolved, "com.google.ios.youtube")
+    }
+}
+
+/// The readable band a sampled accent is pulled into.
+///
+/// This exists because the first version of that clamp worked on HSB
+/// brightness, which is blind to hue: at one brightness, yellow and blue
+/// differ by roughly thirteen times in luminance. Half the hue circle came
+/// out illegible in light mode, and blue inverted in dark. The contract is a
+/// ratio, so the test measures one.
+final class AccentReadabilityTests: XCTestCase {
+
+    /// WCAG relative luminance against a white or black page.
+    private func contrastRatio(_ color: Color, against paper: Double) -> Double {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        let channel = { (value: CGFloat) -> Double in
+            let v = Double(value)
+            return v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+        return (max(luminance, paper) + 0.05) / (min(luminance, paper) + 0.05)
+    }
+
+    func testEveryHueIsLegibleInBothSchemes() {
+        for (scheme, paper) in [(ColorScheme.light, 1.0), (ColorScheme.dark, 0.0)] {
+            for contrast in [ColorSchemeContrast.standard, ColorSchemeContrast.increased] {
+                let target = contrast == .increased ? 4.5 : 3.0
+                for degrees in stride(from: 0, to: 360, by: 15) {
+                    let sampled = Color(hue: Double(degrees) / 360,
+                                        saturation: 0.92,
+                                        brightness: 0.85)
+                    let readable = AppAccentModifier.readable(sampled,
+                                                              on: scheme,
+                                                              contrast: contrast)
+                    let ratio = contrastRatio(readable, against: paper)
+                    // A hair of slack for the 0.02 brightness step.
+                    XCTAssertGreaterThanOrEqual(
+                        ratio, target - 0.05,
+                        "hue \(degrees) in \(scheme), contrast \(contrast): \(ratio):1")
+                }
+            }
+        }
+    }
+
+    /// A colour that already clears the bar keeps the artwork's own value, so
+    /// this only darkens what has to be darkened.
+    func testAnAlreadyLegibleColourIsLeftAlone() {
+        let navy = Color(hue: 0.62, saturation: 0.9, brightness: 0.45)
+        let readable = AppAccentModifier.readable(navy, on: .light)
+        XCTAssertEqual(contrastRatio(readable, against: 1.0),
+                       contrastRatio(navy, against: 1.0),
+                       accuracy: 0.01)
     }
 }

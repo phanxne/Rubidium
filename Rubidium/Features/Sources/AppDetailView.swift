@@ -560,7 +560,7 @@ struct AppDetailView: View {
         VStack(spacing: 0) {
             Text(label)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
 
             Spacer(minLength: 4)

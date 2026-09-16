@@ -305,7 +305,7 @@ private struct DiagnosticRow: View {
             case .skipped(let reason):
                 Text(reason)
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)
