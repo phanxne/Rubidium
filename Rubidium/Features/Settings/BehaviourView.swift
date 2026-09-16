@@ -70,6 +70,15 @@ struct BehaviourView: View {
                    + "locked device, so this cannot run overnight. Anything it could not do "
                    + "is handled in the queue as usual.")
             }
+
+            Section {
+                Toggle("Haptics", isOn: $preferences.playsHaptics)
+            } footer: {
+                Text("A tap when an install finishes, and a different one when it fails. "
+                   + "Nothing else plays one - an install takes long enough that the phone "
+                   + "is usually face down by the time it lands, which is the only reason "
+                   + "this is worth having.")
+            }
         }
         .navigationTitle("Behaviour")
         .navigationBarTitleDisplayMode(.inline)

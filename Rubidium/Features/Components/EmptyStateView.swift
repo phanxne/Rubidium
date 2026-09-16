@@ -9,6 +9,12 @@ import SwiftUI
 
 struct EmptyStateView<Actions: View>: View {
 
+    /// The glyph is deliberately larger than any text style, so it cannot be
+    /// one - but it still has to grow with the rest of the interface. Anchored
+    /// to Large Title so it scales in step with a heading rather than at its
+    /// own rate.
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 46
+
     let icon: String
     let title: String
     let message: String
@@ -27,7 +33,9 @@ struct EmptyStateView<Actions: View>: View {
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: icon)
-                .font(.system(size: 46, weight: .light))
+                // Regular rather than Light: weights below Regular are
+                // discouraged, most of all at small sizes.
+                .font(.system(size: iconSize))
                 .foregroundStyle(.secondary)
 
             VStack(spacing: 6) {

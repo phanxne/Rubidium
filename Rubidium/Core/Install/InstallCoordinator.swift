@@ -72,7 +72,19 @@ final class InstallJob: ObservableObject, Identifiable {
 
     var logText: String { logLines.joined(separator: "\n") }
 
-    fileprivate func set(stage: Stage) { self.stage = stage }
+    fileprivate func set(stage: Stage) {
+        self.stage = stage
+
+        // The one choke point every install passes through, which is what
+        // keeps a success and a failure from ever drifting onto the same
+        // pattern. An install is also the moment the user has most likely
+        // looked away, so it is the one thing here worth a tap.
+        switch stage {
+        case .handedOff: Haptics.outcome(.success)
+        case .failed:    Haptics.outcome(.error)
+        default:         break
+        }
+    }
     fileprivate func set(fraction: Double, detail: String) {
         self.fraction = fraction
         self.detail = detail

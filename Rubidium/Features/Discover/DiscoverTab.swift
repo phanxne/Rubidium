@@ -224,7 +224,7 @@ struct DiscoverTab: View {
     private var repositoriesButton: some View {
         Button { showingRepositories = true } label: {
             Image(systemName: "globe.desk")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(.primary)
                 .frame(width: 42, height: 42)
                 // A capsule of equal width and height is a circle, and it is

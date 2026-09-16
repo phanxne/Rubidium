@@ -24,6 +24,8 @@ final class Preferences: ObservableObject {
         // Read by `BackgroundStager` straight from `UserDefaults`: a launch
         // into the background has no scene and so no `Preferences` instance.
         static let backgroundStaging = "prefs.backgroundStaging"
+        // Read the same way by `Haptics`, which has no `Preferences` to reach.
+        static let haptics = "prefs.haptics"
     }
 
     /// Stops every lookup against Apple's public endpoints: genres, ratings,
@@ -85,6 +87,16 @@ final class Preferences: ObservableObject {
         }
     }
 
+    /// Whether an install that finishes taps to say so.
+    ///
+    /// Only task outcomes play one - see `Haptics` - so this is a handful of
+    /// taps a day rather than a texture over the whole interface. Switchable
+    /// because haptics should always be, and because somebody signing a batch
+    /// should be able to stop it buzzing once per app.
+    @Published var playsHaptics: Bool {
+        didSet { defaults.set(playsHaptics, forKey: Key.haptics) }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -97,5 +109,6 @@ final class Preferences: ObservableObject {
         // setting existed should not lose its original on the next signature.
         self.keepsOriginals = defaults.object(forKey: Key.keepsOriginals) as? Bool ?? true
         self.stagesInBackground = defaults.object(forKey: Key.backgroundStaging) as? Bool ?? true
+        self.playsHaptics = defaults.object(forKey: Key.haptics) as? Bool ?? true
     }
 }

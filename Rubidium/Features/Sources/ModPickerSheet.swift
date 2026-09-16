@@ -242,7 +242,7 @@ struct ModPickerSheet: View {
             }
         } label: {
             Text("Get")
-                .font(.system(size: 17, weight: .bold))
+                .font(.headline)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)

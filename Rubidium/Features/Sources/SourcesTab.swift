@@ -100,7 +100,7 @@ struct SourcesTab: View {
                     .fill(DiscoverTint.color(for: source.name, saturation: 0.5, brightness: 0.65))
                     .overlay(
                         Image(systemName: "globe.desk.fill")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.headline)
                             .foregroundStyle(.white)
                     )
             }

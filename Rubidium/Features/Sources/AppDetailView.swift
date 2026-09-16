@@ -309,13 +309,13 @@ struct AppDetailView: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(appMetadata.displayName(for: app))
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.title2.bold())
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let subtitle = subtitleOptions[safe: subtitleIndex] {
                     Text(subtitle)
-                        .font(.system(size: 15))
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -331,7 +331,8 @@ struct AppDetailView: View {
 
                     if app.isPatreonGated {
                         Text("Patreon\nOnly")
-                            .font(.system(size: 10))
+                            // 10pt sat under the 11pt iOS minimum legible size.
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
@@ -358,7 +359,7 @@ struct AppDetailView: View {
     private func storeButton(title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 17, weight: .bold))
+                .font(.headline)
                 .foregroundStyle(.white)
                 .frame(width: 74, height: 32)
                 .background(Capsule().fill(enabled ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.gray)))
@@ -500,7 +501,7 @@ struct AppDetailView: View {
             statColumn(label: "DEVELOPER",
                        value: {
                            Image(systemName: "person.crop.square")
-                               .font(.system(size: 19, weight: .regular))
+                               .font(.title3)
                        },
                        detail: { statDetail(developer) })
 
@@ -523,7 +524,7 @@ struct AppDetailView: View {
             statColumn(label: "REQUIRES",
                        value: {
                            Image(systemName: "iphone")
-                               .font(.system(size: 19, weight: .regular))
+                               .font(.title3)
                        },
                        detail: { statDetail(requirement) })
         }
@@ -531,7 +532,7 @@ struct AppDetailView: View {
 
     private func statDetail(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
@@ -553,7 +554,7 @@ struct AppDetailView: View {
     ) -> some View {
         VStack(spacing: 0) {
             Text(label)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.caption2.weight(.semibold))
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
 
@@ -580,7 +581,9 @@ struct AppDetailView: View {
         HStack(spacing: 1) {
             ForEach(0..<5, id: \.self) { index in
                 Image(systemName: starSymbol(index: index, rating: rating))
-                    .font(.system(size: 9))
+                    // 9pt sat under the 11pt iOS minimum legible size. Symbols
+                    // sized with a text style also scale with Dynamic Type.
+                    .font(.caption2)
             }
         }
         .foregroundStyle(.secondary)
