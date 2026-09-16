@@ -148,6 +148,7 @@ struct CertificateRolloverView: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected.contains(app.id) ? .isSelected : [])
     }
 
     private func subtitle(for app: InstalledApp) -> String {

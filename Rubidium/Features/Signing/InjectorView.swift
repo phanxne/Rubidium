@@ -196,6 +196,7 @@ struct InjectorView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityHint("Adds this tweak")
                 }
             }
         }

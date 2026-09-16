@@ -208,8 +208,14 @@ struct DiscoverTab: View {
                 Button { searchText = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
+                        // Without a frame the target is the glyph itself,
+                        // around 17pt - below even the 28pt absolute floor.
+                        // The glyph still draws at its own size.
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 12)
@@ -226,7 +232,9 @@ struct DiscoverTab: View {
             Image(systemName: "globe.desk")
                 .font(.headline)
                 .foregroundStyle(.primary)
-                .frame(width: 42, height: 42)
+                // 44pt is the minimum control size; the glyph inside is
+                // unchanged, only the region that answers a touch.
+                .frame(width: 44, height: 44)
                 // A capsule of equal width and height is a circle, and it is
                 // the shape the system's own glass controls take - the
                 // rounded-rectangle path reads as a squircle at this size.
@@ -234,6 +242,7 @@ struct DiscoverTab: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Repositories")
     }
 
     // MARK: Feed

@@ -85,6 +85,7 @@ struct SelectionRow: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Details")
             }
 
             Spacer(minLength: 8)
@@ -206,6 +207,7 @@ struct SelectionListView: View {
                     Image(systemName: "arrow.up.arrow.down")
                 }
                 .tint(.primary)
+                .accessibilityLabel("Sort")
             }
         }
     }

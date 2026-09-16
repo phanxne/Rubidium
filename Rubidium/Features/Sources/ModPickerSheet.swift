@@ -322,7 +322,12 @@ struct SearchField: View {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
+                        // See the same control in DiscoverTab: without a
+                        // frame the target is the glyph, around 17pt.
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Clear search")
                 .buttonStyle(.plain)
             }
         }

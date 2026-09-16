@@ -28,6 +28,7 @@ struct ShareButton: View {
         } label: {
             Image(systemName: "square.and.arrow.up")
         }
+        .accessibilityLabel("Share")
         .sheet(isPresented: $presenting) {
             ActivityView(items: [item])
         }

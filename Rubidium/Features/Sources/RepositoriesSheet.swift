@@ -48,6 +48,7 @@ struct RepositoriesSheet: View {
                         Image(systemName: "plus")
                             .font(.body.weight(.semibold))
                     }
+                    .accessibilityLabel("Add Source")
                 }
             }
             .sheet(isPresented: $addingSource) { AddSourceSheet() }

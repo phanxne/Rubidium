@@ -382,6 +382,7 @@ struct StringListEditor: View {
                     Button(action: add) {
                         Image(systemName: "plus.circle.fill")
                     }
+                    .accessibilityLabel("Add")
                     .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } footer: {

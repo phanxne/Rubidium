@@ -166,6 +166,7 @@ struct SignSheet: View {
                         } label: {
                             Image(systemName: "square.and.arrow.up")
                         }
+                        .accessibilityLabel("Share")
                     }
                 }
             }

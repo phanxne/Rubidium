@@ -147,6 +147,12 @@ struct AppearanceView: View {
                     Circle()
                         .fill(colorScheme == .dark ? preset.dark : preset.light)
                         .frame(width: 40, height: 40)
+                        // The swatch draws at 40pt and the selection ring at
+                        // 48, so the target changed size depending on whether
+                        // it was already chosen - and was under 44pt in the
+                        // state you actually tap from.
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
 
                     if isSelected {
                         Circle()

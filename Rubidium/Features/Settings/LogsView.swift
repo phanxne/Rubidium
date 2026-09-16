@@ -137,6 +137,7 @@ struct LogDetailView: View {
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
+                .accessibilityLabel("Share")
             }
         }
         .task {

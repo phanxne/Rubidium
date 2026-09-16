@@ -102,6 +102,7 @@ struct SourceDetailView: View {
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
+                    .accessibilityLabel("Refresh")
                 }
             }
         }

@@ -502,6 +502,10 @@ struct AppDetailView: View {
                        value: {
                            Image(systemName: "person.crop.square")
                                .font(.title3)
+                               // Decorative: the developer's name is in the
+                               // detail line below, and an unlabelled symbol
+                               // is read out by its own name.
+                               .accessibilityHidden(true)
                        },
                        detail: { statDetail(developer) })
 
@@ -525,6 +529,7 @@ struct AppDetailView: View {
                        value: {
                            Image(systemName: "iphone")
                                .font(.title3)
+                               .accessibilityHidden(true)
                        },
                        detail: { statDetail(requirement) })
         }
@@ -721,6 +726,9 @@ struct AppDetailView: View {
                     Image(systemName: "chevron.right")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.tertiary)
+                        // The link already announces itself; the chevron is
+                        // the visual half of that, not extra information.
+                        .accessibilityHidden(true)
                     Spacer(minLength: 0)
                 }
             }
