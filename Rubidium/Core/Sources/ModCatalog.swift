@@ -398,6 +398,15 @@ enum ModCatalog {
         }
     }
 
+    /// The first line that says anything, exactly as written. Not parsed for a
+    /// handle or a keyword: what a repository puts in a note is that
+    /// repository's habit, so it is shown to the reader rather than read.
+    static func firstLine(of note: String?) -> String? {
+        note?.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty }
+    }
+
     /// Repository names in the order `groups` returns them, without duplicates.
     static func repoNames(in groups: [ModGroup]) -> [String] {
         var seen: Set<String> = []

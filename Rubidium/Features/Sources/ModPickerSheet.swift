@@ -6,10 +6,9 @@
 //
 //  One bundle identifier is routinely dozens of distinct mods across several
 //  repositories, not one canonical build, so Get cannot simply download the row
-//  the user happened to be looking at. This makes the choice explicit -
-//  source, then mod, then version - and each of those lists carries its own
-//  search, because a source with four hundred builds of Instagram is a list
-//  nobody scrolls.
+//  the user happened to be looking at. This makes the choice explicit - source,
+//  then build - and the build list carries its own search, because a source
+//  with four hundred builds of Instagram is a list nobody scrolls.
 //
 //  Built from system controls throughout - an inset-grouped `List` of
 //  `NavigationLink`s over `LabeledContent`, a system prominent button, the
@@ -64,28 +63,13 @@ struct ModPickerSheet: View {
                     }
 
                     NavigationLink {
-                        SelectionListView(title: "Modification",
-                                          options: modOptions,
-                                          selection: modKey) { key in
-                            modKey = key
-                            build = currentGroup?.defaultBuild
+                        BuildListView(choices: buildChoices,
+                                      selection: build?.id) { choice in
+                            modKey = choice.modKey
+                            build = choice.build
                         }
                     } label: {
-                        PickerRowLabel(title: "Modification",
-                                       value: currentGroup?.name ?? "-")
-                    }
-
-                    NavigationLink {
-                        SelectionListView(title: "Version",
-                                          options: versionOptions,
-                                          selection: build?.id,
-                                          showsIcons: false,
-                                          sorts: versionSorts) { id in
-                            build = currentGroup?.builds.first { $0.id == id }
-                        }
-                    } label: {
-                        PickerRowLabel(title: "Version",
-                                       value: build?.displayVersion ?? "-")
+                        PickerRowLabel(title: "Build", value: buildSummary)
                     }
                 } footer: {
                     inspectionFooter
@@ -139,71 +123,49 @@ struct ModPickerSheet: View {
         }
     }
 
-    /// Each mod is its own listing in the source, so each one carries its own
-    /// artwork - which is how a re-iconned build is told apart from the stock
-    /// one, where the source bothered to publish a distinct icon.
-    private var modOptions: [SelectionOption] {
-        currentGroups.map { group in
-            let count = group.builds.count == 1 ? "1 build" : "\(group.builds.count) builds"
-            return SelectionOption(id: group.key,
-                                   name: group.name,
-                                   detail: group.contentsRead ? count : "\(count) · contents not read",
-                                   iconURL: group.latest?.listing.app.iconURL,
-                                   // The label names a few; this names them all.
-                                   info: group.tweaks.isEmpty ? nil : Self.tweakList(group.tweaks))
-        }
-    }
-
-    /// No artwork here: every one of these is the same app, so an icon column
-    /// would be one picture repeated the length of the list.
-    private var versionOptions: [SelectionOption] {
-        (currentGroup?.builds ?? []).map { build in
-            let compatible = build.version.isCompatibleWithCurrentDevice
-            return SelectionOption(id: build.id,
-                                   name: build.displayVersion,
-                                   detail: facts(of: build, compatible: compatible),
-                                   detailIsWarning: !compatible,
-                                   info: build.version.localizedDescription)
-        }
-    }
-
-    /// The orderings offered on the version list, newest build first by
-    /// default.
+    /// Every build in the chosen source, labelled with what is known about it.
     ///
-    /// Version numbers are compared with `.numeric` rather than as plain
-    /// strings, which is the difference between 10.2 sorting above 9.8 and
-    /// below it.
-    private var versionSorts: [SelectionSort] {
-        let dates = Dictionary((currentGroup?.builds ?? []).map { ($0.id, $0.date) },
-                               uniquingKeysWith: { first, _ in first })
+    /// Where a build's contents have been read it is labelled by the libraries
+    /// it adds. Where they have not, it is labelled by the first line of its
+    /// note exactly as written - not parsed, because what a repository puts
+    /// there is that repository's habit - falling back to the listing's name.
+    private var buildChoices: [BuildChoice] {
+        currentGroups.flatMap { group in
+            group.builds.map { build in
+                let compatible = build.version.isCompatibleWithCurrentDevice
+                let note = build.version.localizedDescription?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        func byVersion(ascending: Bool) -> (SelectionOption, SelectionOption) -> Bool {
-            { lhs, rhs in
-                let order = lhs.name.compare(rhs.name, options: .numeric)
-                return ascending ? order == .orderedAscending : order == .orderedDescending
+                let label = group.contentsRead
+                    ? group.name
+                    : ModCatalog.firstLine(of: note) ?? build.listing.app.name
+
+                // The note says what the publisher chose to say; the libraries
+                // are what is actually in the file. Both, when both exist.
+                let info = [note.flatMap { $0.isEmpty ? nil : $0 },
+                            group.tweaks.isEmpty ? nil : Self.tweakList(group.tweaks)]
+                    .compactMap { $0 }
+                    .joined(separator: "\n\n")
+
+                return BuildChoice(build: build,
+                                   modKey: group.key,
+                                   label: label,
+                                   detail: facts(of: build,
+                                                 compatible: compatible,
+                                                 contentsRead: group.contentsRead),
+                                   isCompatible: compatible,
+                                   info: info.isEmpty ? nil : info)
             }
         }
+    }
 
-        func byDate(newestFirst: Bool) -> (SelectionOption, SelectionOption) -> Bool {
-            { lhs, rhs in
-                // Builds the source never dated sort to the end either way,
-                // rather than pretending to be the oldest ones.
-                guard let left = dates[lhs.id] ?? nil else { return false }
-                guard let right = dates[rhs.id] ?? nil else { return true }
-                return newestFirst ? left > right : left < right
-            }
-        }
-
-        return [
-            SelectionSort(id: "version-desc", name: "Version: High to Low",
-                          areInIncreasingOrder: byVersion(ascending: false)),
-            SelectionSort(id: "version-asc", name: "Version: Low to High",
-                          areInIncreasingOrder: byVersion(ascending: true)),
-            SelectionSort(id: "date-desc", name: "Date: Newest First",
-                          areInIncreasingOrder: byDate(newestFirst: true)),
-            SelectionSort(id: "date-asc", name: "Date: Oldest First",
-                          areInIncreasingOrder: byDate(newestFirst: false)),
-        ]
+    /// "21.40.5 · YTKACE" - the version, and what the build is.
+    private var buildSummary: String {
+        guard let build else { return "-" }
+        let label = currentGroup.map {
+            $0.contentsRead ? $0.name : ModCatalog.firstLine(of: build.version.localizedDescription)
+        } ?? nil
+        return [build.displayVersion, label].compactMap { $0 }.joined(separator: " · ")
     }
 
     // MARK: Get
@@ -316,7 +278,7 @@ struct ModPickerSheet: View {
 
     /// What a person can see about a build without trusting its name: how big,
     /// how old, and whether it is one of several identical uploads.
-    private func facts(of build: ModBuild, compatible: Bool) -> String {
+    private func facts(of build: ModBuild, compatible: Bool, contentsRead: Bool) -> String {
         var parts: [String] = []
         if !compatible { parts.append("Not compatible") }
         parts.append(build.version.formattedSize)
@@ -325,6 +287,7 @@ struct ModPickerSheet: View {
         }
         let copies = build.duplicateIDs.count
         if copies > 0 { parts.append("\(copies + 1) identical uploads") }
+        if !contentsRead { parts.append("contents not read") }
         return parts.joined(separator: " · ")
     }
 
@@ -341,8 +304,8 @@ struct ModPickerSheet: View {
 
         case .finished(let unreadable) where unreadable > 0:
             Text("\(unreadable) \(unreadable == 1 ? "build" : "builds") could not be read, "
-               + "usually because the host does not allow partial downloads. They are grouped "
-               + "by name and marked as such.")
+               + "usually because the host does not allow partial downloads. They are listed "
+               + "by their own notes and marked as such.")
 
         default:
             EmptyView()

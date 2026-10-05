@@ -229,7 +229,7 @@ struct ReleaseNotes: Identifiable {
     var id: String { title + body }
 }
 
-private struct ReleaseNotesSheet: View {
+struct ReleaseNotesSheet: View {
 
     let notes: ReleaseNotes
     @Environment(\.dismiss) private var dismiss
