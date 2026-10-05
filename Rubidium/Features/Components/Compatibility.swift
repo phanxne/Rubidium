@@ -80,19 +80,48 @@ extension View {
                 // the medium detent cannot be reached at all without first
                 // pulling the sheet to full height.
                 .presentationContentInteraction(.scrolls)
-                // One background at every detent.
-                //
-                // The system picks its own per detent - translucent at medium,
-                // opaque once the sheet reaches full height - and swaps
-                // between them with no transition, so dragging the sheet up
-                // flipped it from clear glass to flat grey in one frame.
-                // Naming a background pins it for both.
-                .presentationBackground(.ultraThinMaterial)
         } else if #available(iOS 16.0, *) {
             self.presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         } else {
             self
+        }
+    }
+
+    /// The system's prominent button: Liquid Glass on iOS 26, a filled capsule
+    /// before it.
+    ///
+    /// A system style rather than a hand-drawn capsule so the press state,
+    /// the disabled look, Dynamic Type, Increase Contrast and the tint all
+    /// come from the OS. `borderedProminent` is iOS 15, so this has no
+    /// fallback problem.
+    @ViewBuilder
+    func prominentCapsuleButton() -> some View {
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glassProminent)
+                .controlSize(.large)
+        } else {
+            self.buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+        }
+    }
+
+    /// The system search field, at the bottom on iOS 26 and under the
+    /// navigation bar before it.
+    ///
+    /// iOS 26 puts search at the bottom of the screen on iPhone, as Settings
+    /// does. Earlier releases only have it in the navigation bar, and `.always`
+    /// keeps it from collapsing away inside a half-height sheet.
+    @ViewBuilder
+    func systemSearch(text: Binding<String>) -> some View {
+        if #available(iOS 26.0, *) {
+            self.searchable(text: text, prompt: "Search")
+                .toolbar { DefaultToolbarItem(kind: .search, placement: .bottomBar) }
+        } else {
+            self.searchable(text: text,
+                            placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: "Search")
         }
     }
 

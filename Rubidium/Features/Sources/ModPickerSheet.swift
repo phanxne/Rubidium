@@ -11,6 +11,13 @@
 //  search, because a source with four hundred builds of Instagram is a list
 //  nobody scrolls.
 //
+//  Built from system controls throughout - an inset-grouped `List` of
+//  `NavigationLink`s over `LabeledContent`, a system prominent button, the
+//  system's own sheet material - so it picks up Liquid Glass, Dynamic Type,
+//  Increase Contrast and the press states from the OS rather than imitating
+//  them. The pieces that need an OS newer than the iOS 15 floor fall back to
+//  the closest thing that exists there.
+//
 
 import SwiftUI
 
@@ -38,17 +45,54 @@ struct ModPickerSheet: View {
 
     var body: some View {
         NavStack {
-            VStack(spacing: 0) {
-                pickerList
-                getButton
+            List {
+                Section {
+                    NavigationLink {
+                        SelectionListView(title: "Source",
+                                          options: sourceOptions,
+                                          selection: repoName) { name in
+                            repoName = name
+                            selectFirstMod()
+                        }
+                    } label: {
+                        PickerRowLabel(title: "Source", value: repoName)
+                    }
+
+                    NavigationLink {
+                        SelectionListView(title: "Modification",
+                                          options: modOptions,
+                                          selection: modKey) { key in
+                            modKey = key
+                            build = currentGroup?.defaultBuild
+                        }
+                    } label: {
+                        PickerRowLabel(title: "Modification",
+                                       value: currentGroup?.name ?? "-")
+                    }
+
+                    NavigationLink {
+                        SelectionListView(title: "Version",
+                                          options: versionOptions,
+                                          selection: build?.id,
+                                          showsIcons: false,
+                                          sorts: versionSorts) { id in
+                            build = currentGroup?.builds.first { $0.id == id }
+                        }
+                    } label: {
+                        PickerRowLabel(title: "Version",
+                                       value: build?.displayVersion ?? "-")
+                    }
+                }
             }
+            .listStyle(.insetGrouped)
+            .safeAreaInset(edge: .bottom) { getButton }
             .navigationTitle("Configuration")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     // Ink, not accent: the accent is red, and a sheet whose
                     // whole job is a three-step choice reads as a warning when
-                    // its only coloured text is a red Cancel. The Get pill
+                    // its only coloured text is a red Cancel. The Get button
                     // carries the colour here.
                     Button("Cancel") { dismiss() }
                         .tint(.primary)
@@ -67,72 +111,6 @@ struct ModPickerSheet: View {
 
     private var currentGroup: ModGroup? {
         currentGroups.first { $0.key == modKey }
-    }
-
-    /// The three choices, in one glass card.
-    ///
-    /// Not a `List`. An inset-grouped list paints two opaque backgrounds - one
-    /// for the list, one for each row - and on a glass sheet that reads as a
-    /// grey slab dropped onto clear glass. It also brings a scroll view that
-    /// three rows never need, which on a sheet is worse than useless: a drag
-    /// on it resizes the sheet.
-    private var pickerList: some View {
-        VStack(spacing: 0) {
-            NavigationLink {
-                SelectionListView(title: "Source",
-                                  options: sourceOptions,
-                                  selection: repoName) { name in
-                    repoName = name
-                    selectFirstMod()
-                }
-            } label: {
-                pickerRow(label: "Source", value: repoName)
-            }
-            .buttonStyle(.plain)
-
-            rowDivider
-
-            NavigationLink {
-                SelectionListView(title: "Modification",
-                                  options: modOptions,
-                                  selection: modKey) { key in
-                    modKey = key
-                    build = currentGroup?.defaultBuild
-                }
-            } label: {
-                pickerRow(label: "Modification", value: currentGroup?.name ?? "-")
-            }
-            .buttonStyle(.plain)
-
-            rowDivider
-
-            NavigationLink {
-                SelectionListView(title: "Version",
-                                  options: versionOptions,
-                                  selection: build?.id,
-                                  showsIcons: false,
-                                  sorts: versionSorts) { id in
-                    build = currentGroup?.builds.first { $0.id == id }
-                }
-            } label: {
-                pickerRow(label: "Version",
-                          value: build?.displayVersion ?? "-")
-            }
-            .buttonStyle(.plain)
-        }
-        .glassBackground(cornerRadius: 16)
-        .padding(.horizontal, 16)
-        .padding(.top, 12)
-        .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    /// Hairline, inset to the text rather than run edge to edge - a full-width
-    /// rule inside a rounded card cuts the card in half.
-    private var rowDivider: some View {
-        Rectangle()
-            .fill(Color.primary.opacity(0.08))
-            .frame(height: 1)
-            .padding(.leading, 16)
     }
 
     // MARK: Options
@@ -210,25 +188,6 @@ struct ModPickerSheet: View {
         ]
     }
 
-    private func pickerRow(label: String, value: String) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .foregroundStyle(.primary)
-            Spacer(minLength: 8)
-            Text(value)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .font(.body)
-        .padding(.horizontal, 16)
-        .frame(height: 50)
-        .contentShape(Rectangle())
-    }
-
     // MARK: Get
 
     private var getButton: some View {
@@ -242,18 +201,13 @@ struct ModPickerSheet: View {
             }
         } label: {
             Text("Get")
-                .font(.headline)
-                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(Capsule().fill(build == nil
-                                           ? AnyShapeStyle(Color.gray)
-                                           : AnyShapeStyle(.tint)))
         }
-        .buttonStyle(.plain)
+        .prominentCapsuleButton()
         .disabled(build == nil)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .modifier(BottomBarBackground())
     }
 
     // MARK: Loading
@@ -295,6 +249,46 @@ struct ModPickerSheet: View {
     private func selectFirstMod() {
         modKey = currentGroups.first?.key ?? ""
         build = currentGroup?.defaultBuild
+    }
+}
+
+/// One of the sheet's three choices: a name on the left, the current value on
+/// the right in the secondary colour.
+///
+/// `LabeledContent` is exactly that and is iOS 16. Below it the same layout is
+/// drawn by hand, which is the only reason this wrapper exists.
+private struct PickerRowLabel: View {
+
+    let title: String
+    let value: String
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            LabeledContent(title, value: value)
+        } else {
+            HStack {
+                Text(title)
+                Spacer(minLength: 8)
+                Text(value)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// The system bar material behind the Get button, before iOS 26.
+///
+/// On iOS 26 the button is Liquid Glass and floats over the list by itself;
+/// earlier releases need something behind it or list rows show through.
+private struct BottomBarBackground: ViewModifier {
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+        } else {
+            content.background(.bar)
+        }
     }
 }
 

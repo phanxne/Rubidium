@@ -30,6 +30,12 @@ struct SelectionOption: Identifiable, Hashable {
 }
 
 /// A row's worth of one option.
+///
+/// A real `Button`, so VoiceOver announces it as one and the system draws its
+/// press state. Where the option has release notes, the info button is its
+/// sibling rather than nested inside it: two buttons in one List row fire
+/// together on iOS 15 unless each has an explicit style, and a button inside a
+/// button is not a layout the system supports.
 struct SelectionRow: View {
 
     let option: SelectionOption
@@ -38,69 +44,68 @@ struct SelectionRow: View {
     /// any - version numbers all belong to the same app, so an icon column
     /// there is the same picture repeated down the screen.
     var showsIcon = true
+    let onSelect: () -> Void
     /// Presents this option's release notes. Nil where there are none.
     var onInfo: (() -> Void)?
 
-    /// Big enough to read the artwork, small enough that ten rows still fit
-    /// in a half-height sheet.
-    static let height: CGFloat = 56
     static let iconSize: CGFloat = 36
 
-    /// How far the checkmark sits in from the row's trailing edge. Enough to
-    /// clear the scroll indicator's track and no more - further in than this
-    /// and it stops reading as the right-hand edge of the row at all.
-    private static let checkmarkInset: CGFloat = 4
-
     var body: some View {
-        HStack(spacing: 12) {
-            if showsIcon {
-                RemoteAppIconView(url: option.iconURL, size: Self.iconSize)
-            }
-
-            VStack(alignment: .leading, spacing: 2) {
-                // Body, not a title. These rows are one line of a list the
-                // reader scans, not headings - and at title size a mod name
-                // long enough to matter truncates before it has said which
-                // mod it is.
-                Text(option.name)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                if let detail = option.detail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(option.detailIsWarning
-                                         ? AnyShapeStyle(Color.orange)
-                                         : AnyShapeStyle(.secondary))
-                        .lineLimit(1)
-                }
-            }
-
-            if let onInfo {
-                // A real Button, while the row itself selects through a tap
-                // gesture: two Buttons in one List row both fire on iOS 15.
+        if let onInfo {
+            HStack(spacing: 12) {
+                selectButton
+                    .buttonStyle(.plain)
                 Button(action: onInfo) {
                     Image(systemName: "info.circle")
-                        .font(.body)
                         .foregroundStyle(.secondary)
+                        // A symbol drawn by the list's own metrics would be
+                        // the glyph alone, well under the 44pt minimum.
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Details")
+                .accessibilityLabel("Release notes")
             }
-
-            Spacer(minLength: 8)
-
-            // Reserved whether or not it is drawn, so selecting a row does not
-            // shift the one above it.
-            Image(systemName: "checkmark")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.primary)
-                .opacity(isSelected ? 1 : 0)
-                .frame(width: 18)
-                .padding(.trailing, Self.checkmarkInset)
+        } else {
+            // The only button in the row, so the default style is safe - and
+            // is what gives the row the system's own highlight when pressed.
+            selectButton
         }
-        .frame(height: Self.height)
-        .contentShape(Rectangle())
+    }
+
+    private var selectButton: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 12) {
+                if showsIcon {
+                    RemoteAppIconView(url: option.iconURL, size: Self.iconSize)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(option.name)
+                        .foregroundStyle(.primary)
+                    if let detail = option.detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(option.detailIsWarning
+                                             ? AnyShapeStyle(Color.orange)
+                                             : AnyShapeStyle(.secondary))
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                // Drawn only when selected: unlike a fixed-height row there is
+                // no neighbour to shift, so no space needs reserving.
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -115,15 +120,16 @@ struct SelectionSort: Identifiable {
     let areInIncreasingOrder: (SelectionOption, SelectionOption) -> Bool
 }
 
-/// A list of options with a search field floating over its bottom edge.
+/// A list of options with the system's search field.
+///
+/// The prompt is always "Search": naming the column instead - "Mod",
+/// "Version" - reads as a label for what is in the field rather than what it
+/// does.
 struct SelectionListView: View {
 
     let title: String
     let options: [SelectionOption]
     let selection: String?
-    /// Always "Search". Naming the column instead - "Mod", "Version" - reads
-    /// as a label for what is in the field rather than what it does.
-    private let searchPrompt = "Search"
     /// See `SelectionRow.showsIcon`.
     var showsIcons = true
     /// Orderings offered from the navigation bar. Empty hides the button, and
@@ -154,37 +160,27 @@ struct SelectionListView: View {
             SelectionRow(option: option,
                          isSelected: option.id == selection,
                          showsIcon: showsIcons,
+                         onSelect: {
+                             onSelect(option.id)
+                             dismiss()
+                         },
                          onInfo: option.info.map { notes in
                              { showingInfo = ReleaseNotes(title: option.name, body: notes) }
                          })
-                .onTapGesture {
-                    onSelect(option.id)
-                    dismiss()
-                }
-                // Zeroed vertically: a List pads every row on top of whatever
-                // height it is given, so the 56pt above came out at 82.
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                // Both backgrounds off, so the sheet's own glass is what these
-                // rows sit on. A list inside a glass sheet otherwise paints a
-                // flat grey over it.
-                .listRowBackground(Color.clear)
-                .hiddenRowSeparator()
+                // The info button is a 44pt target, and a List adds its own
+                // vertical padding on top of whatever height a row has - so
+                // rows with one came out near 74pt against 44pt for rows
+                // without. Zeroing the padding lets the button set the height.
+                .listRowInsets(option.info == nil
+                               ? nil
+                               : EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         }
-        .listStyle(.plain)
-        .clearListBackground()
+        .listStyle(.insetGrouped)
         .hiddenScrollIndicators()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { sortButton }
-        // Pinned rather than scrolling with the list: the thing a long list
-        // needs most is the field that shortens it, and a field that scrolls
-        // away is gone exactly when it is wanted. It sits on the bottom edge,
-        // where Settings puts its own, rather than floating clear of it.
-        .safeAreaInset(edge: .bottom) {
-            SearchField(text: $query, prompt: searchPrompt, floating: true)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 4)
-        }
+        .systemSearch(text: $query)
         .sheet(item: $showingInfo) { notes in
             ReleaseNotesSheet(notes: notes)
         }
