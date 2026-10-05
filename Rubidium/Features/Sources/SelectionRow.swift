@@ -54,7 +54,6 @@ struct SelectionRow: View {
         if let onInfo {
             HStack(spacing: 12) {
                 selectButton
-                    .buttonStyle(.plain)
                 Button(action: onInfo) {
                     Image(systemName: "info.circle")
                         .foregroundStyle(.secondary)
@@ -67,8 +66,6 @@ struct SelectionRow: View {
                 .accessibilityLabel("Details")
             }
         } else {
-            // The only button in the row, so the default style is safe - and
-            // is what gives the row the system's own highlight when pressed.
             selectButton
         }
     }
@@ -107,6 +104,13 @@ struct SelectionRow: View {
             }
             .contentShape(Rectangle())
         }
+        // Plain, in every row. The default style in a List tints the whole
+        // label with the accent colour, which turned every row without an info
+        // button red - a list of versions in the accent, unreadable on the
+        // sheet's glass - and is not what a selection row looks like anywhere
+        // else in the system. Explicit foreground styles on the text do not
+        // win against it.
+        .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
