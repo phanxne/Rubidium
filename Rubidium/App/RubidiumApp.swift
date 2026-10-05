@@ -59,10 +59,6 @@ struct RubidiumApp: App {
         // can be gigabytes. Clear those before doing anything else.
         Paths.purgeStaleScratchDirectories()
 
-        // Starts the network monitor now, so by the time a Get sheet wants to
-        // read builds it already knows whether the connection is metered.
-        Task { @MainActor in _ = BuildInspector.shared }
-
         // SwiftUI has no modifier for the selected segment's title colour, and
         // the system default is the label colour, which reads as low contrast
         // against a tinted selection. UISegmentedControl's appearance proxy is

@@ -7,8 +7,9 @@
 //  One bundle identifier is routinely dozens of distinct mods across several
 //  repositories, not one canonical build, so Get cannot simply download the row
 //  the user happened to be looking at. This makes the choice explicit - source,
-//  then build - and the build list carries its own search, because a source
-//  with four hundred builds of Instagram is a list nobody scrolls.
+//  then version, then which of that version's builds - and each of those lists
+//  carries its own search, because a source with four hundred builds of
+//  Instagram is a list nobody scrolls.
 //
 //  Built from system controls throughout - an inset-grouped `List` of
 //  `NavigationLink`s over `LabeledContent`, a system prominent button, the
@@ -33,17 +34,9 @@ struct ModPickerSheet: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var installChoices: InstallChoiceStore
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var inspector = BuildInspector.shared
 
-    /// Every listing of this app, kept so the groups can be rebuilt as the
-    /// contents of builds are read.
-    @State private var listings: [BrowseApp] = []
-    @State private var groups: [ModGroup] = []
+    @State private var allBuilds: [ModBuild] = []
     @State private var repoName = ""
-    /// `ModGroup.key`, not its display name: two mods can print the same
-    /// label, and a mod's label moves when its newest build spells itself
-    /// differently.
-    @State private var modKey = ""
     @State private var build: ModBuild?
 
     var body: some View {
@@ -55,27 +48,37 @@ struct ModPickerSheet: View {
                                           options: sourceOptions,
                                           selection: repoName) { name in
                             repoName = name
-                            selectFirstMod()
-                            startReading()
+                            build = ModCatalog.defaultBuild(in: sourceBuilds)
                         }
                     } label: {
                         PickerRowLabel(title: "Source", value: repoName)
                     }
 
                     NavigationLink {
-                        BuildListView(choices: buildChoices,
-                                      selection: build?.id) { choice in
-                            modKey = choice.modKey
-                            build = choice.build
+                        SelectionListView(title: "Version",
+                                          options: versionOptions,
+                                          selection: build?.displayVersion,
+                                          showsIcons: false,
+                                          sorts: versionSorts) { version in
+                            build = ModCatalog.defaultBuild(
+                                in: sourceBuilds.filter { $0.displayVersion == version })
                         }
                     } label: {
-                        PickerRowLabel(title: "Build", value: buildSummary)
+                        PickerRowLabel(title: "Version",
+                                       value: build?.displayVersion ?? "-")
                     }
-                } footer: {
-                    inspectionFooter
-                }
 
-                pausedSection
+                    NavigationLink {
+                        SelectionListView(title: "Builds",
+                                          options: buildOptions,
+                                          selection: build?.id,
+                                          showsIcons: false) { id in
+                            build = versionBuilds.first { $0.id == id }
+                        }
+                    } label: {
+                        PickerRowLabel(title: "Builds", value: buildSummary)
+                    }
+                }
             }
             .listStyle(.insetGrouped)
             .safeAreaInset(edge: .bottom) { getButton }
@@ -94,78 +97,126 @@ struct ModPickerSheet: View {
         }
         .expandableDetents()
         .onAppear(perform: load)
-        // On the container, not the list: the list's own onDisappear fires
-        // when a choice is pushed, which would stop the reading the moment
-        // somebody opened the Source screen.
-        .onDisappear { inspector.cancel() }
-        .onChange(of: inspector.fingerprints) { _ in regroup() }
     }
 
     // MARK: Picking
 
-    private var currentGroups: [ModGroup] {
-        groups.filter { $0.repoName == repoName }
+    /// Every build in the chosen source.
+    private var sourceBuilds: [ModBuild] {
+        allBuilds.filter { $0.listing.sourceName == repoName }
     }
 
-    private var currentGroup: ModGroup? {
-        currentGroups.first { $0.key == modKey }
+    /// The chosen source's builds of the chosen version.
+    private var versionBuilds: [ModBuild] {
+        guard let version = build?.displayVersion else { return [] }
+        return sourceBuilds.filter { $0.displayVersion == version }
     }
 
     // MARK: Options
 
-    /// Icons come off the stored source, which is the only place that has them
-    /// - a mod group knows its source only by name.
+    /// Icons come off the stored source, which is the only place that has them.
     private var sourceOptions: [SelectionOption] {
         let icons = Dictionary(sources.sources.map { ($0.name, $0.iconURL) },
                                uniquingKeysWith: { first, _ in first })
-        return ModCatalog.repoNames(in: groups).map { name in
+        return ModCatalog.repoNames(in: allBuilds).map { name in
             SelectionOption(id: name, name: name, iconURL: icons[name] ?? nil)
         }
     }
 
-    /// Every build in the chosen source, labelled with what is known about it.
+    /// One row per distinct version, with how many builds claim it.
     ///
-    /// Where a build's contents have been read it is labelled by the libraries
-    /// it adds. Where they have not, it is labelled by the first line of its
-    /// note exactly as written - not parsed, because what a repository puts
-    /// there is that repository's habit - falling back to the listing's name.
-    private var buildChoices: [BuildChoice] {
-        currentGroups.flatMap { group in
-            group.builds.map { build in
-                let compatible = build.version.isCompatibleWithCurrentDevice
-                let note = build.version.localizedDescription?
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-
-                let label = group.contentsRead
-                    ? group.name
-                    : ModCatalog.firstLine(of: note) ?? build.listing.app.name
-
-                // The note says what the publisher chose to say; the libraries
-                // are what is actually in the file. Both, when both exist.
-                let info = [note.flatMap { $0.isEmpty ? nil : $0 },
-                            group.tweaks.isEmpty ? nil : Self.tweakList(group.tweaks)]
-                    .compactMap { $0 }
-                    .joined(separator: "\n\n")
-
-                return BuildChoice(build: build,
-                                   modKey: group.key,
-                                   label: label,
-                                   detail: facts(of: build,
-                                                 compatible: compatible,
-                                                 contentsRead: group.contentsRead),
-                                   isCompatible: compatible,
-                                   info: info.isEmpty ? nil : info)
-            }
+    /// No artwork: every one of these is the same app, so an icon column would
+    /// be one picture repeated the length of the list.
+    private var versionOptions: [SelectionOption] {
+        Dictionary(grouping: sourceBuilds, by: \.displayVersion).map { version, builds in
+            let count = builds.count == 1 ? "1 build" : "\(builds.count) builds"
+            let runnable = builds.contains(where: \.isCompatible)
+            return SelectionOption(id: version,
+                                   name: version,
+                                   detail: runnable ? count : "Not compatible",
+                                   detailIsWarning: !runnable)
         }
     }
 
-    /// "21.40.5 · YTKACE" - the version, and what the build is.
+    /// The orderings offered on the version list, highest first by default.
+    private var versionSorts: [SelectionSort] {
+        let newest = Dictionary(grouping: sourceBuilds, by: \.displayVersion)
+            .mapValues { $0.compactMap(\.date).max() }
+
+        func byVersion(ascending: Bool) -> (SelectionOption, SelectionOption) -> Bool {
+            { lhs, rhs in
+                let order = lhs.name.compare(rhs.name, options: .numeric)
+                return ascending ? order == .orderedAscending : order == .orderedDescending
+            }
+        }
+
+        func byDate(newestFirst: Bool) -> (SelectionOption, SelectionOption) -> Bool {
+            { lhs, rhs in
+                // Versions the source never dated sort to the end either way,
+                // rather than pretending to be the oldest ones.
+                guard let left = newest[lhs.id] ?? nil else { return false }
+                guard let right = newest[rhs.id] ?? nil else { return true }
+                return newestFirst ? left > right : left < right
+            }
+        }
+
+        return [
+            SelectionSort(id: "version-desc", name: "Version: High to Low",
+                          areInIncreasingOrder: byVersion(ascending: false)),
+            SelectionSort(id: "version-asc", name: "Version: Low to High",
+                          areInIncreasingOrder: byVersion(ascending: true)),
+            SelectionSort(id: "date-desc", name: "Date: Newest First",
+                          areInIncreasingOrder: byDate(newestFirst: true)),
+            SelectionSort(id: "date-asc", name: "Date: Oldest First",
+                          areInIncreasingOrder: byDate(newestFirst: false)),
+        ]
+    }
+
+    /// Every build of the chosen version, newest upload first.
+    ///
+    /// A build is named by the first line of its note as the publisher wrote
+    /// it, falling back to the listing's name. It is shown, not interpreted:
+    /// what a repository puts in a note is that repository's habit.
+    private var buildOptions: [SelectionOption] {
+        versionBuilds
+            .sorted { lhs, rhs in
+                if lhs.date != rhs.date {
+                    guard let left = lhs.date else { return false }
+                    guard let right = rhs.date else { return true }
+                    return left > right
+                }
+                return label(of: lhs).localizedCaseInsensitiveCompare(label(of: rhs)) == .orderedAscending
+            }
+            .map { build in
+                SelectionOption(id: build.id,
+                                name: label(of: build),
+                                detail: facts(of: build),
+                                detailIsWarning: !build.isCompatible,
+                                info: build.version.localizedDescription)
+            }
+    }
+
+    private func label(of build: ModBuild) -> String {
+        ModCatalog.firstLine(of: build.version.localizedDescription) ?? build.listing.app.name
+    }
+
+    /// How many builds there are, or which one is chosen when there is only
+    /// the choice of one.
     private var buildSummary: String {
+        let count = versionBuilds.count
         guard let build else { return "-" }
-        let label = currentGroup.map {
-            $0.contentsRead ? $0.name : ModCatalog.firstLine(of: build.version.localizedDescription)
-        } ?? nil
-        return [build.displayVersion, label].compactMap { $0 }.joined(separator: " · ")
+        return count > 1 ? "\(count) builds" : label(of: build)
+    }
+
+    /// What a person can see about a build without trusting its name.
+    private func facts(of build: ModBuild) -> String {
+        var parts: [String] = []
+        if !build.isCompatible { parts.append("Not compatible") }
+        parts.append(build.version.formattedSize)
+        if let date = build.date {
+            parts.append(date.formatted(date: .abbreviated, time: .omitted))
+        }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: Get
@@ -174,8 +225,7 @@ struct ModPickerSheet: View {
         Button {
             if let build {
                 installChoices.remember(bundleIdentifier: bundleIdentifier,
-                                        sourceName: build.listing.sourceName,
-                                        modKey: modKey)
+                                        sourceName: build.listing.sourceName)
                 onGet(build.listing, build.version)
                 dismiss()
             }
@@ -193,134 +243,30 @@ struct ModPickerSheet: View {
     // MARK: Loading
 
     private func load() {
-        guard groups.isEmpty else { return }
-        listings = sources.builds(forBundleIdentifier: bundleIdentifier)
-        groups = ModCatalog.groups(for: listings, fingerprints: inspector.fingerprints)
+        guard allBuilds.isEmpty else { return }
+        allBuilds = ModCatalog.builds(from: sources.builds(forBundleIdentifier: bundleIdentifier))
 
-        // What they picked last time wins, where that mod still exists. The
-        // sheet still opens and the choice is still theirs to change - this
-        // only decides what it opens on, and the last answer to this exact
-        // question is a better guess than the row they happened to tap.
+        // What they picked last time wins, where that source still carries the
+        // app. The sheet still opens and the choice is still theirs to change -
+        // this only decides what it opens on.
         if let remembered = installChoices.choice(forBundleIdentifier: bundleIdentifier),
-           let build = remembered.resolve(in: groups) {
+           allBuilds.contains(where: { $0.listing.sourceName == remembered.sourceName }) {
             repoName = remembered.sourceName
-            modKey = remembered.modKey
-            self.build = build
-            startReading()
+            build = ModCatalog.defaultBuild(in: sourceBuilds)
             return
         }
 
         // Otherwise open on the listing the user tapped, so the sheet confirms
         // the choice they already made rather than silently substituting
         // another build.
-        if let preferred, groups.contains(where: { $0.repoName == preferred.sourceName }) {
+        if let preferred, allBuilds.contains(where: { $0.listing.sourceName == preferred.sourceName }) {
             repoName = preferred.sourceName
+            build = sourceBuilds.filter { $0.listing.rowID == preferred.rowID }
+                .sorted(by: ModCatalog.isNewer).first
+                ?? ModCatalog.defaultBuild(in: sourceBuilds)
         } else {
-            repoName = groups.first?.repoName ?? ""
-        }
-
-        let preferredKey = preferred.flatMap { listing in
-            currentGroups.first {
-                $0.builds.contains { $0.listing.rowID == listing.rowID }
-            }?.key
-        }
-        modKey = preferredKey ?? currentGroups.first?.key ?? ""
-        build = currentGroup?.defaultBuild
-        startReading()
-    }
-
-    private func selectFirstMod() {
-        modKey = currentGroups.first?.key ?? ""
-        build = currentGroup?.defaultBuild
-    }
-
-    // MARK: Reading builds
-
-    /// Asks for the contents of this source's builds of the app.
-    private func startReading() {
-        let targets = listings
-            .filter { $0.sourceName == repoName }
-            .flatMap { listing in
-                listing.app.versions.map {
-                    BuildInspector.Target(url: $0.downloadURL, declaredSize: $0.size)
-                }
-            }
-        inspector.inspect(targets)
-    }
-
-    /// Rebuilds the groups as contents arrive, keeping the user on the build
-    /// they had selected. Grouping changes what a mod *is* under them, so the
-    /// selection is followed by the build rather than by its old mod key - and
-    /// by any copy folded into it, since identical uploads collapse to one.
-    private func regroup() {
-        let previous = build?.id
-        let regrouped = ModCatalog.groups(for: listings, fingerprints: inspector.fingerprints)
-        groups = regrouped
-
-        guard let previous else { return }
-        let home = regrouped.first {
-            $0.repoName == repoName && $0.builds.contains { $0.answers(to: previous) }
-        }
-        if let home, let match = home.builds.first(where: { $0.answers(to: previous) }) {
-            modKey = home.key
-            build = match
-        } else {
-            selectFirstMod()
-        }
-    }
-
-    private static func tweakList(_ tweaks: [String]) -> String {
-        "Libraries these builds add to the app:\n\n"
-            + tweaks.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-                .map { "• \($0)" }
-                .joined(separator: "\n")
-    }
-
-    /// What a person can see about a build without trusting its name: how big,
-    /// how old, and whether it is one of several identical uploads.
-    private func facts(of build: ModBuild, compatible: Bool, contentsRead: Bool) -> String {
-        var parts: [String] = []
-        if !compatible { parts.append("Not compatible") }
-        parts.append(build.version.formattedSize)
-        if let date = build.date {
-            parts.append(date.formatted(date: .abbreviated, time: .omitted))
-        }
-        let copies = build.duplicateIDs.count
-        if copies > 0 { parts.append("\(copies + 1) identical uploads") }
-        if !contentsRead { parts.append("contents not read") }
-        return parts.joined(separator: " · ")
-    }
-
-    /// Under the three rows rather than in a row of its own, so it stays in
-    /// view at the half-height detent instead of sitting beneath the Get bar.
-    @ViewBuilder
-    private var inspectionFooter: some View {
-        switch inspector.state {
-        case .reading(let done, let total):
-            HStack(spacing: 8) {
-                ProgressView()
-                Text("Reading builds: \(done) of \(total)")
-            }
-
-        case .finished(let unreadable) where unreadable > 0:
-            Text("\(unreadable) \(unreadable == 1 ? "build" : "builds") could not be read, "
-               + "usually because the host does not allow partial downloads. They are listed "
-               + "by their own notes and marked as such.")
-
-        default:
-            EmptyView()
-        }
-    }
-
-    @ViewBuilder
-    private var pausedSection: some View {
-        if case .pausedOnMeteredNetwork(let builds, let bytes) = inspector.state {
-            Section {
-                Button("Read \(builds) Builds") { inspector.allowMeteredNetwork() }
-            } footer: {
-                Text("Paused so it does not use your data plan. Reading them would transfer "
-                   + "about \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)).")
-            }
+            repoName = ModCatalog.repoNames(in: allBuilds).first ?? ""
+            build = ModCatalog.defaultBuild(in: sourceBuilds)
         }
     }
 }
