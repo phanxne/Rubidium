@@ -5,18 +5,26 @@
 //  Turns a pile of listings that share a bundle identifier into the two
 //  choices a person actually makes: which mod, and which version of it.
 //
-//  A bundle identifier is not an app here. `com.burbn.instagram` carries
-//  hundreds of separately-curated builds across repositories, and the repo
-//  format has no field that says which of them belong together - every one of
-//  them is called "Instagram", published by whoever built it, carrying exactly
-//  one version each. The only thing that distinguishes them is a handle at the
-//  head of the free-text release note.
+//  A bundle identifier is not an app here. `com.google.ios.youtube` carries
+//  well over a hundred separately-built mods in one repository, nearly all of
+//  them named "YouTube", each with exactly one version. The repo format has no
+//  field that says which belong together or what any of them contains.
 //
-//  So a "mod" here is (repository, publisher handle, listing name), and its
-//  versions are the several listings that share that key. Collapsing on
-//  (repository, name) alone - which is what this replaces - merged three
-//  hundred unrelated builds into one entry and then reported that it had a
-//  single version, because each listing genuinely does.
+//  So a mod is identified by what is *in* it. A tweak is a library injected
+//  into the app, and the libraries inside an IPA are readable without
+//  downloading it (see `ZipDirectory`). Two builds that carry the same extra
+//  libraries are the same mod; builds that carry different ones are not;
+//  and two builds with the same digest are the same file.
+//
+//  Nothing in this file reads a description, a note, or a publisher's handle.
+//  Those are conventions of individual repositories - an earlier version of
+//  this parsed "Injected with X" and "@handle |", and was silently wrong on
+//  every repository that wrote its notes differently, and wrong on the one it
+//  was written for wherever the note disagreed with the file.
+//
+//  Builds whose contents have not been read - not yet, or because the host
+//  does not allow it - are grouped by their listing name alone, and are marked
+//  as unread rather than presented as identified.
 //
 
 import Foundation
@@ -26,8 +34,15 @@ struct ModBuild: Identifiable, Hashable {
 
     let listing: BrowseApp
     let version: AltAppVersion
+    /// Other builds that are byte-for-byte this one, folded into it.
+    var duplicateIDs: Set<String> = []
 
     var id: String { "\(listing.rowID.uuidString)-\(version.id)" }
+
+    /// Whether `identifier` names this build or a copy folded into it.
+    func answers(to identifier: String) -> Bool {
+        id == identifier || duplicateIDs.contains(identifier)
+    }
 
     var displayVersion: String { version.displayVersion }
     var date: Date? { version.date }
@@ -52,6 +67,11 @@ struct ModGroup: Identifiable, Hashable {
     let key: String
     /// Newest first.
     let builds: [ModBuild]
+    /// The libraries this mod adds to the app, most distinctive first. Empty
+    /// when its contents have not been read.
+    var tweaks: [String] = []
+    /// False for a group formed from listing names alone.
+    var contentsRead = false
 
     var id: String { "\(repoName)\u{0}\(key)" }
     var latest: ModBuild? { builds.first }
@@ -88,20 +108,6 @@ extension ModBuild {
 }
 
 enum ModCatalog {
-
-    /// The handle a build was published under, where its note carries one.
-    ///
-    /// Repo notes overwhelmingly take the shape "@handle | what changed", and
-    /// the handle is the only per-build identity the format offers.
-    static func publisher(from note: String?) -> String? {
-        guard let note else { return nil }
-        let head = note
-            .split(separator: "|", maxSplits: 1, omittingEmptySubsequences: true)
-            .first
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
-        guard head.hasPrefix("@"), head.count <= 40 else { return nil }
-        return head
-    }
 
     /// Separators a version number is allowed to sit between inside a name.
     private static let separators = CharacterSet(charactersIn: "_-. +")
@@ -148,43 +154,6 @@ enum ModCatalog {
             if stripped.count >= 2 { return stripped }
         }
         return name
-    }
-
-    /// What a build says was injected into it.
-    ///
-    /// The second-largest identity signal in the format after the name itself:
-    /// of 15,797 builds in the repository this was measured against, 9,100 say
-    /// "Injected with X" or its Vietnamese equivalent, and nothing read it.
-    /// That mattered most exactly where it was needed most - 105 of Instagram's
-    /// builds are called nothing but "Instagram", and the note is the only
-    /// thing distinguishing a Premium unlock from a Regram build.
-    ///
-    /// The value is usually a short tier - "Premium", "Pro", "Subscription
-    /// Unlocked" - but some publishers follow it with a paragraph, so this
-    /// takes the head clause and gives up rather than return prose.
-    static func injectedLabel(from note: String?) -> String? {
-        guard let note else { return nil }
-        let prefixes = ["injected with ", "chức năng đã thêm: "]
-        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lowered = trimmed.lowercased()
-
-        guard let prefix = prefixes.first(where: { lowered.hasPrefix($0) }) else { return nil }
-        var value = String(trimmed.dropFirst(prefix.count))
-
-        // One line, and not the uploader's sign-off that follows it.
-        value = value.components(separatedBy: .newlines).first ?? value
-        if let dash = value.range(of: " - IPA") { value = String(value[value.startIndex..<dash.lowerBound]) }
-        value = value.trimmingCharacters(in: .whitespaces)
-
-        // Still long? Take the first sentence - but only at a real sentence
-        // boundary, so "Regram 1.0-b30" survives intact.
-        if value.count > 28,
-           let sentence = value.range(of: "\\.\\s+\\p{Lu}", options: .regularExpression) {
-            value = String(value[value.startIndex..<sentence.lowerBound])
-        }
-        value = value.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-
-        return (2...28).contains(value.count) ? value : nil
     }
 
     /// A trailing version on the *mod's* own name - "Regram_1.0-b10",
@@ -268,86 +237,153 @@ enum ModCatalog {
             .filter { $0.isLetter || $0.isNumber }
     }
 
+    /// A library carried by at least this share of a repository's builds of an
+    /// app is the app's own common ground, not what distinguishes a mod.
+    private static let commonShare = 0.8
+
+    /// How many tweak names a label spells out before counting the rest.
+    private static let labelledTweaks = 3
+
     /// Groups listings into mods, newest build first within each.
     ///
-    /// Identity comes from the listing name where the name says anything. Where
-    /// it does not - where every build of an app is called after the app, which
-    /// is the normal case for the heavily-modded ones - it comes from the
-    /// publisher's handle, then from what the note says was injected. A single
-    /// bucket of a hundred builds all called "Instagram" is not a mod anyone
-    /// can choose from.
-    static func groups(for listings: [BrowseApp]) -> [ModGroup] {
-        struct Entry {
-            let build: ModBuild
-            let label: String
-        }
-
-        // Pass one: the label each build would carry from its name alone.
-        var named: [(listing: BrowseApp, version: AltAppVersion, name: String)] = []
+    /// `fingerprints` is keyed by download URL. A build with one is grouped by
+    /// what it contains; a build without one falls back to its listing name.
+    static func groups(for listings: [BrowseApp],
+                       fingerprints: [String: BuildFingerprint] = [:]) -> [ModGroup] {
+        // Per repository, because "common to every build" only means something
+        // among builds of the same app published together.
+        var bySource: [String: [ModBuild]] = [:]
         for listing in listings {
             for version in listing.app.versions {
-                let name = strippingCompatibility(
-                    from: strippingVersion(from: listing.app.name, version: version.version))
-                named.append((listing, version, name))
+                bySource[listing.sourceName, default: []]
+                    .append(ModBuild(listing: listing, version: version))
             }
         }
 
-        // The name the app itself goes by, per repository - which is the one
-        // that carries no information about which build this is.
-        //
-        // Per repository because the key below is, and mixing the two scopes
-        // inverted the labelling: a small repository carrying two "InstaRocket"
-        // listings and one "Instagram" would have the mod's name win the count
-        // across everything, relabel the mod's entries with publisher handles
-        // as if they were generic, and leave the genuinely generic entry
-        // alone.
-        var frequency: [String: [String: Int]] = [:]
-        for entry in named {
-            frequency[entry.listing.sourceName, default: [:]][entry.name, default: 0] += 1
-        }
-        let appName = frequency.mapValues { counts in
-            counts.max { left, right in
-                left.value != right.value ? left.value < right.value : left.key > right.key
-            }?.key
+        var result: [ModGroup] = []
+        for (repoName, builds) in bySource {
+            result += groups(inSource: repoName, builds: builds, fingerprints: fingerprints)
         }
 
-        var byKey: [String: (repoName: String, entries: [Entry])] = [:]
-        for entry in named {
-            let label: String
-            if entry.name == appName[entry.listing.sourceName] ?? nil {
-                label = publisher(from: entry.version.localizedDescription)
-                    ?? injectedLabel(from: entry.version.localizedDescription)
-                    ?? entry.name
+        // Most-built first inside a repository: a curator with forty builds
+        // of an app is a more useful default than one with a single stale
+        // upload. Identified mods lead; the unread follow.
+        return result.sorted {
+            if $0.repoName != $1.repoName {
+                return $0.repoName.localizedCaseInsensitiveCompare($1.repoName) == .orderedAscending
+            }
+            if $0.contentsRead != $1.contentsRead { return $0.contentsRead }
+            if $0.builds.count != $1.builds.count { return $0.builds.count > $1.builds.count }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    private static func groups(inSource repoName: String,
+                               builds: [ModBuild],
+                               fingerprints: [String: BuildFingerprint]) -> [ModGroup] {
+        var read: [(build: ModBuild, fingerprint: BuildFingerprint)] = []
+        var unread: [ModBuild] = []
+        for build in builds {
+            if let fingerprint = fingerprints[build.version.downloadURL.absoluteString] {
+                read.append((build, fingerprint))
             } else {
-                label = entry.name
+                unread.append(build)
             }
-
-            let key = "\(entry.listing.sourceName)\u{0}\(foldingKey(label))"
-            let build = ModBuild(listing: entry.listing, version: entry.version)
-            byKey[key, default: (entry.listing.sourceName, [])]
-                .entries.append(Entry(build: build, label: label))
         }
 
-        return byKey.map { key, entry in
-            let sorted = entry.entries.sorted { isNewer($0.build, $1.build) }
-            return ModGroup(repoName: entry.repoName,
-                            // The newest build's spelling, so a mod that
-                            // renamed itself is listed under its current name.
-                            name: sorted.first?.label ?? "",
-                            key: key,
-                            builds: sorted.map(\.build))
+        var groups = identifiedGroups(repoName: repoName, read: read)
+        groups += unidentifiedGroups(repoName: repoName, unread: unread)
+        return groups
+    }
+
+    /// Builds grouped by the libraries they add.
+    private static func identifiedGroups(repoName: String,
+                                         read: [(build: ModBuild, fingerprint: BuildFingerprint)]) -> [ModGroup] {
+        guard !read.isEmpty else { return [] }
+
+        var frequency: [String: Int] = [:]
+        for item in read {
+            for library in item.fingerprint.libraries { frequency[library, default: 0] += 1 }
         }
-            // Most-built first inside a repository: a curator with forty builds
-            // of an app is a more useful default than one with a single stale
-            // upload, and repositories stay together so the two-step choice
-            // (repository, then mod) still reads top to bottom.
-            .sorted {
-                if $0.repoName != $1.repoName {
-                    return $0.repoName.localizedCaseInsensitiveCompare($1.repoName) == .orderedAscending
-                }
-                if $0.builds.count != $1.builds.count { return $0.builds.count > $1.builds.count }
-                return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+
+        // With fewer than three builds there is no "common" to speak of: two
+        // builds sharing a library is as likely to be the mod as the app.
+        let common: Set<String> = read.count >= 3
+            ? Set(frequency.filter { Double($0.value) / Double(read.count) >= commonShare }.keys)
+            : []
+
+        var byAdded: [[String]: [(build: ModBuild, fingerprint: BuildFingerprint)]] = [:]
+        for item in read {
+            let added = item.fingerprint.libraries.filter { !common.contains($0) }
+            byAdded[added, default: []].append(item)
+        }
+
+        return byAdded.map { added, items in
+            let ordered = items.sorted { isNewer($0.build, $1.build) }
+            let builds = collapsingDuplicates(ordered.map { ($0.build, $0.fingerprint.digest) })
+
+            // Rarest first: a library in a few builds says more about which
+            // mod this is than one every mod carries.
+            let tweaks = added
+                .sorted { (frequency[$0] ?? 0, $0) < (frequency[$1] ?? 0, $1) }
+                .map(BuildFingerprint.displayName(ofLibrary:))
+
+            return ModGroup(repoName: repoName,
+                            name: label(for: tweaks),
+                            key: "contents\u{0}" + added.joined(separator: "|"),
+                            builds: builds,
+                            tweaks: tweaks,
+                            contentsRead: true)
+        }
+    }
+
+    /// "YTKACE, Gonerino, LowContrastMode +7".
+    static func label(for tweaks: [String]) -> String {
+        guard !tweaks.isEmpty else { return "Base build" }
+        let shown = tweaks.prefix(labelledTweaks).joined(separator: ", ")
+        let rest = tweaks.count - labelledTweaks
+        return rest > 0 ? "\(shown) +\(rest)" : shown
+    }
+
+    /// Builds that are the same file become one, remembering the others so a
+    /// selection or a remembered choice that named a copy still finds it.
+    private static func collapsingDuplicates(_ items: [(build: ModBuild, digest: String)]) -> [ModBuild] {
+        var survivors: [ModBuild] = []
+        var position: [String: Int] = [:]
+        for item in items {
+            if let index = position[item.digest] {
+                survivors[index].duplicateIDs.insert(item.build.id)
+                survivors[index].duplicateIDs.formUnion(item.build.duplicateIDs)
+            } else {
+                position[item.digest] = survivors.count
+                survivors.append(item.build)
             }
+        }
+        return survivors
+    }
+
+    /// The fallback for builds whose contents are unknown: the listing's own
+    /// name, with the app's version taken out of it. Honest about being a
+    /// guess - these groups are marked as unread.
+    private static func unidentifiedGroups(repoName: String, unread: [ModBuild]) -> [ModGroup] {
+        var byName: [String: (label: String, builds: [ModBuild])] = [:]
+        for build in unread {
+            let name = strippingCompatibility(
+                from: strippingVersion(from: build.listing.app.name, version: build.version.version))
+            let key = foldingKey(name)
+            byName[key, default: (name, [])].builds.append(build)
+        }
+        return byName.map { key, entry in
+            let sorted = entry.builds.sorted(by: isNewer)
+            return ModGroup(repoName: repoName,
+                            name: sorted.first.map {
+                                strippingCompatibility(
+                                    from: strippingVersion(from: $0.listing.app.name,
+                                                           version: $0.version.version))
+                            } ?? entry.label,
+                            key: "name\u{0}" + key,
+                            builds: sorted)
+        }
     }
 
     /// Repository names in the order `groups` returns them, without duplicates.

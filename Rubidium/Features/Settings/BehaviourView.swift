@@ -72,6 +72,18 @@ struct BehaviourView: View {
             }
 
             Section {
+                Toggle("Read Inside Builds", isOn: $preferences.inspectsBuilds)
+            } footer: {
+                Text("A repository can publish a hundred builds of one app under the same "
+                   + "name, so what a build is called says little about what it is. With this "
+                   + "on, the Get sheet looks at the tweaks actually inside each build and "
+                   + "groups them by that.\n\n"
+                   + "It reads about 2% of each build - 2 MB for YouTube, far less for most "
+                   + "apps - once, then remembers. It waits on cellular and Low Data Mode, and "
+                   + "a host that does not allow partial downloads is left unread.")
+            }
+
+            Section {
                 Toggle("Haptics", isOn: $preferences.playsHaptics)
             } footer: {
                 Text("A tap when an install finishes, and a different one when it fails. "

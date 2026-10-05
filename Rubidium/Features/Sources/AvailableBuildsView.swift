@@ -136,8 +136,9 @@ struct AvailableBuildsView: View {
 /// injected into it, so the choice this screen presents - whose copy - is a
 /// real one. What it cannot lead with is the listing's name: all 356 Instagram
 /// listings are called "Instagram", so a list titled that way is 10 identical
-/// rows. The publisher's handle is the thing that actually varies, and it is
-/// only ever found inside the free-text note, so it gets promoted out of it.
+/// rows. What varies is whatever the publisher wrote, so the first line of the
+/// note leads - shown exactly as written. It is not parsed for a handle or a
+/// keyword, because what a repository puts there is that repository's habit.
 private struct BuildsForVersionView: View {
 
     let version: String
@@ -149,7 +150,7 @@ private struct BuildsForVersionView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Self.publisher(from: note) ?? build.app.name)
+                        Text(Self.firstLine(of: note) ?? build.app.name)
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
                         HStack(spacing: 6) {
@@ -170,17 +171,6 @@ private struct BuildsForVersionView: View {
 
                     AppGetButton(browseApp: build)
                 }
-
-                // Suppressed when the note is nothing but the handle already
-                // shown above it, which is what most of these listings carry.
-                if let note, !note.isEmpty,
-                   note.trimmingCharacters(in: .whitespacesAndNewlines)
-                       != Self.publisher(from: note) {
-                    Text(note)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
             }
             .padding(.vertical, 4)
         }
@@ -189,12 +179,10 @@ private struct BuildsForVersionView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// The handle a build was published under, where the note carries one -
-    /// "@ipavault | Builds of Instagram…" and "@compiledipas | RyukGram…" are
-    /// the shapes these actually take. Nil when the note is a description
-    /// rather than a signature, in which case the caller falls back to the
-    /// listing name.
-    static func publisher(from note: String?) -> String? {
-        ModCatalog.publisher(from: note)
+    /// The first line that says anything, as written.
+    static func firstLine(of note: String?) -> String? {
+        note?.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty }
     }
 }

@@ -34,7 +34,11 @@ struct ModPickerSheet: View {
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var installChoices: InstallChoiceStore
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var inspector = BuildInspector.shared
 
+    /// Every listing of this app, kept so the groups can be rebuilt as the
+    /// contents of builds are read.
+    @State private var listings: [BrowseApp] = []
     @State private var groups: [ModGroup] = []
     @State private var repoName = ""
     /// `ModGroup.key`, not its display name: two mods can print the same
@@ -53,6 +57,7 @@ struct ModPickerSheet: View {
                                           selection: repoName) { name in
                             repoName = name
                             selectFirstMod()
+                            startReading()
                         }
                     } label: {
                         PickerRowLabel(title: "Source", value: repoName)
@@ -82,7 +87,11 @@ struct ModPickerSheet: View {
                         PickerRowLabel(title: "Version",
                                        value: build?.displayVersion ?? "-")
                     }
+                } footer: {
+                    inspectionFooter
                 }
+
+                pausedSection
             }
             .listStyle(.insetGrouped)
             .safeAreaInset(edge: .bottom) { getButton }
@@ -101,6 +110,11 @@ struct ModPickerSheet: View {
         }
         .expandableDetents()
         .onAppear(perform: load)
+        // On the container, not the list: the list's own onDisappear fires
+        // when a choice is pushed, which would stop the reading the moment
+        // somebody opened the Source screen.
+        .onDisappear { inspector.cancel() }
+        .onChange(of: inspector.fingerprints) { _ in regroup() }
     }
 
     // MARK: Picking
@@ -130,9 +144,13 @@ struct ModPickerSheet: View {
     /// one, where the source bothered to publish a distinct icon.
     private var modOptions: [SelectionOption] {
         currentGroups.map { group in
-            SelectionOption(id: group.key,
-                            name: group.name,
-                            iconURL: group.latest?.listing.app.iconURL)
+            let count = group.builds.count == 1 ? "1 build" : "\(group.builds.count) builds"
+            return SelectionOption(id: group.key,
+                                   name: group.name,
+                                   detail: group.contentsRead ? count : "\(count) · contents not read",
+                                   iconURL: group.latest?.listing.app.iconURL,
+                                   // The label names a few; this names them all.
+                                   info: group.tweaks.isEmpty ? nil : Self.tweakList(group.tweaks))
         }
     }
 
@@ -140,12 +158,12 @@ struct ModPickerSheet: View {
     /// would be one picture repeated the length of the list.
     private var versionOptions: [SelectionOption] {
         (currentGroup?.builds ?? []).map { build in
-            SelectionOption(id: build.id,
-                            name: build.displayVersion,
-                            detail: build.version.isCompatibleWithCurrentDevice
-                                ? nil : "Not compatible",
-                            detailIsWarning: true,
-                            info: build.version.localizedDescription)
+            let compatible = build.version.isCompatibleWithCurrentDevice
+            return SelectionOption(id: build.id,
+                                   name: build.displayVersion,
+                                   detail: facts(of: build, compatible: compatible),
+                                   detailIsWarning: !compatible,
+                                   info: build.version.localizedDescription)
         }
     }
 
@@ -214,7 +232,8 @@ struct ModPickerSheet: View {
 
     private func load() {
         guard groups.isEmpty else { return }
-        groups = ModCatalog.groups(for: sources.builds(forBundleIdentifier: bundleIdentifier))
+        listings = sources.builds(forBundleIdentifier: bundleIdentifier)
+        groups = ModCatalog.groups(for: listings, fingerprints: inspector.fingerprints)
 
         // What they picked last time wins, where that mod still exists. The
         // sheet still opens and the choice is still theirs to change - this
@@ -225,6 +244,7 @@ struct ModPickerSheet: View {
             repoName = remembered.sourceName
             modKey = remembered.modKey
             self.build = build
+            startReading()
             return
         }
 
@@ -244,11 +264,101 @@ struct ModPickerSheet: View {
         }
         modKey = preferredKey ?? currentGroups.first?.key ?? ""
         build = currentGroup?.defaultBuild
+        startReading()
     }
 
     private func selectFirstMod() {
         modKey = currentGroups.first?.key ?? ""
         build = currentGroup?.defaultBuild
+    }
+
+    // MARK: Reading builds
+
+    /// Asks for the contents of this source's builds of the app.
+    private func startReading() {
+        let targets = listings
+            .filter { $0.sourceName == repoName }
+            .flatMap { listing in
+                listing.app.versions.map {
+                    BuildInspector.Target(url: $0.downloadURL, declaredSize: $0.size)
+                }
+            }
+        inspector.inspect(targets)
+    }
+
+    /// Rebuilds the groups as contents arrive, keeping the user on the build
+    /// they had selected. Grouping changes what a mod *is* under them, so the
+    /// selection is followed by the build rather than by its old mod key - and
+    /// by any copy folded into it, since identical uploads collapse to one.
+    private func regroup() {
+        let previous = build?.id
+        let regrouped = ModCatalog.groups(for: listings, fingerprints: inspector.fingerprints)
+        groups = regrouped
+
+        guard let previous else { return }
+        let home = regrouped.first {
+            $0.repoName == repoName && $0.builds.contains { $0.answers(to: previous) }
+        }
+        if let home, let match = home.builds.first(where: { $0.answers(to: previous) }) {
+            modKey = home.key
+            build = match
+        } else {
+            selectFirstMod()
+        }
+    }
+
+    private static func tweakList(_ tweaks: [String]) -> String {
+        "Libraries these builds add to the app:\n\n"
+            + tweaks.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+                .map { "• \($0)" }
+                .joined(separator: "\n")
+    }
+
+    /// What a person can see about a build without trusting its name: how big,
+    /// how old, and whether it is one of several identical uploads.
+    private func facts(of build: ModBuild, compatible: Bool) -> String {
+        var parts: [String] = []
+        if !compatible { parts.append("Not compatible") }
+        parts.append(build.version.formattedSize)
+        if let date = build.date {
+            parts.append(date.formatted(date: .abbreviated, time: .omitted))
+        }
+        let copies = build.duplicateIDs.count
+        if copies > 0 { parts.append("\(copies + 1) identical uploads") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Under the three rows rather than in a row of its own, so it stays in
+    /// view at the half-height detent instead of sitting beneath the Get bar.
+    @ViewBuilder
+    private var inspectionFooter: some View {
+        switch inspector.state {
+        case .reading(let done, let total):
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Reading builds: \(done) of \(total)")
+            }
+
+        case .finished(let unreadable) where unreadable > 0:
+            Text("\(unreadable) \(unreadable == 1 ? "build" : "builds") could not be read, "
+               + "usually because the host does not allow partial downloads. They are grouped "
+               + "by name and marked as such.")
+
+        default:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private var pausedSection: some View {
+        if case .pausedOnMeteredNetwork(let builds, let bytes) = inspector.state {
+            Section {
+                Button("Read \(builds) Builds") { inspector.allowMeteredNetwork() }
+            } footer: {
+                Text("Paused so it does not use your data plan. Reading them would transfer "
+                   + "about \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)).")
+            }
+        }
     }
 }
 

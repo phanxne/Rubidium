@@ -64,7 +64,7 @@ struct SelectionRow: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Release notes")
+                .accessibilityLabel("Details")
             }
         } else {
             // The only button in the row, so the default style is safe - and
@@ -83,6 +83,8 @@ struct SelectionRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.name)
                         .foregroundStyle(.primary)
+                        // A mod is named by its tweaks, which can run long.
+                        .lineLimit(2)
                     if let detail = option.detail {
                         Text(detail)
                             .font(.caption)

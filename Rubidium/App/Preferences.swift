@@ -26,6 +26,7 @@ final class Preferences: ObservableObject {
         static let backgroundStaging = "prefs.backgroundStaging"
         // Read the same way by `Haptics`, which has no `Preferences` to reach.
         static let haptics = "prefs.haptics"
+        static let inspectBuilds = "prefs.inspectBuilds"
     }
 
     /// Stops every lookup against Apple's public endpoints: genres, ratings,
@@ -97,6 +98,15 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(playsHaptics, forKey: Key.haptics) }
     }
 
+    /// Whether the Get sheet reads inside builds to tell mods apart. On by
+    /// default: without it a repository that publishes a hundred builds under
+    /// one name is a list nobody can choose from. It costs a download - about
+    /// 2% of each build - which is why it can be turned off. Read directly by
+    /// `BuildInspector`, which has no access to this object.
+    @Published var inspectsBuilds: Bool {
+        didSet { defaults.set(inspectsBuilds, forKey: Key.inspectBuilds) }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -110,5 +120,6 @@ final class Preferences: ObservableObject {
         self.keepsOriginals = defaults.object(forKey: Key.keepsOriginals) as? Bool ?? true
         self.stagesInBackground = defaults.object(forKey: Key.backgroundStaging) as? Bool ?? true
         self.playsHaptics = defaults.object(forKey: Key.haptics) as? Bool ?? true
+        self.inspectsBuilds = defaults.object(forKey: Key.inspectBuilds) as? Bool ?? true
     }
 }
