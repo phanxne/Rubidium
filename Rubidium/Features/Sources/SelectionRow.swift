@@ -143,6 +143,16 @@ struct SelectionListView: View {
     @State private var query = ""
     @State private var sortID: String?
     @State private var showingInfo: ReleaseNotes?
+    /// The options as they were when this list opened.
+    ///
+    /// Builds are still being read while somebody scrolls this, and every one
+    /// that lands can regroup the mods - so a live list reorders under the
+    /// finger and the row about to be tapped is a different row. What the list
+    /// shows is fixed on open; the sheet behind it keeps updating, and the next
+    /// open has the rest.
+    @State private var frozen: [SelectionOption]?
+
+    private var current: [SelectionOption] { frozen ?? options }
 
     private var activeSort: SelectionSort? {
         sorts.first { $0.id == sortID } ?? sorts.first
@@ -151,8 +161,8 @@ struct SelectionListView: View {
     private var filtered: [SelectionOption] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let matching = trimmed.isEmpty
-            ? options
-            : options.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+            ? current
+            : current.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
         guard let activeSort else { return matching }
         return matching.sorted(by: activeSort.areInIncreasingOrder)
     }
@@ -179,6 +189,7 @@ struct SelectionListView: View {
         }
         .listStyle(.insetGrouped)
         .hiddenScrollIndicators()
+        .onAppear { if frozen == nil { frozen = options } }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { sortButton }

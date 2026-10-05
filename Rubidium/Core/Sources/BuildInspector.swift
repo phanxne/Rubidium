@@ -70,9 +70,27 @@ final class BuildInspector: ObservableObject {
     private var heldBack: [Target] = []
     private var allowsMetered = false
     private var isMetered = false
-    private var refusingHosts: Set<String> = []
-    private var unreadableThisSession: Set<String> = []
+    /// False until the network monitor has reported once. Until then whether
+    /// the connection is cellular is unknown, and "not metered" is not the
+    /// same thing as "not known yet" - guessing the latter as the former reads
+    /// megabytes on a data plan the first time the sheet opens each launch.
+    private var pathKnown = false
+    private var waitingForPath: [Target]?
+    private var skips = Skips()
     private let monitor = NWPathMonitor()
+
+    /// What not to ask again, and until when.
+    ///
+    /// Remembered on disk because without it every open of the sheet repeated
+    /// the same sixty requests, each answered the same way. A host that refuses
+    /// ranged reads is not going to change its mind by tomorrow, so that is
+    /// kept for a week; a one-off failure - a reset, a timeout - for an hour.
+    private struct Skips: Codable {
+        var urls: [String: Date] = [:]
+        var hosts: [String: Date] = [:]
+    }
+    private static let refusalLifetime: TimeInterval = 7 * 24 * 3600
+    private static let failureLifetime: TimeInterval = 3600
 
     /// Not the shared session: a ranged read must never be answered from, or
     /// written to, a cache that does not know the response is partial.
@@ -88,7 +106,16 @@ final class BuildInspector: ObservableObject {
         loadCache()
         monitor.pathUpdateHandler = { [weak self] path in
             let metered = path.isExpensive || path.isConstrained
-            Task { @MainActor in self?.isMetered = metered }
+            Task { @MainActor in
+                guard let self else { return }
+                self.isMetered = metered
+                self.pathKnown = true
+                // A request that arrived before the answer was held for it.
+                if let waiting = self.waitingForPath {
+                    self.waitingForPath = nil
+                    self.inspect(waiting)
+                }
+            }
         }
         monitor.start(queue: DispatchQueue(label: "app.rubidium.buildinspector.path"))
     }
@@ -114,14 +141,17 @@ final class BuildInspector: ObservableObject {
             }
         }
 
-        let pending = targets.filter {
-            let key = $0.url.absoluteString
-            return cache[key] == nil && !unreadableThisSession.contains(key)
-        }
-        let unreadable = targets.filter { unreadableThisSession.contains($0.url.absoluteString) }.count
+        let pending = targets.filter { cache[$0.url.absoluteString] == nil && !isSkipped($0) }
+        let unreadable = targets.filter { cache[$0.url.absoluteString] == nil && isSkipped($0) }.count
 
         guard !pending.isEmpty else {
             state = .finished(unreadable: unreadable)
+            return
+        }
+
+        guard pathKnown else {
+            waitingForPath = targets
+            state = .idle
             return
         }
 
@@ -150,6 +180,7 @@ final class BuildInspector: ObservableObject {
         task?.cancel()
         task = nil
         heldBack = []
+        waitingForPath = nil
         if case .reading = state { state = .idle }
     }
 
@@ -175,9 +206,8 @@ final class BuildInspector: ObservableObject {
 
                 @MainActor func next() -> Target? {
                     while let candidate = iterator.next() {
-                        // Skipped, not failed: the host has already said no.
-                        if let host = candidate.url.host, self?.refusingHosts.contains(host) == true {
-                            self?.markUnreadable(candidate)
+                        // Skipped, not failed: it has already been said no to.
+                        if self?.isSkipped(candidate) == true {
                             unreadable += 1
                             done += 1
                             continue
@@ -205,11 +235,10 @@ final class BuildInspector: ObservableObject {
                         self.store(fingerprint, for: target)
                         sinceSave += 1
                     case .refusedRanges:
-                        if let host = target.url.host { self.refusingHosts.insert(host) }
-                        self.markUnreadable(target)
+                        self.skip(target, hostToo: true)
                         unreadable += 1
                     case .failed:
-                        self.markUnreadable(target)
+                        self.skip(target, hostToo: false)
                         unreadable += 1
                     }
 
@@ -264,10 +293,25 @@ final class BuildInspector: ObservableObject {
         let key = target.url.absoluteString
         cache[key] = CacheEntry(declaredSize: target.declaredSize, fingerprint: fingerprint)
         fingerprints[key] = fingerprint
+        skips.urls[key] = nil
     }
 
-    private func markUnreadable(_ target: Target) {
-        unreadableThisSession.insert(target.url.absoluteString)
+    private func isSkipped(_ target: Target) -> Bool {
+        let now = Date()
+        if let until = skips.urls[target.url.absoluteString], until > now { return true }
+        if let host = target.url.host, let until = skips.hosts[host], until > now { return true }
+        return false
+    }
+
+    private func skip(_ target: Target, hostToo: Bool) {
+        let now = Date()
+        if hostToo {
+            let until = now.addingTimeInterval(Self.refusalLifetime)
+            skips.urls[target.url.absoluteString] = until
+            if let host = target.url.host { skips.hosts[host] = until }
+        } else {
+            skips.urls[target.url.absoluteString] = now.addingTimeInterval(Self.failureLifetime)
+        }
     }
 
     // MARK: Persistence
@@ -279,7 +323,18 @@ final class BuildInspector: ObservableObject {
         return base.appendingPathComponent("BuildIndex.json")
     }
 
+    private static var skipsURL: URL {
+        cacheURL.deletingLastPathComponent().appendingPathComponent("BuildSkips.json")
+    }
+
     private func loadCache() {
+        if let data = try? Data(contentsOf: Self.skipsURL),
+           let decoded = try? JSONDecoder().decode(Skips.self, from: data) {
+            // Expired entries are dropped on the way in rather than carried.
+            let now = Date()
+            skips = Skips(urls: decoded.urls.filter { $0.value > now },
+                          hosts: decoded.hosts.filter { $0.value > now })
+        }
         guard let data = try? Data(contentsOf: Self.cacheURL),
               let decoded = try? JSONDecoder().decode([String: CacheEntry].self, from: data)
         else { return }
@@ -289,10 +344,16 @@ final class BuildInspector: ObservableObject {
 
     private func saveCache() {
         let snapshot = cache
+        let skipSnapshot = skips
         let url = Self.cacheURL
+        let skipsURL = Self.skipsURL
         Task.detached(priority: .utility) {
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            try? data.write(to: url, options: .atomic)
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: url, options: .atomic)
+            }
+            if let data = try? JSONEncoder().encode(skipSnapshot) {
+                try? data.write(to: skipsURL, options: .atomic)
+            }
         }
     }
 }

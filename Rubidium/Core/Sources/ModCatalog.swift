@@ -328,9 +328,21 @@ enum ModCatalog {
                 .sorted { (frequency[$0] ?? 0, $0) < (frequency[$1] ?? 0, $1) }
                 .map(BuildFingerprint.displayName(ofLibrary:))
 
+            // The key is what every build in the group carries, not what it adds
+            // beyond the common ground. "Common" is a share of whatever has been
+            // read so far, so a key built from it would change as more builds
+            // were read - and a remembered choice, stored against the key, would
+            // stop finding its mod the moment a repository published one more.
+            // What the group's own builds carry does not depend on anyone else.
+            let carried = items
+                .map { Set($0.fingerprint.libraries) }
+                .reduce(into: nil as Set<String>?) { shared, libraries in
+                    shared = shared.map { $0.intersection(libraries) } ?? libraries
+                } ?? []
+
             return ModGroup(repoName: repoName,
                             name: label(for: tweaks),
-                            key: "contents\u{0}" + added.joined(separator: "|"),
+                            key: "contents\u{0}" + carried.sorted().joined(separator: "|"),
                             builds: builds,
                             tweaks: tweaks,
                             contentsRead: true)

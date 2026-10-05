@@ -409,6 +409,31 @@ final class ModGroupingTests: XCTestCase {
         XCTAssertFalse(result[1].contentsRead)
     }
 
+    /// What a remembered choice is stored against. If the same mod got a
+    /// different key as more builds were read, "last time you chose X" would
+    /// quietly stop working the moment a repository published one more build.
+    func testAModsKeyDoesNotChangeWhenMoreBuildsAreRead() {
+        let mod = (0..<3).map { _ in listing().0 }
+        let neighbours = (0..<2).map { _ in listing().0 }
+
+        func key(withExtra extra: [BrowseApp]) -> String? {
+            let built = mod.map { ($0, ["Shared", "Tweak"]) }
+                + neighbours.map { ($0, ["Shared", "Elsewhere"]) }
+                + extra.map { ($0, ["Unrelated"]) }
+            return groups(built).first { $0.tweaks.contains("Tweak") }?.key
+        }
+
+        // Five builds: "Shared" is in all of them, so it is the app's own and
+        // the mod is described by "Tweak" alone.
+        let early = key(withExtra: [])
+        // Three more builds that lack "Shared": it is now in 5 of 8, no longer
+        // common, and the mod is suddenly described by it as well.
+        let later = key(withExtra: (0..<3).map { _ in listing().0 })
+
+        XCTAssertNotNil(early)
+        XCTAssertEqual(early, later, "the same mod was given a different key")
+    }
+
     /// "Common" is per repository. A library every build in one repository has
     /// is not common ground just because another repository's builds lack it.
     func testRepositoriesAreGroupedSeparately() {
