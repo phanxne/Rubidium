@@ -72,7 +72,8 @@ struct ModPickerSheet: View {
                         SelectionListView(title: "Builds",
                                           options: buildOptions,
                                           selection: build?.id,
-                                          showsIcons: false) { id in
+                                          showsIcons: false,
+                                          nameFont: .subheadline) { id in
                             build = versionBuilds.first { $0.id == id }
                         }
                     } label: {

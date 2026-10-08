@@ -44,6 +44,9 @@ struct SelectionRow: View {
     /// any - version numbers all belong to the same app, so an icon column
     /// there is the same picture repeated down the screen.
     var showsIcon = true
+    /// Body for a name or a version; smaller for lists whose names are
+    /// sentences a publisher wrote.
+    var nameFont: Font = .body
     let onSelect: () -> Void
     /// Presents this option's release notes. Nil where there are none.
     var onInfo: (() -> Void)?
@@ -77,8 +80,9 @@ struct SelectionRow: View {
                     RemoteAppIconView(url: option.iconURL, size: Self.iconSize)
                 }
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(option.name)
+                        .font(nameFont)
                         .foregroundStyle(.primary)
                         // A mod is named by its tweaks, which can run long.
                         .lineLimit(2)
@@ -138,6 +142,8 @@ struct SelectionListView: View {
     let selection: String?
     /// See `SelectionRow.showsIcon`.
     var showsIcons = true
+    /// See `SelectionRow.nameFont`.
+    var nameFont: Font = .body
     /// Orderings offered from the navigation bar. Empty hides the button, and
     /// the first entry is the default.
     var sorts: [SelectionSort] = []
@@ -176,6 +182,7 @@ struct SelectionListView: View {
             SelectionRow(option: option,
                          isSelected: option.id == selection,
                          showsIcon: showsIcons,
+                         nameFont: nameFont,
                          onSelect: {
                              onSelect(option.id)
                              dismiss()
@@ -184,12 +191,14 @@ struct SelectionListView: View {
                              { showingInfo = ReleaseNotes(title: option.name, body: notes) }
                          })
                 // The info button is a 44pt target, and a List adds its own
-                // vertical padding on top of whatever height a row has - so
+                // vertical padding on top of whatever height a row has, so
                 // rows with one came out near 74pt against 44pt for rows
-                // without. Zeroing the padding lets the button set the height.
+                // without. Trimmed rather than removed: with none at all the
+                // text sat flush against the separators, which is what made
+                // these rows look crammed.
                 .listRowInsets(option.info == nil
                                ? nil
-                               : EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                               : EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         }
         .listStyle(.insetGrouped)
         .hiddenScrollIndicators()
