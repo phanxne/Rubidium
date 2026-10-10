@@ -73,7 +73,7 @@ struct ModPickerSheet: View {
                                           options: buildOptions,
                                           selection: build?.id,
                                           nameFont: .subheadline,
-                                          iconSize: 52,
+                                          iconSize: 44,
                                           detail: { option in
                                               guard let match = versionBuilds.first(where: { $0.id == option.id })
                                               else { return AnyView(EmptyView()) }

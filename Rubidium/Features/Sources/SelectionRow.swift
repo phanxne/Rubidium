@@ -60,8 +60,12 @@ struct SelectionRow: View {
 
     var body: some View {
         if let onInfo {
-            HStack(spacing: 12) {
-                selectButton
+            // Info, then the checkmark at the trailing edge. The checkmark's
+            // slot is always there, drawn or not: with it only on the chosen
+            // row, every info button would sit at a different place depending
+            // on which build happened to be selected.
+            HStack(spacing: 0) {
+                selectButton(showsCheckmark: false)
                 Button(action: onInfo) {
                     Image(systemName: "info.circle")
                         .foregroundStyle(.secondary)
@@ -72,13 +76,25 @@ struct SelectionRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Details")
+
+                Button(action: onSelect) {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .opacity(isSelected ? 1 : 0)
+                        .frame(width: 28, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                // The select button beside the title already says it.
+                .accessibilityHidden(true)
             }
         } else {
-            selectButton
+            selectButton(showsCheckmark: true)
         }
     }
 
-    private var selectButton: some View {
+    private func selectButton(showsCheckmark: Bool) -> some View {
         Button(action: onSelect) {
             HStack(spacing: 12) {
                 if showsIcon {
@@ -107,9 +123,9 @@ struct SelectionRow: View {
 
                 Spacer(minLength: 8)
 
-                // Drawn only when selected: unlike a fixed-height row there is
-                // no neighbour to shift, so no space needs reserving.
-                if isSelected {
+                // Drawn only when selected: with nothing beside it there is no
+                // neighbour to shift, so no space needs reserving.
+                if showsCheckmark, isSelected {
                     Image(systemName: "checkmark")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.tint)
