@@ -50,11 +50,13 @@ struct SelectionRow: View {
     /// Body for a name or a version; smaller for lists whose names are
     /// sentences a publisher wrote.
     var nameFont: Font = .body
+    /// 36 for the small artwork in a source list; larger where the icon is the
+    /// thing being chosen between.
+    var iconSize: CGFloat = 36
     let onSelect: () -> Void
     /// Presents this option's release notes. Nil where there are none.
     var onInfo: (() -> Void)?
 
-    static let iconSize: CGFloat = 36
 
     var body: some View {
         if let onInfo {
@@ -80,7 +82,7 @@ struct SelectionRow: View {
         Button(action: onSelect) {
             HStack(spacing: 12) {
                 if showsIcon {
-                    RemoteAppIconView(url: option.iconURL, size: Self.iconSize)
+                    RemoteAppIconView(url: option.iconURL, size: iconSize)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -152,6 +154,11 @@ struct SelectionListView: View {
     var showsIcons = true
     /// See `SelectionRow.nameFont`.
     var nameFont: Font = .body
+    /// See `SelectionRow.iconSize`.
+    var iconSize: CGFloat = 36
+    /// A page for one option, in place of the plain-text notes. When it is set
+    /// every row gets an info button that opens it.
+    var detail: ((SelectionOption) -> AnyView)?
     /// Orderings offered from the navigation bar. Empty hides the button, and
     /// the first entry is the default.
     var sorts: [SelectionSort] = []
@@ -161,6 +168,7 @@ struct SelectionListView: View {
     @State private var query = ""
     @State private var sortID: String?
     @State private var showingInfo: ReleaseNotes?
+    @State private var showingDetail: SelectionOption?
     /// The options as they were when this list opened.
     ///
     /// Builds are still being read while somebody scrolls this, and every one
@@ -191,20 +199,19 @@ struct SelectionListView: View {
                          isSelected: option.id == selection,
                          showsIcon: showsIcons,
                          nameFont: nameFont,
+                         iconSize: iconSize,
                          onSelect: {
                              onSelect(option.id)
                              dismiss()
                          },
-                         onInfo: option.info.map { notes in
-                             { showingInfo = ReleaseNotes(title: option.name, body: notes) }
-                         })
+                         onInfo: infoAction(for: option))
                 // The info button is a 44pt target, and a List adds its own
                 // vertical padding on top of whatever height a row has, so
                 // rows with one came out near 74pt against 44pt for rows
                 // without. Trimmed rather than removed: with none at all the
                 // text sat flush against the separators, which is what made
                 // these rows look crammed.
-                .listRowInsets(option.info == nil
+                .listRowInsets(infoAction(for: option) == nil
                                ? nil
                                : EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
         }
@@ -217,6 +224,19 @@ struct SelectionListView: View {
         .systemSearch(text: $query)
         .sheet(item: $showingInfo) { notes in
             ReleaseNotesSheet(notes: notes)
+        }
+        .sheet(item: $showingDetail) { option in
+            detail?(option)
+        }
+    }
+
+    /// What the info button does for this row, or nil where there is none.
+    private func infoAction(for option: SelectionOption) -> (() -> Void)? {
+        if detail != nil {
+            return { showingDetail = option }
+        }
+        return option.info.map { notes in
+            { showingInfo = ReleaseNotes(title: option.name, body: notes) }
         }
     }
 

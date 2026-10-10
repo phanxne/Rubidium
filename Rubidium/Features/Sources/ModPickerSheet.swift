@@ -72,7 +72,13 @@ struct ModPickerSheet: View {
                         SelectionListView(title: "Builds",
                                           options: buildOptions,
                                           selection: build?.id,
-                                          nameFont: .subheadline) { id in
+                                          nameFont: .subheadline,
+                                          iconSize: 52,
+                                          detail: { option in
+                                              guard let match = versionBuilds.first(where: { $0.id == option.id })
+                                              else { return AnyView(EmptyView()) }
+                                              return AnyView(BuildDetailSheet(build: match))
+                                          }) { id in
                             build = versionBuilds.first { $0.id == id }
                         }
                     } label: {
@@ -199,12 +205,13 @@ struct ModPickerSheet: View {
                                        caption: shared
                                            ? ModCatalog.firstLine(of: build.version.localizedDescription)
                                            : nil,
-                                       detail: facts(of: build),
+                                       // Size and date are in the detail page; the row
+                                       // keeps only what would make somebody pick another.
+                                       detail: build.isCompatible ? nil : "Not compatible",
                                        detailIsWarning: !build.isCompatible,
                                        // Each listing carries its own artwork, which is how a
                                        // re-iconned build is told apart from the stock one.
-                                       iconURL: build.listing.app.iconURL,
-                                       info: build.version.localizedDescription)
+                                       iconURL: build.listing.app.iconURL)
             }
     }
 
@@ -218,17 +225,6 @@ struct ModPickerSheet: View {
         let count = versionBuilds.count
         guard let build else { return "-" }
         return count > 1 ? "\(count) builds" : label(of: build)
-    }
-
-    /// What a person can see about a build without trusting its name.
-    private func facts(of build: ModBuild) -> String {
-        var parts: [String] = []
-        if !build.isCompatible { parts.append("Not compatible") }
-        parts.append(build.version.formattedSize)
-        if let date = build.date {
-            parts.append(date.formatted(date: .abbreviated, time: .omitted))
-        }
-        return parts.joined(separator: " · ")
     }
 
     // MARK: Get
