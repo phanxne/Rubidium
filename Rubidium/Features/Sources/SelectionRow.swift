@@ -19,6 +19,9 @@ struct SelectionOption: Identifiable, Hashable {
     /// versions - the caller decides, and maps it back to its own model.
     let id: String
     let name: String
+    /// A quiet line directly under the name, for what tells apart rows whose
+    /// names are the same.
+    var caption: String?
     /// A second line under the name, where there is one worth showing.
     var detail: String?
     /// Whether that second line reads as a warning rather than an aside.
@@ -84,8 +87,13 @@ struct SelectionRow: View {
                     Text(option.name)
                         .font(nameFont)
                         .foregroundStyle(.primary)
-                        // A mod is named by its tweaks, which can run long.
                         .lineLimit(2)
+                    if let caption = option.caption {
+                        Text(caption)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                     if let detail = option.detail {
                         Text(detail)
                             .font(.caption)

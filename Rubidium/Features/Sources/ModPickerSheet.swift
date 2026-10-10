@@ -175,11 +175,16 @@ struct ModPickerSheet: View {
 
     /// Every build of the chosen version, newest upload first.
     ///
-    /// A build is named by the first line of its note as the publisher wrote
-    /// it, falling back to the listing's name. It is shown, not interpreted:
-    /// what a repository puts in a note is that repository's habit.
+    /// A build is named by its listing's name, which is frequently the thing
+    /// that actually says which mod it is. Where several builds carry the same
+    /// name, it tells them apart no better than a blank would, so the first
+    /// line of the note goes underneath as written. That is decided from the
+    /// names in front of it, not from what any repository tends to write.
     private var buildOptions: [SelectionOption] {
-        versionBuilds
+        let names = versionBuilds.map { $0.listing.app.name }
+        let counts = Dictionary(names.map { ($0, 1) }, uniquingKeysWith: +)
+
+        return versionBuilds
             .sorted { lhs, rhs in
                 if lhs.date != rhs.date {
                     guard let left = lhs.date else { return false }
@@ -189,16 +194,20 @@ struct ModPickerSheet: View {
                 return label(of: lhs).localizedCaseInsensitiveCompare(label(of: rhs)) == .orderedAscending
             }
             .map { build in
-                SelectionOption(id: build.id,
-                                name: label(of: build),
-                                detail: facts(of: build),
-                                detailIsWarning: !build.isCompatible,
-                                info: build.version.localizedDescription)
+                let shared = (counts[build.listing.app.name] ?? 0) > 1
+                return SelectionOption(id: build.id,
+                                       name: label(of: build),
+                                       caption: shared
+                                           ? ModCatalog.firstLine(of: build.version.localizedDescription)
+                                           : nil,
+                                       detail: facts(of: build),
+                                       detailIsWarning: !build.isCompatible,
+                                       info: build.version.localizedDescription)
             }
     }
 
     private func label(of build: ModBuild) -> String {
-        ModCatalog.firstLine(of: build.version.localizedDescription) ?? build.listing.app.name
+        build.listing.app.name
     }
 
     /// How many builds there are, or which one is chosen when there is only
