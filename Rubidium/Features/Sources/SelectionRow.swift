@@ -60,37 +60,35 @@ struct SelectionRow: View {
 
     var body: some View {
         if let onInfo {
-            // Info, then the checkmark at the trailing edge. The checkmark's
-            // slot is always there, drawn or not: with it only on the chosen
-            // row, every info button would sit at a different place depending
-            // on which build happened to be selected.
+            // The chosen row ends with a checkmark at the far edge and the info
+            // button just inside it; every other row ends with the info button
+            // at the far edge. So the info button is not in one column - it
+            // shifts left on the row that is selected, by design.
             HStack(spacing: 0) {
                 selectButton(showsCheckmark: false)
-                // Both at the same size so they read as a pair rather than two
-                // unrelated glyphs, in 44pt-tall targets so neither is hard to
-                // hit. The info button is deliberately quiet; the checkmark is
-                // the one coloured thing in the row.
                 Button(action: onInfo) {
                     Image(systemName: "info.circle")
-                        .font(.title3)
                         .foregroundStyle(.secondary)
-                        .frame(width: 40, height: 44)
+                        // A symbol drawn by the list's own metrics would be
+                        // the glyph alone, well under the 44pt minimum.
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Details")
 
-                Button(action: onSelect) {
-                    Image(systemName: "checkmark")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.tint)
-                        .opacity(isSelected ? 1 : 0)
-                        .frame(width: 32, height: 44)
-                        .contentShape(Rectangle())
+                if isSelected {
+                    Button(action: onSelect) {
+                        Image(systemName: "checkmark")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.tint)
+                            .frame(width: 28, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // The select button beside the title already says it.
+                    .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                // The select button beside the title already says it.
-                .accessibilityHidden(true)
             }
         } else {
             selectButton(showsCheckmark: true)
