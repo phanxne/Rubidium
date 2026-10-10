@@ -72,7 +72,6 @@ struct ModPickerSheet: View {
                         SelectionListView(title: "Builds",
                                           options: buildOptions,
                                           selection: build?.id,
-                                          showsIcons: false,
                                           nameFont: .subheadline) { id in
                             build = versionBuilds.first { $0.id == id }
                         }
@@ -202,6 +201,9 @@ struct ModPickerSheet: View {
                                            : nil,
                                        detail: facts(of: build),
                                        detailIsWarning: !build.isCompatible,
+                                       // Each listing carries its own artwork, which is how a
+                                       // re-iconned build is told apart from the stock one.
+                                       iconURL: build.listing.app.iconURL,
                                        info: build.version.localizedDescription)
             }
     }
