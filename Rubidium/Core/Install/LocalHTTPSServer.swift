@@ -63,7 +63,13 @@ final class LocalHTTPSServer {
 
     /// How long `start()` waits for the listener to become `.ready` before
     /// giving up. See the `.waiting` handling in `start()`.
-    private static let startTimeout: TimeInterval = 10
+    private let startTimeout: TimeInterval
+
+    /// Injectable so a test can watch what happens after the window closes
+    /// without sitting through ten seconds of it.
+    init(startTimeout: TimeInterval = 10) {
+        self.startTimeout = startTimeout
+    }
 
     private let queue = DispatchQueue(label: "app.rubidium.httpserver")
     private var listener: NWListener?
@@ -173,13 +179,18 @@ final class LocalHTTPSServer {
             // queue and never race each other - the lock is not needed for
             // exclusion so much as it is for clarity that this is guarded.
             var resumed = false
-            func resumeOnce(_ result: Result<UInt16, Error>) {
-                guard !resumed else { return }
+            /// Whether this call was the one that settled the start. The
+            /// timeout below needs to know, because only a start that never
+            /// finished is its business.
+            @discardableResult
+            func resumeOnce(_ result: Result<UInt16, Error>) -> Bool {
+                guard !resumed else { return false }
                 resumed = true
                 switch result {
                 case .success(let port): continuation.resume(returning: port)
                 case .failure(let error): continuation.resume(throwing: error)
                 }
+                return true
             }
 
             listener.stateUpdateHandler = { state in
@@ -207,9 +218,19 @@ final class LocalHTTPSServer {
             // without a backstop the continuation - and the install job
             // driving it - could hang forever with no error, no failure
             // state and no way to cancel.
-            queue.asyncAfter(deadline: .now() + Self.startTimeout) {
-                resumeOnce(.failure(LocalServerError.startTimedOut))
-                listener.cancel()
+            //
+            // Only a start that never finished is cancelled. This used to
+            // cancel the listener unconditionally, so ten seconds after every
+            // successful start the port stopped accepting connections. iOS
+            // fetches the manifest as the install prompt appears but opens a
+            // new connection for the IPA only once somebody taps Install - so
+            // anybody who took longer than ten seconds over the prompt got a
+            // refused connection and an install that failed after they had
+            // agreed to it.
+            queue.asyncAfter(deadline: .now() + startTimeout) {
+                if resumeOnce(.failure(LocalServerError.startTimedOut)) {
+                    listener.cancel()
+                }
             }
         }
 
