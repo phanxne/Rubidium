@@ -66,12 +66,15 @@ struct SelectionRow: View {
             // on which build happened to be selected.
             HStack(spacing: 0) {
                 selectButton(showsCheckmark: false)
+                // Both at the same size so they read as a pair rather than two
+                // unrelated glyphs, in 44pt-tall targets so neither is hard to
+                // hit. The info button is deliberately quiet; the checkmark is
+                // the one coloured thing in the row.
                 Button(action: onInfo) {
                     Image(systemName: "info.circle")
+                        .font(.title3)
                         .foregroundStyle(.secondary)
-                        // A symbol drawn by the list's own metrics would be
-                        // the glyph alone, well under the 44pt minimum.
-                        .frame(minWidth: 44, minHeight: 44)
+                        .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -79,10 +82,10 @@ struct SelectionRow: View {
 
                 Button(action: onSelect) {
                     Image(systemName: "checkmark")
-                        .font(.body.weight(.semibold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(.tint)
                         .opacity(isSelected ? 1 : 0)
-                        .frame(width: 28, height: 44)
+                        .frame(width: 32, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -96,7 +99,7 @@ struct SelectionRow: View {
 
     private func selectButton(showsCheckmark: Bool) -> some View {
         Button(action: onSelect) {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 if showsIcon {
                     RemoteAppIconView(url: option.iconURL, size: iconSize)
                 }
@@ -229,7 +232,7 @@ struct SelectionListView: View {
                 // these rows look crammed.
                 .listRowInsets(infoAction(for: option) == nil
                                ? nil
-                               : EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                               : EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 12))
         }
         .listStyle(.insetGrouped)
         .hiddenScrollIndicators()
