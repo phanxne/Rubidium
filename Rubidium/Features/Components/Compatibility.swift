@@ -113,11 +113,22 @@ extension View {
     /// iOS 26 puts search at the bottom of the screen on iPhone, as Settings
     /// does. Earlier releases only have it in the navigation bar, and `.always`
     /// keeps it from collapsing away inside a half-height sheet.
+    ///
+    /// Left alone, an active search hides the navigation bar's title and
+    /// buttons, which on a pushed list takes the back button with it. From
+    /// iOS 17.1 that can be turned off, and it is: a list somebody is searching
+    /// is still a list they may want to leave.
     @ViewBuilder
     func systemSearch(text: Binding<String>) -> some View {
         if #available(iOS 26.0, *) {
             self.searchable(text: text, prompt: "Search")
+                .searchPresentationToolbarBehavior(.avoidHidingContent)
                 .toolbar { DefaultToolbarItem(kind: .search, placement: .bottomBar) }
+        } else if #available(iOS 17.1, *) {
+            self.searchable(text: text,
+                            placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: "Search")
+                .searchPresentationToolbarBehavior(.avoidHidingContent)
         } else {
             self.searchable(text: text,
                             placement: .navigationBarDrawer(displayMode: .always),
