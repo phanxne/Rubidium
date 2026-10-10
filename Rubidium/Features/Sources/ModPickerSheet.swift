@@ -181,15 +181,12 @@ struct ModPickerSheet: View {
     /// Every build of the chosen version, newest upload first.
     ///
     /// A build is named by its listing's name, which is frequently the thing
-    /// that actually says which mod it is. Where several builds carry the same
-    /// name, it tells them apart no better than a blank would, so the first
-    /// line of the note goes underneath as written. That is decided from the
-    /// names in front of it, not from what any repository tends to write.
+    /// that actually says which mod it is, with the first line of its note
+    /// underneath as the publisher wrote it. Every row that has a note shows
+    /// it: hiding it where the name already looked distinct left rows blank
+    /// that had something to say.
     private var buildOptions: [SelectionOption] {
-        let names = versionBuilds.map { $0.listing.app.name }
-        let counts = Dictionary(names.map { ($0, 1) }, uniquingKeysWith: +)
-
-        return versionBuilds
+        versionBuilds
             .sorted { lhs, rhs in
                 if lhs.date != rhs.date {
                     guard let left = lhs.date else { return false }
@@ -199,7 +196,6 @@ struct ModPickerSheet: View {
                 return label(of: lhs).localizedCaseInsensitiveCompare(label(of: rhs)) == .orderedAscending
             }
             .map { build in
-                let shared = (counts[build.listing.app.name] ?? 0) > 1
                 let app = build.listing.app
                 return SelectionOption(id: build.id,
                                        name: label(of: build),
@@ -211,9 +207,7 @@ struct ModPickerSheet: View {
                                                     build.version.localizedDescription]
                                            .compactMap { $0 }
                                            .joined(separator: "\n"),
-                                       caption: shared
-                                           ? ModCatalog.firstLine(of: build.version.localizedDescription)
-                                           : nil,
+                                       caption: ModCatalog.firstLine(of: build.version.localizedDescription),
                                        // Size and date are in the detail page; the row
                                        // keeps only what would make somebody pick another.
                                        detail: build.isCompatible ? nil : "Not compatible",
