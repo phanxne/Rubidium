@@ -200,8 +200,17 @@ struct ModPickerSheet: View {
             }
             .map { build in
                 let shared = (counts[build.listing.app.name] ?? 0) > 1
+                let app = build.listing.app
                 return SelectionOption(id: build.id,
                                        name: label(of: build),
+                                       // What the row does not show but a person might type:
+                                       // who made it and what the publisher wrote about it.
+                                       searchText: [app.developerName,
+                                                    app.subtitle,
+                                                    app.localizedDescription,
+                                                    build.version.localizedDescription]
+                                           .compactMap { $0 }
+                                           .joined(separator: "\n"),
                                        caption: shared
                                            ? ModCatalog.firstLine(of: build.version.localizedDescription)
                                            : nil,

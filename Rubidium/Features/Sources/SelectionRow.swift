@@ -19,6 +19,9 @@ struct SelectionOption: Identifiable, Hashable {
     /// versions - the caller decides, and maps it back to its own model.
     let id: String
     let name: String
+    /// Extra text the list's search also matches, beyond the name - a
+    /// developer, a description - without any of it being shown on the row.
+    var searchText: String?
     /// A quiet line directly under the name, for what tells apart rows whose
     /// names are the same.
     var caption: String?
@@ -205,7 +208,10 @@ struct SelectionListView: View {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let matching = trimmed.isEmpty
             ? current
-            : current.filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+            : current.filter {
+                $0.name.localizedCaseInsensitiveContains(trimmed)
+                    || ($0.searchText ?? "").localizedCaseInsensitiveContains(trimmed)
+            }
         guard let activeSort else { return matching }
         return matching.sorted(by: activeSort.areInIncreasingOrder)
     }
