@@ -715,6 +715,17 @@ final class InstallCoordinator: ObservableObject {
     ///
     /// It costs one loopback handshake. See `TLSTrustProbe`.
     private func trustFailure(hostname: String, port: UInt16) async -> String? {
+        // The name has to point at this device before anything else can work,
+        // and a handshake that fails because it did not looks exactly like one
+        // that fails because of the certificate. Asking DNS first is what keeps
+        // those two apart.
+        let resolution = await Task.detached {
+            Result { try DNSResolver.resolve(hostname: hostname) }
+        }.value
+        if let problem = DNSResolver.problem(hostname: hostname, resolution: resolution) {
+            return problem
+        }
+
         switch await TLSTrustProbe.verify(hostname: hostname, port: port) {
         case .success:
             return nil

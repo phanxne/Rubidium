@@ -180,3 +180,39 @@ final class LocalHTTPSServerTests: XCTestCase {
                        "the IPA stopped being served once the startup window closed")
     }
 }
+
+// MARK: - The whole pre-install path, as the app runs it
+
+/// Everything Rubidium does before it asks iOS to install anything, run with the
+/// app's own code and the real certificate service: download the certificate,
+/// pack it, store it in the Keychain, load it back, start the server with it,
+/// and connect to that server by its real hostname the way the installer will.
+///
+/// Each of those pieces was checked separately - the certificate by hand with
+/// openssl, the server with a throwaway one - but never together through the
+/// code that ships. A fault in how they join is invisible to every other test
+/// and fatal to every install.
+///
+/// Needs the network (the certificate comes from backloop.dev, and the hostname
+/// resolves through public DNS), so it skips rather than fails without one.
+@MainActor
+final class InstallPreflightIntegrationTests: XCTestCase {
+
+    func testTheStoredCertificateIsTrustedByAHandshakeWithItsOwnServer() async throws {
+        let defaults = UserDefaults(suiteName: "preflight-\(UUID().uuidString)")!
+        let store = TLSIdentityStore(defaults: defaults)
+
+        do {
+            _ = try await store.adoptSharedCertificate()
+        } catch let error as BackloopError {
+            throw XCTSkip("backloop.dev unreachable: \(error.localizedDescription)")
+        }
+        XCTAssertTrue(store.isConfigured)
+
+        await store.verifyTrust()
+
+        XCTAssertEqual(store.trustState, .trusted,
+                       "the app's own pipeline produced a server this device does not trust: "
+                       + "\(store.trustState)")
+    }
+}

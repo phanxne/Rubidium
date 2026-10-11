@@ -156,3 +156,37 @@ final class DNSResolverTests: XCTestCase {
         }
     }
 }
+
+final class DNSProblemTests: XCTestCase {
+
+    private let host = "rubidium.backloop.dev"
+
+    func testALoopbackAnswerIsNotAProblem() {
+        let ok = DNSResolver.Resolution(hostname: host, addresses: ["127.0.0.1"])
+        XCTAssertNil(DNSResolver.problem(hostname: host, resolution: .success(ok)))
+    }
+
+    /// The case that looks like a certificate failure and is not: the network
+    /// answered, with somewhere other than this phone.
+    func testARewrittenAnswerNamesWhatItResolvedTo() throws {
+        let rewritten = DNSResolver.Resolution(hostname: host, addresses: ["192.168.1.1"])
+        let message = try XCTUnwrap(DNSResolver.problem(hostname: host, resolution: .success(rewritten)))
+        XCTAssertTrue(message.contains("192.168.1.1"))
+        XCTAssertTrue(message.contains("127.0.0.1"))
+        XCTAssertFalse(message.contains("Certificate Trust Settings"),
+                       "a DNS problem must not send somebody to reinstall certificates")
+    }
+
+    func testAFailedLookupNamesTheHostname() throws {
+        let failed = DNSResolver.ResolverError.failed(hostname: host, code: EAI_NONAME)
+        let message = try XCTUnwrap(DNSResolver.problem(hostname: host, resolution: .failure(failed)))
+        XCTAssertTrue(message.contains(host))
+        XCTAssertTrue(message.contains("VPN"))
+    }
+
+    func testNoAddressesIsAProblem() throws {
+        let empty = DNSResolver.Resolution(hostname: host, addresses: [])
+        XCTAssertNotNil(DNSResolver.problem(hostname: host, resolution: .success(empty)))
+    }
+}
+
