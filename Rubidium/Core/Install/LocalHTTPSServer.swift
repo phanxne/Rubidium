@@ -50,11 +50,23 @@ enum LocalServerError: LocalizedError {
 struct ServedPayload {
     let manifest: Data
     let ipaURL: URL
-    /// Path component for the IPA, e.g. "payload.ipa".
+    /// Path component for the IPA.
     let ipaName: String
+    /// Path component for the manifest. Unique per install in the app, as
+    /// Feather's is, so that nothing about one attempt can be mistaken for the
+    /// next.
+    var manifestName = "manifest.plist"
+    /// Placeholder artwork the manifest points at - see `InstallIcon`.
+    var displayImage = Data()
+    var fullSizeImage = Data()
 
-    var manifestPath: String { "/manifest.plist" }
+    static let displayImageName = "app57x57.png"
+    static let fullSizeImageName = "app512x512.png"
+
+    var manifestPath: String { "/\(manifestName)" }
     var ipaPath: String { "/\(ipaName)" }
+    var displayImagePath: String { "/\(Self.displayImageName)" }
+    var fullSizeImagePath: String { "/\(Self.fullSizeImageName)" }
 }
 
 // MARK: - Server
@@ -65,10 +77,37 @@ final class LocalHTTPSServer {
     /// giving up. See the `.waiting` handling in `start()`.
     private let startTimeout: TimeInterval
 
-    /// Injectable so a test can watch what happens after the window closes
-    /// without sitting through ten seconds of it.
-    init(startTimeout: TimeInterval = 10) {
+    /// Which port to listen on.
+    enum PortChoice {
+        /// A random port in the range, retrying others if one is taken. The
+        /// default is 4000-8000, which is where Feather's server listens and
+        /// so a range installs are known to work from; the system's own
+        /// ephemeral range, which this used to use, was never tried.
+        case random(ClosedRange<UInt16>)
+        /// Whatever the system hands out. For tests, which must not collide
+        /// with each other or with anything else on the machine.
+        case anyAvailable
+    }
+
+    private let portChoice: PortChoice
+
+    /// Both injectable so a test can watch what happens after the window closes
+    /// without sitting through ten seconds of it, and can run without claiming a
+    /// fixed port.
+    init(startTimeout: TimeInterval = 10, ports: PortChoice = .random(4000...8000)) {
         self.startTimeout = startTimeout
+        self.portChoice = ports
+    }
+
+    /// Ports to try, in order. Capped: a range with nothing free in thirty
+    /// random draws has bigger problems than this can fix.
+    private func candidatePorts() -> [NWEndpoint.Port] {
+        switch portChoice {
+        case .anyAvailable:
+            return [.any]
+        case .random(let range):
+            return Array(range.shuffled().prefix(30)).compactMap { NWEndpoint.Port(rawValue: $0) }
+        }
     }
 
     private let queue = DispatchQueue(label: "app.rubidium.httpserver")
@@ -143,6 +182,28 @@ final class LocalHTTPSServer {
                 underlying: TLSIdentityError.noIdentityFound)
         }
 
+        // A port that is already taken fails the listener, and the next one is
+        // tried. Anything else - a timeout, a missing port - is not a reason to
+        // try again.
+        var lastError: Error = LocalServerError.noPortAssigned
+        for requested in candidatePorts() {
+            do {
+                return try await listen(on: requested,
+                                        securityIdentity: securityIdentity,
+                                        payload: payload)
+            } catch let error as LocalServerError {
+                guard case .listenerFailed = error else { throw error }
+                lastError = error
+                listener?.cancel()
+                listener = nil
+            }
+        }
+        throw lastError
+    }
+
+    private func listen(on requested: NWEndpoint.Port,
+                        securityIdentity: sec_identity_t,
+                        payload: ServedPayload) async throws -> UInt16 {
         let tlsOptions = NWProtocolTLS.Options()
         sec_protocol_options_set_local_identity(tlsOptions.securityProtocolOptions,
                                                 securityIdentity)
@@ -156,7 +217,7 @@ final class LocalHTTPSServer {
         let parameters = NWParameters(tls: tlsOptions, tcp: tcpOptions)
         parameters.allowLocalEndpointReuse = true
         // Loopback only. Nothing here should ever be reachable off-device.
-        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: .any)
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: requested)
 
         let listener: NWListener
         do {
@@ -332,6 +393,20 @@ final class LocalHTTPSServer {
                  body: request.method == "HEAD" ? Data() : payload.manifest,
                  contentType: "text/xml",
                  declaredLength: payload.manifest.count,
+                 on: connection)
+
+        case payload.displayImagePath:
+            send(status: 200, reason: "OK",
+                 body: request.method == "HEAD" ? Data() : payload.displayImage,
+                 contentType: "image/png",
+                 declaredLength: payload.displayImage.count,
+                 on: connection)
+
+        case payload.fullSizeImagePath:
+            send(status: 200, reason: "OK",
+                 body: request.method == "HEAD" ? Data() : payload.fullSizeImage,
+                 contentType: "image/png",
+                 declaredLength: payload.fullSizeImage.count,
                  on: connection)
 
         case payload.ipaPath:

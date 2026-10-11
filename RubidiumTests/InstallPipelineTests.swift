@@ -59,17 +59,36 @@ final class ManifestBuilderTests: XCTestCase {
         XCTAssertEqual(metadata["bundle-identifier"] as? String, "com.example.app.resigned")
     }
 
-    /// The manifest URL is a query parameter, so its scheme separator and
-    /// slashes must be escaped or everything after them is dropped.
-    func testInstallURLPercentEncodesTheManifestURL() throws {
-        let manifestURL = try XCTUnwrap(URL(string: "https://install.example.com:8443/manifest.plist"))
+    /// Feather embeds the manifest URL as it is, and installs with it on the
+    /// same devices, so this does too. An earlier version percent-encoded it on
+    /// the belief that unescaped slashes would be dropped; nothing ever
+    /// established that.
+    func testInstallURLEmbedsTheManifestURLAsItIs() throws {
+        let manifestURL = try XCTUnwrap(URL(string: "https://install.example.com:8443/abc.plist"))
         let installURL = try XCTUnwrap(ManifestBuilder.installURL(manifestURL: manifestURL))
 
-        let absolute = installURL.absoluteString
-        XCTAssertTrue(absolute.hasPrefix("itms-services://?action=download-manifest&url="))
-        XCTAssertFalse(absolute.contains("https://"),
-                       "The nested URL must be escaped, not embedded raw.")
-        XCTAssertTrue(absolute.contains("https%3A%2F%2Finstall.example.com%3A8443%2Fmanifest.plist"))
+        XCTAssertEqual(installURL.absoluteString,
+                       "itms-services://?action=download-manifest&url=https://install.example.com:8443/abc.plist")
+    }
+
+    /// Package, display image, full-size image - the three assets Feather's
+    /// manifests carry.
+    func testManifestCanCarryTheTwoImages() throws {
+        let data = try XCTUnwrap(ManifestBuilder.make(
+            bundleIdentifier: "com.example.app",
+            bundleVersion: "1.0",
+            title: "Example",
+            ipaURL: try XCTUnwrap(URL(string: "https://h.example:5000/a.ipa")),
+            displayImageURL: URL(string: "https://h.example:5000/app57x57.png"),
+            fullSizeImageURL: URL(string: "https://h.example:5000/app512x512.png")))
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil)
+                                  as? [String: Any])
+        let item = try XCTUnwrap((plist["items"] as? [[String: Any]])?.first)
+        let assets = try XCTUnwrap(item["assets"] as? [[String: Any]])
+
+        XCTAssertEqual(assets.compactMap { $0["kind"] as? String },
+                       ["software-package", "display-image", "full-size-image"])
+        XCTAssertEqual(assets[1]["url"] as? String, "https://h.example:5000/app57x57.png")
     }
 }
 

@@ -17,6 +17,7 @@
 
 import XCTest
 import Security
+import UIKit
 @testable import Rubidium
 
 final class LocalHTTPSServerTests: XCTestCase {
@@ -127,7 +128,7 @@ final class LocalHTTPSServerTests: XCTestCase {
     // MARK: What it serves
 
     func testServesTheManifestAndTheWholeIPA() async throws {
-        let server = LocalHTTPSServer()
+        let server = LocalHTTPSServer(ports: .anyAvailable)
         defer { server.stop() }
         let ipa = try makeIPA(bytes: 300_000)
         let port = try await server.start(identity: try makeIdentity(), payload: try payload(ipa: ipa))
@@ -147,7 +148,7 @@ final class LocalHTTPSServerTests: XCTestCase {
     /// The installer reads large IPAs in ranges. A 206 with the wrong bytes is
     /// the kind of fault that surfaces as "unable to install" with no detail.
     func testARangedReadReturnsExactlyThoseBytes() async throws {
-        let server = LocalHTTPSServer()
+        let server = LocalHTTPSServer(ports: .anyAvailable)
         defer { server.stop() }
         let ipa = try makeIPA(bytes: 100_000)
         let whole = try Data(contentsOf: ipa)
@@ -159,13 +160,85 @@ final class LocalHTTPSServerTests: XCTestCase {
         XCTAssertEqual(body, whole[1000...1999])
     }
 
+    // MARK: Laid out as Feather's is
+
+    /// The installer fetches the two images named in the manifest. They have to
+    /// be there, and be PNGs.
+    func testServesTheTwoManifestImages() async throws {
+        let server = LocalHTTPSServer(ports: .anyAvailable)
+        defer { server.stop() }
+        let ipa = try makeIPA(bytes: 1_000)
+        var served = try payload(ipa: ipa)
+        served.displayImage = InstallIcon.png(side: InstallIcon.displaySide)
+        served.fullSizeImage = InstallIcon.png(side: InstallIcon.fullSide)
+        let port = try await server.start(identity: try makeIdentity(), payload: served)
+
+        for (path, side) in [("/app57x57.png", 57), ("/app512x512.png", 512)] {
+            let (response, body) = try await get(path, port: port)
+            XCTAssertEqual(response.statusCode, 200, path)
+            XCTAssertEqual(response.value(forHTTPHeaderField: "Content-Type"), "image/png")
+            let image = try XCTUnwrap(UIImage(data: body), "\(path) is not a decodable image")
+            XCTAssertEqual(Int(image.size.width * image.scale), side)
+        }
+    }
+
+    /// The manifest lives at whatever name the payload gives it, not at a fixed
+    /// one.
+    func testServesTheManifestAtItsOwnName() async throws {
+        let server = LocalHTTPSServer(ports: .anyAvailable)
+        defer { server.stop() }
+        let ipa = try makeIPA(bytes: 1_000)
+        var served = try payload(ipa: ipa)
+        served.manifestName = "\(UUID().uuidString).plist"
+        let port = try await server.start(identity: try makeIdentity(), payload: served)
+
+        let (named, _) = try await get(served.manifestPath, port: port)
+        XCTAssertEqual(named.statusCode, 200)
+        let (fixed, _) = try await get("/manifest.plist", port: port)
+        XCTAssertEqual(fixed.statusCode, 404)
+    }
+
+    /// Feather listens somewhere in 4000-8000. So does this, by default.
+    func testListensInFeathersPortRangeByDefault() async throws {
+        let server = LocalHTTPSServer()
+        defer { server.stop() }
+        let ipa = try makeIPA(bytes: 1_000)
+        let port = try await server.start(identity: try makeIdentity(), payload: try payload(ipa: ipa))
+        XCTAssertTrue((4000...8000).contains(port), "port \(port)")
+    }
+
+    /// A taken port is skipped, not fatal.
+    func testATakenPortIsSkipped() async throws {
+        let blocker = LocalHTTPSServer(ports: .anyAvailable)
+        defer { blocker.stop() }
+        let ipa = try makeIPA(bytes: 1_000)
+        let taken = try await blocker.start(identity: try makeIdentity(), payload: try payload(ipa: ipa))
+
+        // A range of exactly two ports, one of which is occupied.
+        let server = LocalHTTPSServer(ports: .random(taken...(taken &+ 1)))
+        defer { server.stop() }
+        let port = try await server.start(identity: try makeIdentity(), payload: try payload(ipa: ipa))
+        XCTAssertNotEqual(port, taken)
+    }
+
+    func testEachInstallGetsItsOwnNames() {
+        let first = InstallEndpoints(hostname: "h.example")
+        let second = InstallEndpoints(hostname: "h.example")
+        XCTAssertNotEqual(first.manifestName, second.manifestName)
+        XCTAssertNotEqual(first.ipaName, second.ipaName)
+        XCTAssertTrue(first.manifestName.hasSuffix(".plist"))
+        XCTAssertTrue(first.ipaName.hasSuffix(".ipa"))
+        XCTAssertEqual(first.url(first.ipaName, port: 5000)?.absoluteString,
+                       "https://h.example:5000/\(first.ipaName)")
+    }
+
     // MARK: What it does over time
 
     /// The regression this file exists for. Start the server, let the startup
     /// window pass, then ask for the IPA - which is exactly what iOS does when
     /// somebody takes a while over the install prompt.
     func testStillServesAfterTheStartupWindowCloses() async throws {
-        let server = LocalHTTPSServer(startTimeout: 1)
+        let server = LocalHTTPSServer(startTimeout: 1, ports: .anyAvailable)
         defer { server.stop() }
         let ipa = try makeIPA(bytes: 50_000)
         let port = try await server.start(identity: try makeIdentity(), payload: try payload(ipa: ipa))

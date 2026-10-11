@@ -110,12 +110,45 @@ struct InstallContext {
     let tweaks: TweakStore
 }
 
+/// The names and URLs of one install.
+///
+/// One random identifier names both the manifest and the package, as Feather's
+/// `<uuid>.plist` and `<uuid>.ipa` do, so that nothing a previous attempt left
+/// in the installer's memory can be mistaken for this one.
+struct InstallEndpoints {
+
+    let id = UUID().uuidString
+    let hostname: String
+
+    var manifestName: String { "\(id).plist" }
+    var ipaName: String { "\(id).ipa" }
+
+    func url(_ name: String, port: UInt16) -> URL? {
+        URL(string: "https://\(hostname):\(port)/\(name)")
+    }
+
+    func payload(serving ipa: URL, manifest: Data = Data()) -> ServedPayload {
+        ServedPayload(manifest: manifest,
+                      ipaURL: ipa,
+                      ipaName: ipaName,
+                      manifestName: manifestName,
+                      displayImage: InstallIcon.png(side: InstallIcon.displaySide),
+                      fullSizeImage: InstallIcon.png(side: InstallIcon.fullSide))
+    }
+}
+
 @MainActor
 final class InstallCoordinator: ObservableObject {
 
-    /// How long the server stays up after handoff. iOS grants roughly 30s of
-    /// background execution; this stops a little short so cleanup still runs.
-    private static let serverGraceSeconds = 25
+    /// How long the server stays up after handoff.
+    ///
+    /// This was 25 seconds, chosen to fall just inside the ~30 that a background
+    /// task is granted. It is longer now because the process no longer depends on
+    /// a background task: `InstallKeepAlive` holds it open, so what limits an
+    /// install is only how long a person takes over the prompt and how long a big
+    /// IPA takes to move. Five minutes covers both, and the countdown can still be
+    /// extended.
+    private static let serverGraceSeconds = 300
 
     @Published private(set) var jobs: [InstallJob] = []
 
@@ -306,31 +339,31 @@ final class InstallCoordinator: ObservableObject {
         do {
             let identity = try tls.loadIdentity()
             let hostname = tls.hostname
-            let ipaName = "payload-\(UUID().uuidString.prefix(8)).ipa"
+            let endpoints = InstallEndpoints(hostname: hostname)
 
             // Start with a placeholder manifest to learn the port, then fill in
             // the real one. The manifest must contain absolute URLs including
             // the port, which is only assigned once the listener is ready.
             let port = try await server.start(
                 identity: identity,
-                payload: ServedPayload(manifest: Data(),
-                                       ipaURL: outputIPA,
-                                       ipaName: String(ipaName)))
+                payload: endpoints.payload(serving: outputIPA))
             isServing = true
             servingJobID = job.id
 
-            guard let ipaURL = URL(string: "https://\(hostname):\(port)/\(ipaName)"),
-                  let manifestURL = URL(string: "https://\(hostname):\(port)/manifest.plist"),
-                  let manifest = ManifestBuilder.make(bundleIdentifier: bundleIdentifier,
-                                                      bundleVersion: version,
-                                                      title: title,
-                                                      ipaURL: ipaURL) else {
+            guard let ipaURL = endpoints.url(endpoints.ipaName, port: port),
+                  let manifestURL = endpoints.url(endpoints.manifestName, port: port),
+                  let manifest = ManifestBuilder.make(
+                      bundleIdentifier: bundleIdentifier,
+                      bundleVersion: version,
+                      title: title,
+                      ipaURL: ipaURL,
+                      displayImageURL: endpoints.url(ServedPayload.displayImageName, port: port),
+                      fullSizeImageURL: endpoints.url(ServedPayload.fullSizeImageName, port: port))
+            else {
                 throw LocalServerError.noPortAssigned
             }
 
-            server.updatePayload(ServedPayload(manifest: manifest,
-                                               ipaURL: outputIPA,
-                                               ipaName: String(ipaName)))
+            server.updatePayload(endpoints.payload(serving: outputIPA, manifest: manifest))
 
             job.log("Serving \(manifestURL.absoluteString)")
 
@@ -618,29 +651,29 @@ final class InstallCoordinator: ObservableObject {
         do {
             let identity = try context.tls.loadIdentity()
             let hostname = context.tls.hostname
-            let ipaName = "payload-\(UUID().uuidString.prefix(8)).ipa"
+            let endpoints = InstallEndpoints(hostname: hostname)
             let version = item.version ?? "1.0"
 
             let port = try await server.start(
                 identity: identity,
-                payload: ServedPayload(manifest: Data(),
-                                       ipaURL: item.fileURL,
-                                       ipaName: String(ipaName)))
+                payload: endpoints.payload(serving: item.fileURL))
             isServing = true
             servingJobID = job.id
 
-            guard let ipaURL = URL(string: "https://\(hostname):\(port)/\(ipaName)"),
-                  let manifestURL = URL(string: "https://\(hostname):\(port)/manifest.plist"),
-                  let manifest = ManifestBuilder.make(bundleIdentifier: bundleIdentifier,
-                                                      bundleVersion: version,
-                                                      title: item.displayName,
-                                                      ipaURL: ipaURL) else {
+            guard let ipaURL = endpoints.url(endpoints.ipaName, port: port),
+                  let manifestURL = endpoints.url(endpoints.manifestName, port: port),
+                  let manifest = ManifestBuilder.make(
+                      bundleIdentifier: bundleIdentifier,
+                      bundleVersion: version,
+                      title: item.displayName,
+                      ipaURL: ipaURL,
+                      displayImageURL: endpoints.url(ServedPayload.displayImageName, port: port),
+                      fullSizeImageURL: endpoints.url(ServedPayload.fullSizeImageName, port: port))
+            else {
                 throw LocalServerError.noPortAssigned
             }
 
-            server.updatePayload(ServedPayload(manifest: manifest,
-                                               ipaURL: item.fileURL,
-                                               ipaName: String(ipaName)))
+            server.updatePayload(endpoints.payload(serving: item.fileURL, manifest: manifest))
 
             job.log("Serving \(manifestURL.absoluteString)")
 
@@ -839,6 +872,10 @@ final class InstallCoordinator: ObservableObject {
 
     private func beginBackgroundAssertion() {
         endBackgroundAssertion()
+        // Silent audio first, while the app is still in front: it is what keeps
+        // the server answering past the background task's thirty seconds. See
+        // `InstallKeepAlive`.
+        InstallKeepAlive.shared.start()
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "RubidiumInstall") {
             [weak self] in
             // The system is reclaiming us; shut down cleanly rather than being
@@ -848,6 +885,7 @@ final class InstallCoordinator: ObservableObject {
     }
 
     private func endBackgroundAssertion() {
+        InstallKeepAlive.shared.stop()
         guard backgroundTask != .invalid else { return }
         UIApplication.shared.endBackgroundTask(backgroundTask)
         backgroundTask = .invalid
