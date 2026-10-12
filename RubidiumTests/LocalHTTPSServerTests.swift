@@ -232,6 +232,20 @@ final class LocalHTTPSServerTests: XCTestCase {
                        "https://h.example:5000/\(first.ipaName)")
     }
 
+    /// The server sent its leaf twice and the self-signed root as well, because
+    /// the whole validated chain was passed as the extras. Only intermediates
+    /// belong after the leaf.
+    func testOnlyIntermediatesAreSentAfterTheLeaf() throws {
+        let identity = try makeIdentity()
+        let leaf = try XCTUnwrap(identity.certificateChain.first)
+
+        // [leaf, leaf]: the leaf is dropped as the identity's own, and the copy
+        // is self-signed, so nothing remains to send.
+        XCTAssertTrue(TLSIdentity.intermediates(in: [leaf, leaf]).isEmpty)
+        XCTAssertTrue(TLSIdentity.intermediates(in: [leaf]).isEmpty)
+        XCTAssertTrue(TLSIdentity.intermediates(in: []).isEmpty)
+    }
+
     // MARK: What it does over time
 
     /// The regression this file exists for. Start the server, let the startup

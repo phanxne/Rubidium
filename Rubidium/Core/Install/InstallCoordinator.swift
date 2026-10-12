@@ -367,7 +367,8 @@ final class InstallCoordinator: ObservableObject {
 
             job.log("Serving \(manifestURL.absoluteString)")
 
-            if let problem = await trustFailure(hostname: hostname, port: port) {
+            if let problem = await trustFailure(hostname: hostname, port: port,
+                                                   fallbackNote: tls.fallbackExplanation) {
                 job.log("iOS will not trust this server, so the install would be dropped "
                       + "silently. Stopping here instead.")
                 job.set(stage: .failed(problem))
@@ -677,7 +678,8 @@ final class InstallCoordinator: ObservableObject {
 
             job.log("Serving \(manifestURL.absoluteString)")
 
-            if let problem = await trustFailure(hostname: hostname, port: port) {
+            if let problem = await trustFailure(hostname: hostname, port: port,
+                                                   fallbackNote: context.tls.fallbackExplanation) {
                 job.log("iOS will not trust this server, so the install would be dropped "
                       + "silently. Stopping here instead.")
                 job.set(stage: .failed(problem))
@@ -747,7 +749,7 @@ final class InstallCoordinator: ObservableObject {
     /// period and ends with an install that never happened and no reason given.
     ///
     /// It costs one loopback handshake. See `TLSTrustProbe`.
-    private func trustFailure(hostname: String, port: UInt16) async -> String? {
+    private func trustFailure(hostname: String, port: UInt16, fallbackNote: String? = nil) async -> String? {
         // The name has to point at this device before anything else can work,
         // and a handshake that fails because it did not looks exactly like one
         // that fails because of the certificate. Asking DNS first is what keeps
@@ -763,8 +765,12 @@ final class InstallCoordinator: ObservableObject {
         case .success:
             return nil
         case .failure(let error):
-            return error.localizedDescription + "\n\n"
-                 + TLSTrustProbe.trustAdvice(hostname: hostname)
+            // When the certificate in use is the self-signed fallback, that is
+            // the first thing to say: it is the cause, and the steps that follow
+            // are the cure only if it cannot be avoided.
+            return [fallbackNote, error.localizedDescription, TLSTrustProbe.trustAdvice(hostname: hostname)]
+                .compactMap { $0 }
+                .joined(separator: "\n\n")
         }
     }
 

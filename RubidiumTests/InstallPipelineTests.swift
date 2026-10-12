@@ -209,3 +209,97 @@ final class DNSProblemTests: XCTestCase {
     }
 }
 
+// MARK: - When to give up the public certificate
+
+final class PackDecisionTests: XCTestCase {
+
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let later = Date(timeIntervalSince1970: 1_900_000_000)
+    private let earlier = Date(timeIntervalSince1970: 1_700_000_000)
+
+    func testAUsablePackIsUsed() {
+        XCTAssertEqual(BackloopProvisioner.decide(trustedFailure: nil, expiry: later, now: now),
+                       .useTrusted)
+    }
+
+    /// The case that stranded devices on the self-signed certificate: one bad
+    /// moment on the network. It must be retried, never turned into a fallback.
+    func testATransientFailureIsNotAReasonToFallBack() {
+        for error in [BackloopError.downloadFailed("The request timed out."),
+                      BackloopError.downloadFailed("HTTP 503"),
+                      BackloopError.downloadFailed("HTTP 429")] {
+            XCTAssertEqual(BackloopProvisioner.decide(trustedFailure: error, expiry: nil, now: now),
+                           .fail, "\(error)")
+        }
+    }
+
+    func testAnErrorThatIsNotOursIsNotAReasonToFallBack() {
+        XCTAssertEqual(BackloopProvisioner.decide(trustedFailure: URLError(.notConnectedToInternet),
+                                                  expiry: nil, now: now),
+                       .fail)
+    }
+
+    func testAPackThatIsGoneOrNonsenseDoesFallBack() {
+        for error in [BackloopError.gone("HTTP 404"), BackloopError.malformedResponse,
+                      BackloopError.conversionFailed(1)] {
+            guard case .fallBack(let reason) = BackloopProvisioner.decide(trustedFailure: error,
+                                                                          expiry: nil, now: now)
+            else { return XCTFail("\(error) should fall back") }
+            XCTAssertFalse(reason.isEmpty)
+        }
+    }
+
+    func testAnExpiredPackFallsBackAndSaysWhen() {
+        guard case .fallBack(let reason) = BackloopProvisioner.decide(trustedFailure: nil,
+                                                                      expiry: earlier, now: now)
+        else { return XCTFail("an expired pack should fall back") }
+        XCTAssertTrue(reason.contains("expired"))
+    }
+}
+
+@MainActor
+final class TLSIdentityStoreRefreshTests: XCTestCase {
+
+    private func store(publiclyTrusted: Bool, importedHoursAgo: Double) -> TLSIdentityStore {
+        let defaults = UserDefaults(suiteName: "refresh-\(UUID().uuidString)")!
+        defaults.set("rubidium.backloop.dev", forKey: "install.tls.commonName")
+        defaults.set(3, forKey: "install.tls.generation")
+        defaults.set(Date().addingTimeInterval(86_400 * 365), forKey: "install.tls.expiresAt")
+        defaults.set(Date().addingTimeInterval(-importedHoursAgo * 3_600), forKey: "install.tls.importedAt")
+        defaults.set(publiclyTrusted, forKey: "install.tls.publiclyTrusted")
+        return TLSIdentityStore(defaults: defaults)
+    }
+
+    func testAGoodPublicCertificateIsLeftAlone() {
+        XCTAssertFalse(store(publiclyTrusted: true, importedHoursAgo: 500).needsRefresh)
+    }
+
+    /// A fallback is only a stopgap: it is looked at again after an hour so one
+    /// failure cannot strand a device on it for the ten years it is valid.
+    func testAFreshFallbackIsKeptBriefly() {
+        XCTAssertFalse(store(publiclyTrusted: false, importedHoursAgo: 0.2).needsRefresh)
+    }
+
+    func testAnOldFallbackIsRecheckedForThePublicOne() {
+        XCTAssertTrue(store(publiclyTrusted: false, importedHoursAgo: 2).needsRefresh)
+    }
+
+    func testAnEarlierGenerationIsRefetchedOnce() {
+        let defaults = UserDefaults(suiteName: "refresh-\(UUID().uuidString)")!
+        defaults.set("rubidium.backloop.dev", forKey: "install.tls.commonName")
+        defaults.set(2, forKey: "install.tls.generation")
+        defaults.set(Date().addingTimeInterval(86_400 * 365), forKey: "install.tls.expiresAt")
+        XCTAssertTrue(TLSIdentityStore(defaults: defaults).needsRefresh)
+    }
+
+    func testTheFallbackExplanationNamesTheReason() {
+        let defaults = UserDefaults(suiteName: "refresh-\(UUID().uuidString)")!
+        defaults.set(false, forKey: "install.tls.publiclyTrusted")
+        defaults.set("backloop.dev no longer serves that certificate (HTTP 404).",
+                     forKey: "install.tls.fallbackReason")
+        let explanation = TLSIdentityStore(defaults: defaults).fallbackExplanation
+        XCTAssertTrue(explanation?.contains("HTTP 404") ?? false)
+        XCTAssertNil(store(publiclyTrusted: true, importedHoursAgo: 1).fallbackExplanation)
+    }
+}
+

@@ -156,9 +156,9 @@ struct InstallationSettingsView: View {
     /// Worth a line of its own because the two fail completely differently and
     /// look identical from the outside - which cost a day of debugging once.
     private var certificateSource: String {
-        tls.isPubliclyTrusted
-            ? "Publicly trusted certificate."
-            : "Self-signed fallback - the public certificate was unavailable."
+        if tls.isPubliclyTrusted { return "Publicly trusted certificate." }
+        // Says why, because "unavailable" is not something a person can act on.
+        return "Self-signed fallback - " + (tls.fallbackReason ?? "the public certificate was unavailable.")
     }
 
     /// What the handshake found, in one line. This is the screen's real

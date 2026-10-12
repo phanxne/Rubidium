@@ -38,11 +38,30 @@ struct TLSIdentity {
     /// Built with the full chain: a leaf alone often validates on a Mac (which
     /// caches intermediates) and then fails on a clean device.
     func makeSecurityIdentity() -> sec_identity_t? {
-        if certificateChain.isEmpty {
+        let extras = Self.intermediates(in: certificateChain)
+        if extras.isEmpty {
             return sec_identity_create(secIdentity)
         }
-        return sec_identity_create_with_certificates(secIdentity,
-                                                     certificateChain as CFArray)
+        return sec_identity_create_with_certificates(secIdentity, extras as CFArray)
+    }
+
+    /// The certificates to send *after* the leaf.
+    ///
+    /// `SecPKCS12Import` reports the validated chain, which starts with the leaf
+    /// and ends at the root. The identity already supplies the leaf, so passing
+    /// the whole chain sent it twice, and sent the self-signed root, which a
+    /// client has no use for - it either trusts that root already or does not,
+    /// and being handed a copy changes neither. What belongs here is the
+    /// intermediates, which is what a client that has not cached them needs.
+    static func intermediates(in chain: [SecCertificate]) -> [SecCertificate] {
+        chain.dropFirst().filter { !isSelfSigned($0) }
+    }
+
+    private static func isSelfSigned(_ certificate: SecCertificate) -> Bool {
+        guard let subject = SecCertificateCopyNormalizedSubjectSequence(certificate) as Data?,
+              let issuer = SecCertificateCopyNormalizedIssuerSequence(certificate) as Data?
+        else { return false }
+        return subject == issuer
     }
 }
 
@@ -84,6 +103,7 @@ final class TLSIdentityStore: ObservableObject {
         static let expiresAt = "install.tls.expiresAt"
         static let publiclyTrusted = "install.tls.publiclyTrusted"
         static let generation = "install.tls.generation"
+        static let fallbackReason = "install.tls.fallbackReason"
     }
 
     /// Bumped when the stored certificate should be thrown away and fetched
@@ -94,7 +114,15 @@ final class TLSIdentityStore: ObservableObject {
     /// so `needsRefresh` would say no forever and a device that already has it
     /// would keep failing every install with a certificate iOS will not trust.
     /// Expiry alone cannot express "this was the wrong certificate".
-    private static let generation = 2
+    ///
+    /// Three: a transient failure fetching the public pack could store the
+    /// self-signed one, and anybody who hit that is stuck on it until 2036.
+    private static let generation = 3
+
+    /// How long a self-signed fallback is believed before the public pack is
+    /// tried again. The fallback is for a pack that is gone; if it is back, or
+    /// was never gone, nobody should be left on the worse certificate.
+    private static let fallbackRecheck: TimeInterval = 60 * 60
 
     private static let keychainAccount = "app.rubidium.tls.server"
     private static let p12Service = "app.rubidium.tls.p12"
@@ -123,6 +151,17 @@ final class TLSIdentityStore: ObservableObject {
     /// the diagnostics' handshake is what settles it either way, and guessing
     /// "trusted" errs towards not nagging.
     @Published private(set) var isPubliclyTrusted = true
+
+    /// Why the self-signed pack is in use, when it is.
+    @Published private(set) var fallbackReason: String?
+
+    /// A sentence for an install that is failing for the reason this explains,
+    /// or nil when the public certificate is in use.
+    var fallbackExplanation: String? {
+        guard !isPubliclyTrusted else { return nil }
+        return "Rubidium is using its self-signed fallback certificate"
+             + (fallbackReason.map { " because: \($0)" } ?? ".")
+    }
 
     /// Whether this device will actually complete a handshake with the
     /// install server.
@@ -195,6 +234,7 @@ final class TLSIdentityStore: ObservableObject {
         self.importedAt = defaults.object(forKey: Key.importedAt) as? Date
         self.expiresAt = defaults.object(forKey: Key.expiresAt) as? Date
         self.isPubliclyTrusted = defaults.object(forKey: Key.publiclyTrusted) as? Bool ?? true
+        self.fallbackReason = defaults.string(forKey: Key.fallbackReason)
     }
 
     /// Nothing stored yet, a leaf within a day of expiry, or a certificate
@@ -203,7 +243,13 @@ final class TLSIdentityStore: ObservableObject {
         guard commonName != nil else { return true }
         guard defaults.integer(forKey: Key.generation) == Self.generation else { return true }
         guard let expiresAt else { return true }
-        return expiresAt.timeIntervalSinceNow < 24 * 60 * 60
+        if expiresAt.timeIntervalSinceNow < 24 * 60 * 60 { return true }
+        // A fallback is only ever a stopgap.
+        if !isPubliclyTrusted {
+            guard let importedAt else { return true }
+            return Date().timeIntervalSince(importedAt) > Self.fallbackRecheck
+        }
+        return false
     }
 
     var isConfigured: Bool { commonName != nil }
@@ -243,7 +289,9 @@ final class TLSIdentityStore: ObservableObject {
         importedAt = Date()
         expiresAt = backloop.expiresAt
         isPubliclyTrusted = backloop.isPubliclyTrusted
+        fallbackReason = backloop.fallbackReason
 
+        defaults.set(backloop.fallbackReason, forKey: Key.fallbackReason)
         defaults.set(identity.commonName, forKey: Key.commonName)
         defaults.set(importedAt, forKey: Key.importedAt)
         defaults.set(backloop.expiresAt, forKey: Key.expiresAt)

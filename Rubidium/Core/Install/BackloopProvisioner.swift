@@ -62,7 +62,11 @@
 import Foundation
 
 enum BackloopError: LocalizedError {
+    /// A failure that may pass: no connection, a timeout, a server error.
     case downloadFailed(String)
+    /// The pack is not there any more (404, 410). The one failure that is a
+    /// reason to stop wanting it.
+    case gone(String)
     case malformedResponse
     case conversionFailed(Int32)
 
@@ -70,6 +74,8 @@ enum BackloopError: LocalizedError {
         switch self {
         case .downloadFailed(let detail):
             return "Could not reach backloop.dev: \(detail)"
+        case .gone(let detail):
+            return "backloop.dev no longer serves that certificate (\(detail))."
         case .malformedResponse:
             return "backloop.dev returned something that is not a certificate. "
                  + "The service may have changed again. Try again later."
@@ -95,6 +101,9 @@ struct BackloopIdentity: Sendable {
     /// False for the self-signed fallback, which needs the trust install and
     /// is worth saying so before the install fails rather than after.
     let isPubliclyTrusted: Bool
+    /// Why the self-signed pack was used instead of the public one, when it
+    /// was. Nil for the public pack.
+    var fallbackReason: String? = nil
 }
 
 enum BackloopProvisioner {
@@ -130,21 +139,84 @@ enum BackloopProvisioner {
     /// demands two settings screens, so the bar for giving it up is that it is
     /// genuinely unusable.
     static func fetch() async throws -> BackloopIdentity {
+        var failure: Error?
+        var trusted: Pack?
         do {
-            let trusted = try await downloadPack(from: trustedPackURL)
-            if let expiry = trusted.expiresAt ?? expiry(ofPEMCertificate: trusted.cert),
-               expiry <= Date() {
-                throw BackloopError.malformedResponse
-            }
-            return try makeIdentity(from: trusted, isPubliclyTrusted: true)
+            trusted = try await downloadPack(from: trustedPackURL)
         } catch {
-            return try makeIdentity(from: await downloadPack(from: selfSignedPackURL),
-                                    isPubliclyTrusted: false)
+            failure = error
+        }
+
+        if let trusted {
+            let expiry = trusted.expiresAt ?? expiry(ofPEMCertificate: trusted.cert)
+            switch decide(trustedFailure: nil, expiry: expiry, now: Date()) {
+            case .useTrusted:
+                do {
+                    return try makeIdentity(from: trusted, isPubliclyTrusted: true)
+                } catch {
+                    failure = error
+                }
+            case .fallBack(let reason):
+                return try await selfSigned(reason: reason)
+            case .fail:
+                break
+            }
+        }
+
+        switch decide(trustedFailure: failure, expiry: nil, now: Date()) {
+        case .fallBack(let reason):
+            return try await selfSigned(reason: reason)
+        case .useTrusted, .fail:
+            // Not a reason to give the public certificate up, so nothing is
+            // stored and the next install tries again.
+            throw failure ?? BackloopError.malformedResponse
         }
     }
 
+    private static func selfSigned(reason: String) async throws -> BackloopIdentity {
+        try makeIdentity(from: await downloadPack(from: selfSignedPackURL),
+                         isPubliclyTrusted: false,
+                         fallbackReason: reason)
+    }
+
+    /// What to do about the public pack.
+    enum PackDecision: Equatable {
+        case useTrusted
+        case fallBack(reason: String)
+        /// Neither usable nor gone: try again later, and keep what is stored.
+        case fail
+    }
+
+    /// Whether a public pack that failed, or arrived stale, justifies the
+    /// self-signed one.
+    ///
+    /// This used to be "any error at all", which turned a single bad moment - a
+    /// timeout, a dropped connection, a 503 - into a self-signed certificate that
+    /// was then stored as good until 2036. From then on every install failed
+    /// until the person worked out how to trust a certificate by hand, and
+    /// nothing in the app said the public one had ever been wanted. A failure
+    /// that may pass is a reason to try again, not to give up; only a pack that is
+    /// gone, nonsense, unpackable or past its expiry is.
+    static func decide(trustedFailure error: Error?, expiry: Date?, now: Date) -> PackDecision {
+        if let error {
+            guard let failure = error as? BackloopError else { return .fail }
+            switch failure {
+            case .downloadFailed:
+                return .fail
+            case .gone, .malformedResponse, .conversionFailed:
+                return .fallBack(reason: failure.localizedDescription)
+            }
+        }
+        if let expiry, expiry <= now {
+            return .fallBack(reason: "The public certificate expired on "
+                                   + expiry.formatted(date: .abbreviated, time: .omitted) + ".")
+        }
+        return .useTrusted
+    }
+
     private static func makeIdentity(from pack: Pack,
-                                     isPubliclyTrusted: Bool) throws -> BackloopIdentity {
+                                     isPubliclyTrusted: Bool,
+                                     fallbackReason: String? = nil) throws -> BackloopIdentity {
         // The key is published in two halves. backloop.dev split it after an
         // automated secret scanner found the single-file version and had the
         // certificate revoked; joining them is what the service documents, not
@@ -185,7 +257,8 @@ enum BackloopProvisioner {
                                 // PEM is the fallback for a pack that stops
                                 // carrying `info`.
                                 expiresAt: pack.expiresAt ?? expiry(ofPEMCertificate: pack.cert),
-                                isPubliclyTrusted: isPubliclyTrusted)
+                                isPubliclyTrusted: isPubliclyTrusted,
+                                fallbackReason: fallbackReason)
     }
 
     // MARK: Downloading
@@ -234,7 +307,11 @@ enum BackloopProvisioner {
         do {
             let (body, response) = try await URLSession.shared.data(for: request)
             if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                throw BackloopError.downloadFailed("HTTP \(http.statusCode)")
+                // Gone is permanent; everything else - rate limiting, a server
+                // having a bad minute - may not be.
+                throw [404, 410].contains(http.statusCode)
+                    ? BackloopError.gone("HTTP \(http.statusCode)")
+                    : BackloopError.downloadFailed("HTTP \(http.statusCode)")
             }
             data = body
         } catch let error as BackloopError {
