@@ -155,14 +155,6 @@ final class TLSIdentityStore: ObservableObject {
     /// Why the self-signed pack is in use, when it is.
     @Published private(set) var fallbackReason: String?
 
-    /// A sentence for an install that is failing for the reason this explains,
-    /// or nil when the public certificate is in use.
-    var fallbackExplanation: String? {
-        guard !isPubliclyTrusted else { return nil }
-        return "Rubidium is using its self-signed fallback certificate"
-             + (fallbackReason.map { " because: \($0)" } ?? ".")
-    }
-
     /// Whether this device will actually complete a handshake with the
     /// install server.
     ///

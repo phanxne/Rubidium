@@ -108,10 +108,17 @@ struct BackloopIdentity: Sendable {
 
 enum BackloopProvisioner {
 
-    /// Any label works - the wildcard covers all of them and they all resolve to
-    /// 127.0.0.1. A fixed one keeps the hostname stable across re-provisions,
-    /// which matters because iOS caches DNS.
-    static let hostname = "rubidium.backloop.dev"
+    /// The certificate's own name, wildcard and all, used literally as the host.
+    ///
+    /// This is what Feather does: its install URLs read
+    /// `https://*.backloop.dev:<port>/<uuid>.plist`, taken from the pack's
+    /// `commonName`. A literal `*` label matches the wildcard DNS record and the
+    /// wildcard certificate alike, and installs through it are known to work on
+    /// the same devices. An earlier version of this comment said the wildcard
+    /// "needs a real label in front of it to match", which was never observed;
+    /// it was tested on a Mac that a literal wildcard resolves, parses as a URL
+    /// and handshakes.
+    static let hostname = "*.backloop.dev"
 
     /// The publicly trusted pack. Preferred, because a device that already
     /// trusts the issuer needs nothing from the user at all.

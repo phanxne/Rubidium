@@ -150,6 +150,15 @@ final class InstallCoordinator: ObservableObject {
     /// extended.
     private static let serverGraceSeconds = 300
 
+    /// How long to keep serving after iOS has read the whole IPA, in case it
+    /// comes back for a range it missed.
+    private static let tailAfterDelivery: TimeInterval = 5
+
+    /// How long to wait for iOS to ask for the manifest at all before calling
+    /// the install a non-starter. The prompt is shown within seconds of the
+    /// handoff, so a minute is generous.
+    private static let patienceForTheManifest: TimeInterval = 60
+
     @Published private(set) var jobs: [InstallJob] = []
 
     /// True from the moment the local server starts until its grace period
@@ -366,16 +375,6 @@ final class InstallCoordinator: ObservableObject {
             server.updatePayload(endpoints.payload(serving: outputIPA, manifest: manifest))
 
             job.log("Serving \(manifestURL.absoluteString)")
-
-            if let problem = await trustFailure(hostname: hostname, port: port,
-                                                   fallbackNote: tls.fallbackExplanation,
-                                                   job: job) {
-                job.log("iOS will not trust this server, so the install would be dropped "
-                      + "silently. Stopping here instead.")
-                job.set(stage: .failed(problem))
-                stopServing()
-                return job
-            }
 
             // ------------------------------------------------------------------
             // Hand off
@@ -679,16 +678,6 @@ final class InstallCoordinator: ObservableObject {
 
             job.log("Serving \(manifestURL.absoluteString)")
 
-            if let problem = await trustFailure(hostname: hostname, port: port,
-                                                   fallbackNote: context.tls.fallbackExplanation,
-                                                   job: job) {
-                job.log("iOS will not trust this server, so the install would be dropped "
-                      + "silently. Stopping here instead.")
-                job.set(stage: .failed(problem))
-                stopServing()
-                return job
-            }
-
             guard let installURL = ManifestBuilder.installURL(manifestURL: manifestURL) else {
                 throw LocalServerError.noPortAssigned
             }
@@ -739,55 +728,15 @@ final class InstallCoordinator: ObservableObject {
     }
 
     // MARK: Pre-flight
-
-    /// Whether iOS would actually talk to the server that is now running.
-    ///
-    /// Nil when the handshake succeeds; otherwise the message to fail the job
-    /// with. This has to happen before the handoff rather than after, because
-    /// there is no after: `UIApplication.open` returns true for a URL the
-    /// installer goes on to abandon, and a certificate this device does not
-    /// trust is abandoned before a single byte is requested. Without this the
-    /// job reports "Handed off to the system installer", waits out its grace
-    /// period and ends with an install that never happened and no reason given.
-    ///
-    /// It costs one loopback handshake. See `TLSTrustProbe`.
-    private func trustFailure(hostname: String,
-                              port: UInt16,
-                              fallbackNote: String? = nil,
-                              job: InstallJob? = nil) async -> String? {
-        // The name has to point at this device before anything else can work,
-        // and a handshake that fails because it did not looks exactly like one
-        // that fails because of the certificate. Asking DNS first is what keeps
-        // those two apart.
-        let resolution = await Task.detached {
-            Result { try DNSResolver.resolve(hostname: hostname) }
-        }.value
-        if let problem = DNSResolver.problem(hostname: hostname, resolution: resolution) {
-            return problem
-        }
-
-        switch await TLSTrustProbe.verify(hostname: hostname, port: port) {
-        case .success:
-            return nil
-        case .failure(let error) where !TLSTrustProbe.isTrustFailure(error):
-            // The check could not connect, which says nothing about the
-            // certificate. Stopping on it blocked installs that had nothing wrong
-            // with them, and Feather does no check of its own at all, so this
-            // carries on: if iOS then drops the install, the delivery report
-            // after it says what iOS actually asked for.
-            job?.log("Could not check ahead of time whether iOS will trust the server "
-                   + "(\(error.localizedDescription)). Continuing.")
-            return nil
-
-        case .failure(let error):
-            // When the certificate in use is the self-signed fallback, that is
-            // the first thing to say: it is the cause, and the steps that follow
-            // are the cure only if it cannot be avoided.
-            return [fallbackNote, error.localizedDescription, TLSTrustProbe.trustAdvice(hostname: hostname)]
-                .compactMap { $0 }
-                .joined(separator: "\n\n")
-        }
-    }
+    //
+    // There is none, on purpose. This used to resolve the hostname and then
+    // handshake with the server before asking iOS to install, so as to explain a
+    // failure in advance. Feather does neither: it starts its server, opens the
+    // install URL and reports what happens. The check was this app's own, it
+    // reported a transient "Network is down" as an untrusted certificate, and it
+    // could stop an install that would have worked. What iOS actually did is
+    // reported after the handoff - see `reportDelivery`. The handshake check
+    // remains on Settings › Installation, where somebody asks for it.
 
     // MARK: Server lifetime
 
@@ -795,13 +744,28 @@ final class InstallCoordinator: ObservableObject {
     /// user can see how long they have.
     private func startGracePeriod(job: InstallJob) {
         graceTimer?.cancel()
-        let deadline = Date().addingTimeInterval(TimeInterval(Self.serverGraceSeconds))
+        let started = Date()
+        var deadline = started.addingTimeInterval(TimeInterval(Self.serverGraceSeconds))
         graceDeadline = deadline
         graceTimer = Task { @MainActor [weak self, weak job] in
             // Driven by the deadline rather than by counting sleeps: a
             // suspended app does not tick, and on resume the remaining time
             // has to reflect the wall clock, not where the count left off.
             while !Task.isCancelled {
+                // The long deadline exists for a slow person or a big IPA, not
+                // as something to wait out. Once iOS has the whole file there is
+                // nothing left to serve, and if it has not so much as asked for
+                // the manifest after a minute it is not going to.
+                if let delivery = self?.server.delivery {
+                    if delivery.payloadCompleted {
+                        deadline = min(deadline, Date().addingTimeInterval(Self.tailAfterDelivery))
+                    } else if !delivery.manifestWasFetched,
+                              Date().timeIntervalSince(started) > Self.patienceForTheManifest {
+                        deadline = min(deadline, Date())
+                    }
+                    self?.graceDeadline = deadline
+                }
+
                 let remaining = Int(deadline.timeIntervalSinceNow.rounded(.up))
                 guard remaining > 0 else { break }
                 job?.set(grace: remaining)

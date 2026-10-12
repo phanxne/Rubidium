@@ -246,6 +246,22 @@ final class LocalHTTPSServerTests: XCTestCase {
         XCTAssertTrue(TLSIdentity.intermediates(in: []).isEmpty)
     }
 
+    /// The coordinator ends the install as soon as iOS has the whole IPA, so the
+    /// server has to know when it has gone - and must not claim it for a range
+    /// that stops short.
+    func testKnowsWhenTheWholeIPAHasBeenSent() async throws {
+        let server = LocalHTTPSServer(ports: .anyAvailable)
+        defer { server.stop() }
+        let ipa = try makeIPA(bytes: 100_000)
+        let port = try await server.start(identity: try makeIdentity(), payload: try payload(ipa: ipa))
+
+        _ = try await get("/payload.ipa", port: port, range: "bytes=0-9999")
+        XCTAssertFalse(server.delivery.payloadCompleted, "a partial range is not the whole file")
+
+        _ = try await get("/payload.ipa", port: port, range: "bytes=90000-99999")
+        XCTAssertTrue(server.delivery.payloadCompleted, "a range that reaches the end is")
+    }
+
     // MARK: What it does over time
 
     /// The regression this file exists for. Start the server, let the startup

@@ -149,6 +149,8 @@ final class LocalHTTPSServer {
         var manifestRequests = 0
         var payloadRequests = 0
         var bytesSent: Int64 = 0
+        /// A response that reached the end of the IPA has been sent in full.
+        var payloadCompleted = false
 
         var manifestWasFetched: Bool { manifestRequests > 0 }
         var payloadWasRead: Bool { bytesSent > 0 }
@@ -510,6 +512,7 @@ final class LocalHTTPSServer {
             }
             self?.streamChunk(handle: handle,
                               remaining: length,
+                              reachesEnd: end == totalSize - 1,
                               connection: connection)
         })
     }
@@ -518,8 +521,12 @@ final class LocalHTTPSServer {
 
     /// Sends the next chunk only once the previous one has been handed to the
     /// stack, so memory use stays flat regardless of file size.
-    private func streamChunk(handle: FileHandle, remaining: Int64, connection: NWConnection) {
+    private func streamChunk(handle: FileHandle,
+                             remaining: Int64,
+                             reachesEnd: Bool,
+                             connection: NWConnection) {
         guard remaining > 0 else {
+            if reachesEnd { note { $0.payloadCompleted = true } }
             try? handle.close()
             connection.send(content: nil,
                             contentContext: .finalMessage,
@@ -546,6 +553,7 @@ final class LocalHTTPSServer {
             self?.note { $0.bytesSent += Int64(chunk.count) }
             self?.streamChunk(handle: handle,
                               remaining: remaining - Int64(chunk.count),
+                              reachesEnd: reachesEnd,
                               connection: connection)
         })
     }
