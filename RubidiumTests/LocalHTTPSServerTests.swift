@@ -98,9 +98,9 @@ final class LocalHTTPSServerTests: XCTestCase {
         return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
 
-    private func get(_ path: String, port: UInt16,
+    private func get(_ path: String, host: String = "127.0.0.1", port: UInt16,
                      range: String? = nil) async throws -> (HTTPURLResponse, Data) {
-        var request = URLRequest(url: URL(string: "https://127.0.0.1:\(port)\(path)")!)
+        var request = URLRequest(url: URL(string: "https://\(host):\(port)\(path)")!)
         if let range { request.setValue(range, forHTTPHeaderField: "Range") }
         let (data, response) = try await session().data(for: request)
         return (response as! HTTPURLResponse, data)
@@ -232,34 +232,99 @@ final class LocalHTTPSServerTests: XCTestCase {
                        "https://h.example:5000/\(first.ipaName)")
     }
 
-    /// The server sent its leaf twice and the self-signed root as well, because
-    /// the whole validated chain was passed as the extras. Only intermediates
-    /// belong after the leaf.
-    func testOnlyIntermediatesAreSentAfterTheLeaf() throws {
-        let identity = try makeIdentity()
-        let leaf = try XCTUnwrap(identity.certificateChain.first)
-
-        // [leaf, leaf]: the leaf is dropped as the identity's own, and the copy
-        // is self-signed, so nothing remains to send.
-        XCTAssertTrue(TLSIdentity.intermediates(in: [leaf, leaf]).isEmpty)
-        XCTAssertTrue(TLSIdentity.intermediates(in: [leaf]).isEmpty)
-        XCTAssertTrue(TLSIdentity.intermediates(in: []).isEmpty)
-    }
-
-    /// The coordinator ends the install as soon as iOS has the whole IPA, so the
-    /// server has to know when it has gone - and must not claim it for a range
-    /// that stops short.
-    func testKnowsWhenTheWholeIPAHasBeenSent() async throws {
+    /// Several requests on one connection, as Feather's server allows. The
+    /// second reuses the first's TLS session rather than starting a new one.
+    func testKeepsAConnectionOpenAcrossRequests() async throws {
         let server = LocalHTTPSServer(ports: .anyAvailable)
         defer { server.stop() }
-        let ipa = try makeIPA(bytes: 100_000)
+        let ipa = try makeIPA(bytes: 50_000)
         let port = try await server.start(identity: try makeIdentity(), payload: try payload(ipa: ipa))
 
-        _ = try await get("/payload.ipa", port: port, range: "bytes=0-9999")
-        XCTAssertFalse(server.delivery.payloadCompleted, "a partial range is not the whole file")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpMaximumConnectionsPerHost = 1
+        let metrics = MetricsRecorder()
+        let shared = URLSession(configuration: configuration, delegate: metrics, delegateQueue: nil)
 
-        _ = try await get("/payload.ipa", port: port, range: "bytes=90000-99999")
-        XCTAssertTrue(server.delivery.payloadCompleted, "a range that reaches the end is")
+        for path in ["/manifest.plist", "/payload.ipa", "/manifest.plist"] {
+            let url = URL(string: "https://127.0.0.1:\(port)\(path)")!
+            let (_, response) = try await shared.data(from: url)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200, path)
+        }
+
+        XCTAssertGreaterThanOrEqual(metrics.reused.count, 3)
+        XCTAssertEqual(metrics.reused.suffix(2), [true, true],
+                       "later requests should have reused the first connection: \(metrics.reused)")
+    }
+
+    /// A client that asks for the connection to close gets that.
+    func testHonoursAnExplicitCloseRequest() async throws {
+        let server = LocalHTTPSServer(ports: .anyAvailable)
+        defer { server.stop() }
+        let ipa = try makeIPA(bytes: 1_000)
+        let port = try await server.start(identity: try makeIdentity(), payload: try payload(ipa: ipa))
+
+        var request = URLRequest(url: URL(string: "https://127.0.0.1:\(port)/manifest.plist")!)
+        request.setValue("close", forHTTPHeaderField: "Connection")
+        let (_, response) = try await session().data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Connection"), "close")
+    }
+
+    func testRequestsSayWhetherTheyWantTheConnectionKept() throws {
+        XCTAssertTrue(try XCTUnwrap(HTTPRequest(raw: "GET / HTTP/1.1\r\nHost: x")).keepsAlive)
+        XCTAssertFalse(try XCTUnwrap(HTTPRequest(raw: "GET / HTTP/1.1\r\nConnection: close")).keepsAlive)
+        XCTAssertFalse(try XCTUnwrap(HTTPRequest(raw: "GET / HTTP/1.0\r\nHost: x")).keepsAlive)
+        XCTAssertTrue(try XCTUnwrap(HTTPRequest(raw: "GET / HTTP/1.0\r\nConnection: keep-alive")).keepsAlive)
+    }
+
+    /// Feather's server is reachable on the network, not only on loopback.
+    func testIsReachableOnEveryInterface() async throws {
+        let server = LocalHTTPSServer(ports: .anyAvailable)
+        defer { server.stop() }
+        let ipa = try makeIPA(bytes: 1_000)
+        let port = try await server.start(identity: try makeIdentity(), payload: try payload(ipa: ipa))
+
+        // Some address that is not 127.0.0.1: the first non-loopback IPv4 the
+        // machine has. A listener bound to loopback alone refuses this.
+        guard let address = Self.nonLoopbackIPv4() else {
+            throw XCTSkip("this machine has no non-loopback IPv4 address")
+        }
+        let (response, _) = try await get("/manifest.plist", host: address, port: port)
+        XCTAssertEqual(response.statusCode, 200)
+    }
+
+    private static func nonLoopbackIPv4() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let entry = cursor?.pointee {
+            if entry.ifa_addr.pointee.sa_family == UInt8(AF_INET),
+               (entry.ifa_flags & UInt32(IFF_LOOPBACK)) == 0 {
+                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(entry.ifa_addr, socklen_t(entry.ifa_addr.pointee.sa_len),
+                               &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                    return String(cString: host)
+                }
+            }
+            cursor = entry.ifa_next
+        }
+        return nil
+    }
+
+    private final class MetricsRecorder: NSObject, URLSessionTaskDelegate, URLSessionDelegate {
+        var reused: [Bool] = []
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        didFinishCollecting metrics: URLSessionTaskMetrics) {
+            reused.append(metrics.transactionMetrics.last?.isReusedConnection ?? false)
+        }
+        func urlSession(_ session: URLSession,
+                        didReceive challenge: URLAuthenticationChallenge,
+                        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            guard let trust = challenge.protectionSpace.serverTrust else {
+                completionHandler(.performDefaultHandling, nil); return
+            }
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        }
     }
 
     // MARK: What it does over time

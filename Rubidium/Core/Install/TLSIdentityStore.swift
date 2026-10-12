@@ -38,30 +38,14 @@ struct TLSIdentity {
     /// Built with the full chain: a leaf alone often validates on a Mac (which
     /// caches intermediates) and then fails on a clean device.
     func makeSecurityIdentity() -> sec_identity_t? {
-        let extras = Self.intermediates(in: certificateChain)
-        if extras.isEmpty {
-            return sec_identity_create(secIdentity)
-        }
-        return sec_identity_create_with_certificates(secIdentity, extras as CFArray)
-    }
-
-    /// The certificates to send *after* the leaf.
-    ///
-    /// `SecPKCS12Import` reports the validated chain, which starts with the leaf
-    /// and ends at the root. The identity already supplies the leaf, so passing
-    /// the whole chain sent it twice, and sent the self-signed root, which a
-    /// client has no use for - it either trusts that root already or does not,
-    /// and being handed a copy changes neither. What belongs here is the
-    /// intermediates, which is what a client that has not cached them needs.
-    static func intermediates(in chain: [SecCertificate]) -> [SecCertificate] {
-        chain.dropFirst().filter { !isSelfSigned($0) }
-    }
-
-    private static func isSelfSigned(_ certificate: SecCertificate) -> Bool {
-        guard let subject = SecCertificateCopyNormalizedSubjectSequence(certificate) as Data?,
-              let issuer = SecCertificateCopyNormalizedIssuerSequence(certificate) as Data?
-        else { return false }
-        return subject == issuer
+        // The leaf alone, as Feather sends it. iOS fetches an intermediate it was
+        // not given from the address in the leaf, which is how Feather's installs
+        // validate. This used to send the whole chain, which is the more robust
+        // thing to do - it works with no network to fetch from - and which Feather
+        // does not do. It was changed because the aim is to behave as Feather does
+        // where Feather is known to work, and that is the one place this will rely
+        // on the phone being online during an install.
+        sec_identity_create(secIdentity)
     }
 }
 

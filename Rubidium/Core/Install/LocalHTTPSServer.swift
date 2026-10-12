@@ -218,8 +218,13 @@ final class LocalHTTPSServer {
 
         let parameters = NWParameters(tls: tlsOptions, tcp: tcpOptions)
         parameters.allowLocalEndpointReuse = true
-        // Loopback only. Nothing here should ever be reachable off-device.
-        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: requested)
+        // Every IPv4 interface, as Feather's server is. This used to be loopback
+        // only, on the principle that nothing here should be reachable off the
+        // device; the installer reaches this through a hostname that resolves to
+        // 127.0.0.1, so the difference is only that the server is also visible to
+        // the local network for as long as an install lasts. It is the one
+        // deliberate widening in matching Feather, and it was asked for.
+        parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: "0.0.0.0", port: requested)
 
         let listener: NWListener
         do {
@@ -395,6 +400,7 @@ final class LocalHTTPSServer {
                  body: request.method == "HEAD" ? Data() : payload.manifest,
                  contentType: "text/xml",
                  declaredLength: payload.manifest.count,
+                 keepAlive: request.keepsAlive,
                  on: connection)
 
         case payload.displayImagePath:
@@ -402,6 +408,7 @@ final class LocalHTTPSServer {
                  body: request.method == "HEAD" ? Data() : payload.displayImage,
                  contentType: "image/png",
                  declaredLength: payload.displayImage.count,
+                 keepAlive: request.keepsAlive,
                  on: connection)
 
         case payload.fullSizeImagePath:
@@ -409,6 +416,7 @@ final class LocalHTTPSServer {
                  body: request.method == "HEAD" ? Data() : payload.fullSizeImage,
                  contentType: "image/png",
                  declaredLength: payload.fullSizeImage.count,
+                 keepAlive: request.keepsAlive,
                  on: connection)
 
         case payload.ipaPath:
@@ -429,16 +437,20 @@ final class LocalHTTPSServer {
                       contentType: String,
                       declaredLength: Int? = nil,
                       extraHeaders: [String: String] = [:],
+                      keepAlive: Bool = false,
                       on connection: NWConnection) {
 
         var headers = [
             "Content-Type": contentType,
             "Content-Length": String(declaredLength ?? body.count),
-            "Accept-Ranges": "bytes",
-            // Closing after each response avoids a keep-alive state machine.
-            // The installer simply opens a new connection per range.
-            "Connection": "close"
+            "Accept-Ranges": "bytes"
         ]
+        // Left open when the client wants it open, as Feather's server does: an
+        // HTTP/1.1 connection is persistent unless somebody says otherwise. This
+        // used to close after every response, on the grounds that the installer
+        // opens a new connection per range - which was never observed, and means a
+        // fresh TLS handshake for every one of them.
+        if !keepAlive { headers["Connection"] = "close" }
         headers.merge(extraHeaders) { _, new in new }
 
         var response = "HTTP/1.1 \(status) \(reason)\r\n"
@@ -450,8 +462,12 @@ final class LocalHTTPSServer {
         var data = Data(response.utf8)
         data.append(body)
 
-        connection.send(content: data, completion: .contentProcessed { _ in
-            connection.cancel()
+        connection.send(content: data, completion: .contentProcessed { [weak self] error in
+            if keepAlive, error == nil {
+                self?.receiveRequest(on: connection, accumulated: Data())
+            } else {
+                connection.cancel()
+            }
         })
     }
 
@@ -485,9 +501,10 @@ final class LocalHTTPSServer {
         var headers = [
             "Content-Type": "application/octet-stream",
             "Content-Length": String(length),
-            "Accept-Ranges": "bytes",
-            "Connection": "close"
+            "Accept-Ranges": "bytes"
         ]
+        let keepAlive = request.keepsAlive
+        if !keepAlive { headers["Connection"] = "close" }
         headers.merge(extraHeaders) { _, new in new }
         for (key, value) in headers.sorted(by: { $0.key < $1.key }) {
             header += "\(key): \(value)\r\n"
@@ -496,8 +513,12 @@ final class LocalHTTPSServer {
 
         if request.method == "HEAD" {
             try? handle.close()
-            connection.send(content: Data(header.utf8), completion: .contentProcessed { _ in
-                connection.cancel()
+            connection.send(content: Data(header.utf8), completion: .contentProcessed { [weak self] error in
+                if keepAlive, error == nil {
+                    self?.receiveRequest(on: connection, accumulated: Data())
+                } else {
+                    connection.cancel()
+                }
             })
             return
         }
@@ -513,6 +534,7 @@ final class LocalHTTPSServer {
             self?.streamChunk(handle: handle,
                               remaining: length,
                               reachesEnd: end == totalSize - 1,
+                              keepAlive: keepAlive,
                               connection: connection)
         })
     }
@@ -524,10 +546,17 @@ final class LocalHTTPSServer {
     private func streamChunk(handle: FileHandle,
                              remaining: Int64,
                              reachesEnd: Bool,
+                             keepAlive: Bool,
                              connection: NWConnection) {
         guard remaining > 0 else {
             if reachesEnd { note { $0.payloadCompleted = true } }
             try? handle.close()
+            if keepAlive {
+                // Content-Length framed the body, so nothing marks its end on the
+                // wire; the connection simply waits for the next request.
+                receiveRequest(on: connection, accumulated: Data())
+                return
+            }
             connection.send(content: nil,
                             contentContext: .finalMessage,
                             isComplete: true,
@@ -554,6 +583,7 @@ final class LocalHTTPSServer {
             self?.streamChunk(handle: handle,
                               remaining: remaining - Int64(chunk.count),
                               reachesEnd: reachesEnd,
+                              keepAlive: keepAlive,
                               connection: connection)
         })
     }
@@ -565,6 +595,15 @@ struct HTTPRequest {
     let method: String
     let path: String
     let headers: [String: String]
+    let version: String
+
+    /// HTTP/1.1 keeps a connection open unless told otherwise; 1.0 closes unless
+    /// asked to keep it.
+    var keepsAlive: Bool {
+        let connection = headers["connection"]?.lowercased()
+        if version.uppercased() == "HTTP/1.0" { return connection == "keep-alive" }
+        return connection != "close"
+    }
 
     init?(raw: String) {
         var lines = raw.components(separatedBy: "\r\n")
@@ -574,6 +613,7 @@ struct HTTPRequest {
         guard requestLine.count >= 2 else { return nil }
 
         method = String(requestLine[0]).uppercased()
+        version = requestLine.count >= 3 ? String(requestLine[2]) : "HTTP/1.1"
 
         // Strip any query string; neither route takes parameters.
         let target = String(requestLine[1])
