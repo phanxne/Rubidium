@@ -8,6 +8,7 @@
 //
 
 import XCTest
+import Network
 import SwiftUI
 import UIKit
 @testable import Rubidium
@@ -52,6 +53,31 @@ final class TLSTrustProbeTests: XCTestCase {
         XCTAssertTrue(advice.contains("rubidium.backloop.dev"))
         XCTAssertTrue(advice.contains("Certificate Trust Settings"))
         XCTAssertTrue(advice.contains("Settings › Installation"))
+    }
+}
+
+/// What counts as the device refusing the certificate. Getting this wrong in
+/// either direction is costly: too wide and a connection hiccup blocks an
+/// install and blames the certificate; too narrow and a real refusal goes
+/// ahead and fails silently.
+final class TrustFailureClassificationTests: XCTestCase {
+
+    func testACertificateRejectionIsATrustFailure() {
+        XCTAssertTrue(TLSTrustProbe.isTrustFailure(NWError.tls(-9807)))
+    }
+
+    /// The exact error seen on a device, which was reported as an untrusted
+    /// certificate.
+    func testNetworkIsDownIsNotATrustFailure() {
+        XCTAssertFalse(TLSTrustProbe.isTrustFailure(NWError.posix(.ENETDOWN)))
+    }
+
+    func testOrdinaryConnectionProblemsAreNotTrustFailures() {
+        XCTAssertFalse(TLSTrustProbe.isTrustFailure(NWError.posix(.ECONNREFUSED)))
+        XCTAssertFalse(TLSTrustProbe.isTrustFailure(NWError.posix(.ENETUNREACH)))
+        XCTAssertFalse(TLSTrustProbe.isTrustFailure(NWError.posix(.ETIMEDOUT)))
+        XCTAssertFalse(TLSTrustProbe.isTrustFailure(TLSTrustProbe.ProbeError.timedOut))
+        XCTAssertFalse(TLSTrustProbe.isTrustFailure(TLSTrustProbe.ProbeError.noPath("Network is down")))
     }
 }
 

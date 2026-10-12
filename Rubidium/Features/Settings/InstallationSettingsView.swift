@@ -171,6 +171,8 @@ struct InstallationSettingsView: View {
         case .trusted:    return "Trusted on this device - installs need no further setup."
         case .untrusted:  return "Not trusted on this device yet. Installs will fail silently "
                                + "until the steps below are done."
+        case .inconclusive(let reason):
+            return "Could not check: \(reason) That says nothing about the certificate."
         }
     }
 

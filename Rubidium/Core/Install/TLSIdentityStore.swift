@@ -177,6 +177,8 @@ final class TLSIdentityStore: ObservableObject {
         case checking
         case trusted
         case untrusted(String)
+        /// The check could not connect, so it learned nothing about trust.
+        case inconclusive(String)
 
         var isUntrusted: Bool {
             if case .untrusted = self { return true }
@@ -218,8 +220,10 @@ final class TLSIdentityStore: ObservableObject {
             switch await TLSTrustProbe.verify(hostname: hostname, port: port) {
             case .success:
                 trustState = .trusted
-            case .failure(let error):
+            case .failure(let error) where TLSTrustProbe.isTrustFailure(error):
                 trustState = .untrusted(error.localizedDescription)
+            case .failure(let error):
+                trustState = .inconclusive(error.localizedDescription)
             }
         } catch {
             trustState = .untrusted(error.localizedDescription)

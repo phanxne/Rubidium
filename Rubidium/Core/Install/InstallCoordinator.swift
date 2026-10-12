@@ -368,7 +368,8 @@ final class InstallCoordinator: ObservableObject {
             job.log("Serving \(manifestURL.absoluteString)")
 
             if let problem = await trustFailure(hostname: hostname, port: port,
-                                                   fallbackNote: tls.fallbackExplanation) {
+                                                   fallbackNote: tls.fallbackExplanation,
+                                                   job: job) {
                 job.log("iOS will not trust this server, so the install would be dropped "
                       + "silently. Stopping here instead.")
                 job.set(stage: .failed(problem))
@@ -679,7 +680,8 @@ final class InstallCoordinator: ObservableObject {
             job.log("Serving \(manifestURL.absoluteString)")
 
             if let problem = await trustFailure(hostname: hostname, port: port,
-                                                   fallbackNote: context.tls.fallbackExplanation) {
+                                                   fallbackNote: context.tls.fallbackExplanation,
+                                                   job: job) {
                 job.log("iOS will not trust this server, so the install would be dropped "
                       + "silently. Stopping here instead.")
                 job.set(stage: .failed(problem))
@@ -749,7 +751,10 @@ final class InstallCoordinator: ObservableObject {
     /// period and ends with an install that never happened and no reason given.
     ///
     /// It costs one loopback handshake. See `TLSTrustProbe`.
-    private func trustFailure(hostname: String, port: UInt16, fallbackNote: String? = nil) async -> String? {
+    private func trustFailure(hostname: String,
+                              port: UInt16,
+                              fallbackNote: String? = nil,
+                              job: InstallJob? = nil) async -> String? {
         // The name has to point at this device before anything else can work,
         // and a handshake that fails because it did not looks exactly like one
         // that fails because of the certificate. Asking DNS first is what keeps
@@ -764,6 +769,16 @@ final class InstallCoordinator: ObservableObject {
         switch await TLSTrustProbe.verify(hostname: hostname, port: port) {
         case .success:
             return nil
+        case .failure(let error) where !TLSTrustProbe.isTrustFailure(error):
+            // The check could not connect, which says nothing about the
+            // certificate. Stopping on it blocked installs that had nothing wrong
+            // with them, and Feather does no check of its own at all, so this
+            // carries on: if iOS then drops the install, the delivery report
+            // after it says what iOS actually asked for.
+            job?.log("Could not check ahead of time whether iOS will trust the server "
+                   + "(\(error.localizedDescription)). Continuing.")
+            return nil
+
         case .failure(let error):
             // When the certificate in use is the self-signed fallback, that is
             // the first thing to say: it is the cause, and the steps that follow

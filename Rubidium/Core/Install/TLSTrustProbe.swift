@@ -38,6 +38,9 @@ enum TLSTrustProbe {
     enum ProbeError: LocalizedError {
         case badPort
         case timedOut
+        /// The connection never got a usable path and never failed outright; the
+        /// system's own reason for it.
+        case noPath(String)
 
         var errorDescription: String? {
             switch self {
@@ -46,8 +49,24 @@ enum TLSTrustProbe {
             case .timedOut:
                 return "The connection timed out. The hostname most likely does not resolve "
                      + "to this device."
+            case .noPath(let reason):
+                return "The connection could not be made: \(reason)"
             }
         }
+    }
+
+    /// Whether an error means this device refused the certificate, as opposed to
+    /// the check being unable to connect at all.
+    ///
+    /// The two look alike from outside and mean opposite things. A rejected
+    /// certificate is a definite answer - the install will be dropped - and
+    /// is worth stopping for. "Network is down" or a timeout is no answer at
+    /// all: it says nothing about the certificate, and acting on it as though it
+    /// did blocked installs that had nothing wrong with them and sent people to
+    /// reinstall a certificate that was fine.
+    static func isTrustFailure(_ error: Error) -> Bool {
+        if case .tls = error as? NWError { return true }
+        return false
     }
 
     /// What to tell the user when the handshake is refused.
@@ -94,10 +113,15 @@ enum TLSTrustProbe {
                 case .failed(let error):
                     state.finish(.failure(error))
                 case .waiting(let error):
-                    // On loopback there is nothing to wait for. `.waiting`
-                    // here means it cannot make progress, and treating it as
-                    // pending would hang until the timeout for no gain.
-                    state.finish(.failure(error))
+                    // Not a failure. `.waiting` is the connection saying it has
+                    // no usable path *yet* and is retrying by itself, and iOS
+                    // reports transient conditions there - "Network is down"
+                    // (error 50) was seen on a device, immediately after which
+                    // a connection to its own loopback server would have been
+                    // fine. This used to fail on the first one, which aborted
+                    // installs that would have worked. It is remembered, so a
+                    // path that never arrives is still reported with its reason.
+                    state.noteWaiting(error)
                 default:
                     break
                 }
@@ -106,7 +130,8 @@ enum TLSTrustProbe {
             connection.start(queue: .global(qos: .userInitiated))
 
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                state.finish(.failure(ProbeError.timedOut))
+                state.finish(.failure(state.waitingReason.map(ProbeError.noPath)
+                                      ?? ProbeError.timedOut))
             }
         }
     }
@@ -116,6 +141,7 @@ enum TLSTrustProbe {
     private final class Completion: @unchecked Sendable {
         private let lock = NSLock()
         private var isFinished = false
+        private var lastWaiting: String?
         private let connection: NWConnection
         private var continuation: CheckedContinuation<Result<Void, Error>, Never>?
 
@@ -123,6 +149,17 @@ enum TLSTrustProbe {
              continuation: CheckedContinuation<Result<Void, Error>, Never>) {
             self.connection = connection
             self.continuation = continuation
+        }
+
+        func noteWaiting(_ error: Error) {
+            lock.lock()
+            lastWaiting = error.localizedDescription
+            lock.unlock()
+        }
+
+        var waitingReason: String? {
+            lock.lock(); defer { lock.unlock() }
+            return lastWaiting
         }
 
         func finish(_ outcome: Result<Void, Error>) {
