@@ -59,6 +59,9 @@ struct ServedPayload {
     /// Placeholder artwork the manifest points at - see `InstallIcon`.
     var displayImage = Data()
     var fullSizeImage = Data()
+    /// The page Semi Local mode loads in Safari, which redirects to the install
+    /// link. Empty in Fully Local mode.
+    var installPage = Data()
 
     static let displayImageName = "app57x57.png"
     static let fullSizeImageName = "app512x512.png"
@@ -67,6 +70,7 @@ struct ServedPayload {
     var ipaPath: String { "/\(ipaName)" }
     var displayImagePath: String { "/\(Self.displayImageName)" }
     var fullSizeImagePath: String { "/\(Self.fullSizeImageName)" }
+    var installPagePath: String { "/install" }
 }
 
 // MARK: - Server
@@ -147,12 +151,18 @@ final class LocalHTTPSServer {
     /// no manifest request did not start an install, whatever the UI said.
     struct Delivery {
         var manifestRequests = 0
+        /// Loads of the Semi Local install page.
+        var pageRequests = 0
         var payloadRequests = 0
         var bytesSent: Int64 = 0
         /// A response that reached the end of the IPA has been sent in full.
         var payloadCompleted = false
 
         var manifestWasFetched: Bool { manifestRequests > 0 }
+        /// iOS has begun: it fetched the manifest (Fully Local) or the browser
+        /// loaded the install page (Semi Local, where the manifest is not ours to
+        /// serve).
+        var started: Bool { manifestRequests > 0 || pageRequests > 0 || payloadRequests > 0 }
         var payloadWasRead: Bool { bytesSent > 0 }
     }
 
@@ -175,13 +185,21 @@ final class LocalHTTPSServer {
     // MARK: Lifecycle
 
     /// Starts the listener and returns the assigned port.
-    func start(identity: TLSIdentity, payload: ServedPayload) async throws -> UInt16 {
+    ///
+    /// With no identity the server speaks plain HTTP, which is what Semi Local
+    /// mode serves: the IPA only, to an installer that was told where to find it
+    /// by a manifest from somewhere else.
+    func start(identity: TLSIdentity?, payload: ServedPayload) async throws -> UInt16 {
         stop()
         note { $0 = Delivery() }
 
-        guard let securityIdentity = identity.makeSecurityIdentity() else {
-            throw LocalServerError.identityUnavailable(
-                underlying: TLSIdentityError.noIdentityFound)
+        var securityIdentity: sec_identity_t?
+        if let identity {
+            guard let made = identity.makeSecurityIdentity() else {
+                throw LocalServerError.identityUnavailable(
+                    underlying: TLSIdentityError.noIdentityFound)
+            }
+            securityIdentity = made
         }
 
         // A port that is already taken fails the listener, and the next one is
@@ -204,19 +222,23 @@ final class LocalHTTPSServer {
     }
 
     private func listen(on requested: NWEndpoint.Port,
-                        securityIdentity: sec_identity_t,
+                        securityIdentity: sec_identity_t?,
                         payload: ServedPayload) async throws -> UInt16 {
-        let tlsOptions = NWProtocolTLS.Options()
-        sec_protocol_options_set_local_identity(tlsOptions.securityProtocolOptions,
-                                                securityIdentity)
-        // The installer negotiates modern TLS; there is no reason to allow less.
-        sec_protocol_options_set_min_tls_protocol_version(tlsOptions.securityProtocolOptions,
-                                                          .TLSv12)
-
         let tcpOptions = NWProtocolTCP.Options()
         tcpOptions.noDelay = true
 
-        let parameters = NWParameters(tls: tlsOptions, tcp: tcpOptions)
+        let parameters: NWParameters
+        if let securityIdentity {
+            let tlsOptions = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(tlsOptions.securityProtocolOptions,
+                                                    securityIdentity)
+            // The installer negotiates modern TLS; there is no reason to allow less.
+            sec_protocol_options_set_min_tls_protocol_version(tlsOptions.securityProtocolOptions,
+                                                              .TLSv12)
+            parameters = NWParameters(tls: tlsOptions, tcp: tcpOptions)
+        } else {
+            parameters = NWParameters(tls: nil, tcp: tcpOptions)
+        }
         parameters.allowLocalEndpointReuse = true
         // Every IPv4 interface, as Feather's server is. This used to be loopback
         // only, on the principle that nothing here should be reachable off the
@@ -400,6 +422,15 @@ final class LocalHTTPSServer {
                  body: request.method == "HEAD" ? Data() : payload.manifest,
                  contentType: "text/xml",
                  declaredLength: payload.manifest.count,
+                 keepAlive: request.keepsAlive,
+                 on: connection)
+
+        case payload.installPagePath:
+            note { $0.pageRequests += 1 }
+            send(status: 200, reason: "OK",
+                 body: request.method == "HEAD" ? Data() : payload.installPage,
+                 contentType: "text/html",
+                 declaredLength: payload.installPage.count,
                  keepAlive: request.keepsAlive,
                  on: connection)
 

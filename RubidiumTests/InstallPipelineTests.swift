@@ -260,3 +260,49 @@ final class TLSIdentityStoreRefreshTests: XCTestCase {
     }
 }
 
+// MARK: - Semi Local
+
+final class SemiLocalInstallTests: XCTestCase {
+
+    /// Feather's link, step for step: encode the service URL once as a query,
+    /// then again so that nothing in it - the percent signs included - is
+    /// disturbed by being a parameter of another URL.
+    func testExternalInstallURLIsEncodedTwiceAsFeatherDoesIt() throws {
+        let ipa = try XCTUnwrap(URL(string: "http://192.168.1.5:5000/abc.ipa"))
+        let url = try XCTUnwrap(ManifestBuilder.externalInstallURL(
+            bundleIdentifier: "com.example.app", name: "My App", version: "1.2", ipaURL: ipa))
+
+        let service = "https://api.palera.in/genPlist?bundleid=com.example.app&name=My App"
+                    + "&version=1.2&fetchurl=http://192.168.1.5:5000/abc.ipa"
+        let once = try XCTUnwrap(service.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed))
+        let twice = try XCTUnwrap(once.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+        XCTAssertEqual(url.absoluteString,
+                       "itms-services://?action=download-manifest&url=\(twice)")
+
+        // One layer comes off when iOS reads the link, leaving the once-encoded
+        // service URL it fetches - with the IPA address intact inside it.
+        let components = try XCTUnwrap(URLComponents(string: url.absoluteString))
+        let fetched = try XCTUnwrap(components.queryItems?.first { $0.name == "url" }?.value)
+        XCTAssertTrue(fetched.hasPrefix("https://api.palera.in/genPlist?bundleid=com.example.app"))
+        XCTAssertTrue(fetched.contains("name=My%20App"))
+        XCTAssertTrue(fetched.contains("fetchurl=http://192.168.1.5:5000/abc.ipa"))
+    }
+
+    func testTheInstallPageIsARedirectToTheLink() throws {
+        let link = try XCTUnwrap(URL(string: "itms-services://?action=download-manifest&url=x"))
+        let html = String(decoding: ManifestBuilder.installPage(redirectingTo: link), as: UTF8.self)
+        XCTAssertTrue(html.contains("window.location=\"itms-services://?action=download-manifest&url=x\""))
+    }
+
+    func testFullyLocalIsTheDefault() {
+        UserDefaults.standard.removeObject(forKey: InstallMethod.defaultsKey)
+        XCTAssertEqual(InstallMethod.current, .fullyLocal)
+    }
+
+    func testLoopbackCanBeForced() {
+        XCTAssertEqual(LocalAddress.forInstall(loopbackOnly: true), "127.0.0.1")
+        // Otherwise a real address or the loopback fallback - never empty.
+        XCTAssertFalse(LocalAddress.forInstall(loopbackOnly: false).isEmpty)
+    }
+}
+

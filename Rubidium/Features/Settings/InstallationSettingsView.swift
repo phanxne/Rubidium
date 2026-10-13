@@ -14,9 +14,14 @@ struct InstallationSettingsView: View {
 
     @State private var isProvisioning = false
     @State private var errorMessage: String?
+    @AppStorage(InstallMethod.defaultsKey) private var methodRaw = InstallMethod.fullyLocal.rawValue
+    @AppStorage(InstallMethod.loopbackKey) private var usesLoopback = false
+
+    private var method: InstallMethod { InstallMethod(rawValue: methodRaw) ?? .fullyLocal }
 
     var body: some View {
         List {
+            methodSection
             explanation
             certificateSection
             // Only when the handshake has actually been tried and refused.
@@ -52,12 +57,43 @@ struct InstallationSettingsView: View {
 
     // MARK: Sections
 
+    private var methodSection: some View {
+        Section {
+            Picker("Install Method", selection: $methodRaw) {
+                ForEach(InstallMethod.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            if method == .semiLocal {
+                Toggle("Use 127.0.0.1", isOn: $usesLoopback)
+            }
+        } footer: {
+            switch method {
+            case .fullyLocal:
+                Text("Serves the install entirely from this device over HTTPS, using the "
+                   + "backloop.dev certificate below. Nothing leaves the device, and it needs "
+                   + "that certificate to be trusted.")
+            case .semiLocal:
+                Text("Serves only the app from this device, over plain HTTP, and has "
+                   + "api.palera.in build the install manifest that points at it. iOS trusts "
+                   + "that site's own certificate, so there is nothing on this phone to trust - "
+                   + "and its install prompt reads \"api.palera.in would like to install\".\n\n"
+                   + "It sends api.palera.in the app's bundle identifier, name and version, and "
+                   + "this device's address. The app itself never leaves the device.\n\n"
+                   + "Use 127.0.0.1 if the device's own network address does not reach it, "
+                   + "which a VPN can cause.")
+            }
+        }
+    }
+
     private var explanation: some View {
         Section {
-            Text("Installing on-device uses `itms-services://`, which is handled by iOS itself "
-               + "and requires HTTPS from a hostname this device can verify. Rubidium serves "
-               + "installs from backloop.dev, whose DNS points back at this device. Nothing "
-               + "leaves the device, and there is normally nothing to set up.")
+            Text(method == .semiLocal
+                 ? "Installing on-device uses `itms-services://`, which is handled by iOS itself "
+                 + "and needs a manifest from an HTTPS site it trusts. In Semi Local mode that "
+                 + "is api.palera.in, so the certificate below is not used."
+                 : "Installing on-device uses `itms-services://`, which is handled by iOS itself "
+                 + "and requires HTTPS from a hostname this device can verify. Rubidium serves "
+                 + "installs from backloop.dev, whose DNS points back at this device. Nothing "
+                 + "leaves the device, and there is normally nothing to set up.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

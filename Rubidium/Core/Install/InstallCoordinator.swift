@@ -346,48 +346,18 @@ final class InstallCoordinator: ObservableObject {
         }
 
         do {
-            let identity = try tls.loadIdentity()
-            let hostname = tls.hostname
-            let endpoints = InstallEndpoints(hostname: hostname)
-
-            // Start with a placeholder manifest to learn the port, then fill in
-            // the real one. The manifest must contain absolute URLs including
-            // the port, which is only assigned once the listener is ready.
-            let port = try await server.start(
-                identity: identity,
-                payload: endpoints.payload(serving: outputIPA))
-            isServing = true
-            servingJobID = job.id
-
-            guard let ipaURL = endpoints.url(endpoints.ipaName, port: port),
-                  let manifestURL = endpoints.url(endpoints.manifestName, port: port),
-                  let manifest = ManifestBuilder.make(
-                      bundleIdentifier: bundleIdentifier,
-                      bundleVersion: version,
-                      title: title,
-                      ipaURL: ipaURL,
-                      displayImageURL: endpoints.url(ServedPayload.displayImageName, port: port),
-                      fullSizeImageURL: endpoints.url(ServedPayload.fullSizeImageName, port: port))
-            else {
-                throw LocalServerError.noPortAssigned
-            }
-
-            server.updatePayload(endpoints.payload(serving: outputIPA, manifest: manifest))
-
-            job.log("Serving \(manifestURL.absoluteString)")
-
-            // ------------------------------------------------------------------
-            // Hand off
-            // ------------------------------------------------------------------
-            guard let installURL = ManifestBuilder.installURL(manifestURL: manifestURL) else {
-                throw LocalServerError.noPortAssigned
-            }
+            let handoff = try await startServing(ipa: outputIPA,
+                                                 bundleIdentifier: bundleIdentifier,
+                                                 version: version,
+                                                 title: title,
+                                                 tls: tls,
+                                                 job: job)
 
             job.set(stage: .awaitingSystem)
             job.set(fraction: 0.95, detail: "Asking iOS to install")
 
             beginBackgroundAssertion()
-            let opened = await UIApplication.shared.open(installURL)
+            let opened = await hand(handoff)
 
             guard opened else {
                 let message = "iOS refused to open the install URL."
@@ -650,43 +620,19 @@ final class InstallCoordinator: ObservableObject {
         job.set(fraction: 0.1, detail: "Starting local server")
 
         do {
-            let identity = try context.tls.loadIdentity()
-            let hostname = context.tls.hostname
-            let endpoints = InstallEndpoints(hostname: hostname)
             let version = item.version ?? "1.0"
-
-            let port = try await server.start(
-                identity: identity,
-                payload: endpoints.payload(serving: item.fileURL))
-            isServing = true
-            servingJobID = job.id
-
-            guard let ipaURL = endpoints.url(endpoints.ipaName, port: port),
-                  let manifestURL = endpoints.url(endpoints.manifestName, port: port),
-                  let manifest = ManifestBuilder.make(
-                      bundleIdentifier: bundleIdentifier,
-                      bundleVersion: version,
-                      title: item.displayName,
-                      ipaURL: ipaURL,
-                      displayImageURL: endpoints.url(ServedPayload.displayImageName, port: port),
-                      fullSizeImageURL: endpoints.url(ServedPayload.fullSizeImageName, port: port))
-            else {
-                throw LocalServerError.noPortAssigned
-            }
-
-            server.updatePayload(endpoints.payload(serving: item.fileURL, manifest: manifest))
-
-            job.log("Serving \(manifestURL.absoluteString)")
-
-            guard let installURL = ManifestBuilder.installURL(manifestURL: manifestURL) else {
-                throw LocalServerError.noPortAssigned
-            }
+            let handoff = try await startServing(ipa: item.fileURL,
+                                                 bundleIdentifier: bundleIdentifier,
+                                                 version: version,
+                                                 title: item.displayName,
+                                                 tls: context.tls,
+                                                 job: job)
 
             job.set(stage: .awaitingSystem)
             job.set(fraction: 0.9, detail: "Asking iOS to install")
 
             beginBackgroundAssertion()
-            let opened = await UIApplication.shared.open(installURL)
+            let opened = await hand(handoff)
 
             guard opened else {
                 let message = "iOS refused to open the install URL."
@@ -727,6 +673,95 @@ final class InstallCoordinator: ObservableObject {
         return job
     }
 
+    // MARK: Serving
+
+    /// What to give iOS, and how.
+    private struct Handoff {
+        let url: URL
+        /// Semi Local: the URL is a page for Safari to load, which redirects to
+        /// the install link. Fully Local: it is the install link itself.
+        let inSafari: Bool
+    }
+
+    /// Starts the server for the chosen method and returns what to open.
+    private func startServing(ipa: URL,
+                              bundleIdentifier: String,
+                              version: String,
+                              title: String,
+                              tls: TLSIdentityStore,
+                              job: InstallJob) async throws -> Handoff {
+        switch InstallMethod.current {
+        case .fullyLocal:
+            let identity = try tls.loadIdentity()
+            let endpoints = InstallEndpoints(hostname: tls.hostname)
+
+            // Start with a placeholder manifest to learn the port, then fill in
+            // the real one. The manifest must contain absolute URLs including the
+            // port, which is only assigned once the listener is ready.
+            let port = try await server.start(identity: identity,
+                                              payload: endpoints.payload(serving: ipa))
+            isServing = true
+            servingJobID = job.id
+
+            guard let ipaURL = endpoints.url(endpoints.ipaName, port: port),
+                  let manifestURL = endpoints.url(endpoints.manifestName, port: port),
+                  let manifest = ManifestBuilder.make(
+                      bundleIdentifier: bundleIdentifier,
+                      bundleVersion: version,
+                      title: title,
+                      ipaURL: ipaURL,
+                      displayImageURL: endpoints.url(ServedPayload.displayImageName, port: port),
+                      fullSizeImageURL: endpoints.url(ServedPayload.fullSizeImageName, port: port)),
+                  let installURL = ManifestBuilder.installURL(manifestURL: manifestURL)
+            else {
+                throw LocalServerError.noPortAssigned
+            }
+
+            server.updatePayload(endpoints.payload(serving: ipa, manifest: manifest))
+            job.log("Serving \(manifestURL.absoluteString)")
+            return Handoff(url: installURL, inSafari: false)
+
+        case .semiLocal:
+            // Plain HTTP, the IPA only: the manifest is built by api.palera.in and
+            // points here. There is no certificate in this mode for the phone to
+            // distrust, which is the point of it.
+            let id = UUID().uuidString
+            let address = LocalAddress.forInstall()
+            let ipaName = "\(id).ipa"
+
+            let port = try await server.start(
+                identity: nil,
+                payload: ServedPayload(manifest: Data(), ipaURL: ipa, ipaName: ipaName))
+            isServing = true
+            servingJobID = job.id
+
+            guard let ipaURL = URL(string: "http://\(address):\(port)/\(ipaName)"),
+                  let pageURL = URL(string: "http://\(address):\(port)/install"),
+                  let installURL = ManifestBuilder.externalInstallURL(
+                      bundleIdentifier: bundleIdentifier,
+                      name: title,
+                      version: version,
+                      ipaURL: ipaURL)
+            else {
+                throw LocalServerError.noPortAssigned
+            }
+
+            var payload = ServedPayload(manifest: Data(), ipaURL: ipa, ipaName: ipaName)
+            payload.installPage = ManifestBuilder.installPage(redirectingTo: installURL)
+            server.updatePayload(payload)
+
+            job.log("Serving \(ipaURL.absoluteString)")
+            job.log("The manifest comes from api.palera.in, which is sent this app's identifier, "
+                  + "name and version and the address above.")
+            return Handoff(url: pageURL, inSafari: true)
+        }
+    }
+
+    private func hand(_ handoff: Handoff) async -> Bool {
+        if handoff.inSafari { return InstallSafari.present(handoff.url) }
+        return await UIApplication.shared.open(handoff.url)
+    }
+
     // MARK: Pre-flight
     //
     // There is none, on purpose. This used to resolve the hostname and then
@@ -757,9 +792,10 @@ final class InstallCoordinator: ObservableObject {
                 // nothing left to serve, and if it has not so much as asked for
                 // the manifest after a minute it is not going to.
                 if let delivery = self?.server.delivery {
+                    if delivery.payloadRequests > 0 { InstallSafari.dismiss() }
                     if delivery.payloadCompleted {
                         deadline = min(deadline, Date().addingTimeInterval(Self.tailAfterDelivery))
-                    } else if !delivery.manifestWasFetched,
+                    } else if !delivery.started,
                               Date().timeIntervalSince(started) > Self.patienceForTheManifest {
                         deadline = min(deadline, Date())
                     }
@@ -810,7 +846,7 @@ final class InstallCoordinator: ObservableObject {
         let record = pendingRecord
         pendingRecord = nil
 
-        guard delivery.manifestWasFetched else {
+        guard delivery.started else {
             let message = "iOS never asked for the install manifest, so the install did "
                         + "not start. Check that the install prompt was not dismissed, and "
                         + "try again."
@@ -837,6 +873,7 @@ final class InstallCoordinator: ObservableObject {
     }
 
     func stopServing() {
+        InstallSafari.dismiss()
         graceTimer?.cancel()
         graceTimer = nil
         graceDeadline = nil

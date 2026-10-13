@@ -327,6 +327,35 @@ final class LocalHTTPSServerTests: XCTestCase {
         }
     }
 
+    // MARK: Plain HTTP, for Semi Local
+
+    /// With no identity the server speaks plain HTTP, serves the install page,
+    /// and counts a load of that page as the install having started - because in
+    /// this mode the manifest is somebody else's to serve.
+    func testServesPlainHTTPWithAnInstallPage() async throws {
+        let server = LocalHTTPSServer(ports: .anyAvailable)
+        defer { server.stop() }
+        let ipa = try makeIPA(bytes: 40_000)
+        var served = try payload(ipa: ipa)
+        served.installPage = Data("<html>redirect</html>".utf8)
+        let port = try await server.start(identity: nil, payload: served)
+
+        XCTAssertFalse(server.delivery.started)
+
+        let page = try await URLSession(configuration: .ephemeral)
+            .data(from: URL(string: "http://127.0.0.1:\(port)/install")!)
+        XCTAssertEqual((page.1 as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual((page.1 as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type"), "text/html")
+        XCTAssertEqual(String(decoding: page.0, as: UTF8.self), "<html>redirect</html>")
+        XCTAssertTrue(server.delivery.started, "loading the install page is the install starting")
+        XCTAssertFalse(server.delivery.manifestWasFetched)
+
+        let file = try await URLSession(configuration: .ephemeral)
+            .data(from: URL(string: "http://127.0.0.1:\(port)/payload.ipa")!)
+        XCTAssertEqual(file.0, try Data(contentsOf: ipa))
+        XCTAssertTrue(server.delivery.payloadCompleted)
+    }
+
     // MARK: What it does over time
 
     /// The regression this file exists for. Start the server, let the startup

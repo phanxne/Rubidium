@@ -75,4 +75,39 @@ enum ManifestBuilder {
     static func installURL(manifestURL: URL) -> URL? {
         URL(string: "itms-services://?action=download-manifest&url=\(manifestURL.absoluteString)")
     }
+
+    // MARK: Semi Local
+
+    /// The install URL for Semi Local mode: iOS is told to fetch its manifest from
+    /// api.palera.in, which builds one that points at the IPA on this device.
+    ///
+    /// Built exactly as Feather builds it, including the part that looks like a
+    /// mistake: the whole service URL is percent-encoded once for use as a query,
+    /// and then again so that every character - the `%`s included - survives
+    /// being passed as the `url` of the `itms-services` link. iOS undoes one
+    /// layer when it reads the link, leaving the once-encoded URL it fetches.
+    static func externalInstallURL(bundleIdentifier: String,
+                                   name: String,
+                                   version: String,
+                                   ipaURL: URL) -> URL? {
+        let service = "https://api.palera.in/genPlist"
+            + "?bundleid=\(bundleIdentifier)&name=\(name)&version=\(version)"
+            + "&fetchurl=\(ipaURL.absoluteString)"
+
+        guard let once = service.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let twice = once.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+        else { return nil }
+
+        return URL(string: "itms-services://?action=download-manifest&url=\(twice)")
+    }
+
+    /// The page the Safari view loads: nothing but a redirect to the install link.
+    static func installPage(redirectingTo installURL: URL) -> Data {
+        Data("""
+        <html style="background-color: black;">
+        <script type="text/javascript">window.location="\(installURL.absoluteString)"</script>
+        </html>
+        """.utf8)
+    }
 }
+
