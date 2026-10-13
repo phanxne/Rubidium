@@ -157,6 +157,8 @@ final class LocalHTTPSServer {
         var bytesSent: Int64 = 0
         /// A response that reached the end of the IPA has been sent in full.
         var payloadCompleted = false
+        /// When a chunk of the IPA last went out.
+        var lastByteAt: Date?
 
         var manifestWasFetched: Bool { manifestRequests > 0 }
         /// iOS has begun: it fetched the manifest (Fully Local) or the browser
@@ -164,6 +166,18 @@ final class LocalHTTPSServer {
         /// serve).
         var started: Bool { manifestRequests > 0 || pageRequests > 0 || payloadRequests > 0 }
         var payloadWasRead: Bool { bytesSent > 0 }
+
+        /// iOS is reading the IPA right now: it has asked for it, has not got all
+        /// of it, and a chunk went out in the last few seconds.
+        ///
+        /// What separates a transfer worth protecting from a server that is only
+        /// still up. A server lingers after a handoff for a slow prompt or a big
+        /// file, and an install that iOS began and the person cancelled lingers
+        /// just the same - and a new install must not be refused because of that.
+        var isTransferring: Bool {
+            guard payloadRequests > 0, !payloadCompleted, let lastByteAt else { return false }
+            return Date().timeIntervalSince(lastByteAt) < 15
+        }
     }
 
     /// Read on the main actor after the fact; written on the connection queue.
@@ -610,7 +624,10 @@ final class LocalHTTPSServer {
                 connection.cancel()
                 return
             }
-            self?.note { $0.bytesSent += Int64(chunk.count) }
+            self?.note {
+                $0.bytesSent += Int64(chunk.count)
+                $0.lastByteAt = Date()
+            }
             self?.streamChunk(handle: handle,
                               remaining: remaining - Int64(chunk.count),
                               reachesEnd: reachesEnd,

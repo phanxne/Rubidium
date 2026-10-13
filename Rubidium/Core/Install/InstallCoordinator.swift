@@ -236,6 +236,42 @@ final class InstallCoordinator: ObservableObject {
         }
     }
 
+    /// Makes the server available to `job`, taking it over from a previous install
+    /// that is only lingering. False when it is not available, with `job` already
+    /// failed to say why.
+    ///
+    /// There is one server and one grace timer, and starting a second server
+    /// cancels the first and every connection it has - so a transfer iOS is in the
+    /// middle of must be left alone. But refusing on `server.isRunning` alone
+    /// refused far more than that: the server stays up through its whole grace
+    /// window after a handoff, and an install that iOS began and the person
+    /// cancelled, or that failed, leaves it up for minutes with nothing
+    /// transferring. Every retry in that time was told an install was already
+    /// running when none was. That is taken over now instead.
+    private func claimServer(for job: InstallJob) -> Bool {
+        // Clears a listener left behind by a handoff that never came back, so a
+        // stale one is recovered from instead of blocking every install until
+        // the app is force-quit.
+        reconcileServing()
+        guard server.isRunning || isServing else { return true }
+
+        if server.delivery.isTransferring {
+            let message = "Another install is still being downloaded. Wait for it to finish "
+                        + "before starting a new one."
+            job.log(message)
+            job.set(stage: .failed(message))
+            return false
+        }
+
+        // Let the previous install say what became of it - it withdraws a row
+        // that never reached the device - and then end it.
+        let previous = servingJobID.flatMap { id in jobs.first { $0.id == id } }
+        reportDelivery(to: previous)
+        stopServing()
+        job.log("Replaced the previous install, which was no longer transferring.")
+        return true
+    }
+
     func dismiss(_ job: InstallJob) {
         jobs.removeAll { $0.id == job.id }
     }
@@ -272,15 +308,7 @@ final class InstallCoordinator: ObservableObject {
         // Clears a listener left behind by a handoff that never came back,
         // so a stale one is recovered from instead of blocking every install
         // until the app is force-quit.
-        reconcileServing()
-
-        guard !server.isRunning else {
-            let message = "Another install is still in progress. Wait for it to finish or "
-                        + "fail before starting a new one."
-            job.log(message)
-            job.set(stage: .failed(message))
-            return job
-        }
+        guard claimServer(for: job) else { return job }
 
         // Fetched before the guard, not after it: there is exactly one
         // certificate and it is not the user's to supply, so "not configured
@@ -583,15 +611,7 @@ final class InstallCoordinator: ObservableObject {
         // Clears a listener left behind by a handoff that never came back,
         // so a stale one is recovered from instead of blocking every install
         // until the app is force-quit.
-        reconcileServing()
-
-        guard !server.isRunning else {
-            let message = "Another install is still in progress. Wait for it to finish or "
-                        + "fail before starting a new one."
-            job.log(message)
-            job.set(stage: .failed(message))
-            return job
-        }
+        guard claimServer(for: job) else { return job }
 
         await context.tls.ensureCertificate()
 

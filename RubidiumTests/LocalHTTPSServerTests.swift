@@ -413,3 +413,38 @@ final class InstallPreflightIntegrationTests: XCTestCase {
                        + "\(store.trustState)")
     }
 }
+
+/// When a server that is still up should be left alone, and when a new install
+/// may take it over.
+final class DeliveryTransferTests: XCTestCase {
+
+    private func delivery(requests: Int = 1, completed: Bool = false,
+                          lastByteSecondsAgo: TimeInterval? = 1) -> LocalHTTPSServer.Delivery {
+        var d = LocalHTTPSServer.Delivery()
+        d.payloadRequests = requests
+        d.payloadCompleted = completed
+        d.lastByteAt = lastByteSecondsAgo.map { Date().addingTimeInterval(-$0) }
+        return d
+    }
+
+    func testAnActiveReadIsATransfer() {
+        XCTAssertTrue(delivery().isTransferring)
+    }
+
+    /// The case that was refused: iOS began, the person cancelled, and the server
+    /// is up with nothing moving.
+    func testAStalledReadIsNotATransfer() {
+        XCTAssertFalse(delivery(lastByteSecondsAgo: 60).isTransferring)
+    }
+
+    func testNothingRequestedIsNotATransfer() {
+        XCTAssertFalse(delivery(requests: 0, lastByteSecondsAgo: nil).isTransferring)
+        // Asked for, nothing sent yet - the prompt cancelled before the download.
+        XCTAssertFalse(delivery(lastByteSecondsAgo: nil).isTransferring)
+    }
+
+    func testAFinishedReadIsNotATransfer() {
+        XCTAssertFalse(delivery(completed: true).isTransferring)
+    }
+}
+
