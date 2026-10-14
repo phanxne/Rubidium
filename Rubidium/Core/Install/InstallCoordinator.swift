@@ -168,6 +168,9 @@ final class InstallCoordinator: ObservableObject {
     @Published private(set) var isServing = false
 
     private let server = LocalHTTPSServer()
+
+    /// What iOS has asked this install's server for so far.
+    var delivery: LocalHTTPSServer.Delivery { server.delivery }
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var graceTimer: Task<Void, Never>?
 
@@ -696,7 +699,7 @@ final class InstallCoordinator: ObservableObject {
     // MARK: Serving
 
     /// What to give iOS, and how.
-    private struct Handoff {
+    struct Handoff {
         let url: URL
         /// Semi Local: the URL is a page for Safari to load, which redirects to
         /// the install link. Fully Local: it is the install link itself.
@@ -704,7 +707,7 @@ final class InstallCoordinator: ObservableObject {
     }
 
     /// Starts the server for the chosen method and returns what to open.
-    private func startServing(ipa: URL,
+    func startServing(ipa: URL,
                               bundleIdentifier: String,
                               version: String,
                               title: String,
