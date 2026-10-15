@@ -1081,7 +1081,7 @@ cleanup:
 
 extern "C" int rubidium_local_ca_issue_server(const char *rootCertPEM,
                                               const char *rootKeyPEM,
-                                              const char *extraDNSName,
+                                              const char *extraNames,
                                               int validDays,
                                               char **outCertPEM,
                                               char **outKeyPEM) {
@@ -1106,9 +1106,9 @@ extern "C" int rubidium_local_ca_issue_server(const char *rootCertPEM,
     cert = X509_new();
     if (key == nullptr || cert == nullptr) goto cleanup;
 
-    if (extraDNSName != nullptr && extraDNSName[0] != '\0') {
-        alternativeNames += ",DNS:";
-        alternativeNames += extraDNSName;
+    if (extraNames != nullptr && extraNames[0] != '\0') {
+        alternativeNames += ",";
+        alternativeNames += extraNames;
     }
 
     if (X509_set_version(cert, 2) != 1) goto cleanup;

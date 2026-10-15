@@ -63,7 +63,18 @@ enum LocalAddress {
         return networkAddress() ?? "127.0.0.1"
     }
 
-    private static func networkAddress() -> String? {
+    /// The host Fully Local is served from, and the one its certificate must name.
+    ///
+    /// `localhost` where loopback works, which needs no network at all. On a phone
+    /// whose loopback does not answer (error 50, "Network is down") it is the
+    /// device's own network address instead: still entirely on the device, still
+    /// without any outside server, but needing a Wi-Fi or cellular address to exist.
+    static func fullyLocalHost(loopbackOnly: Bool = InstallMethod.usesLoopback) -> String {
+        guard !loopbackOnly else { return LocalCA.hostname }
+        return networkAddress() ?? LocalCA.hostname
+    }
+
+    static func networkAddress() -> String? {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0, let first = list else { return nil }
         defer { freeifaddrs(list) }

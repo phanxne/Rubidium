@@ -209,13 +209,14 @@ int rubidium_local_ca_generate(const char *commonName,
  Issues a TLS server certificate from a root made by `rubidium_local_ca_generate`.
 
  The certificate carries `DNS:localhost`, `IP:127.0.0.1` and `IP:::1`, plus
- `extraDNSName` when it is not NULL or empty. Server-auth extended key usage,
+ `extraNames` when it is not NULL or empty: a comma-separated list in OpenSSL's
+ subjectAltName syntax, such as `IP:192.168.1.5` or `DNS:example.test`. Server-auth extended key usage,
  EC P-256, SHA-256. `validDays` must be 825 or fewer: iOS rejects longer-lived
  server certificates.
  */
 int rubidium_local_ca_issue_server(const char *rootCertPEM,
                                    const char *rootKeyPEM,
-                                   const char *extraDNSName,
+                                   const char *extraNames,
                                    int validDays,
                                    char **outCertPEM,
                                    char **outKeyPEM);

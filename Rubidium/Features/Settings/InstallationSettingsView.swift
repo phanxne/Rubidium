@@ -63,15 +63,16 @@ struct InstallationSettingsView: View {
             Picker("Install Method", selection: $methodRaw) {
                 ForEach(InstallMethod.allCases) { Text($0.title).tag($0.rawValue) }
             }
-            if method == .semiLocal {
-                Toggle("Use 127.0.0.1", isOn: $usesLoopback)
-            }
+            Toggle("Use 127.0.0.1", isOn: $usesLoopback)
         } footer: {
             switch method {
             case .fullyLocal:
                 Text("Serves the install entirely from this device over HTTPS, with a "
-                   + "certificate this device made for itself. Nothing leaves the device and it "
-                   + "works offline. You trust that certificate once, below.")
+                   + "certificate this device made for itself. Nothing leaves the device and no "
+                   + "outside server is involved. You trust that certificate once, below.\n\n"
+                   + "It is served from this device's network address. Turn on Use 127.0.0.1 to "
+                   + "serve it from localhost instead, which needs no network at all but does not "
+                   + "work on a phone whose loopback is blocked.")
             case .semiLocal:
                 Text("Serves only the app from this device, over plain HTTP, and has "
                    + "api.palera.in build the install manifest that points at it. iOS trusts "

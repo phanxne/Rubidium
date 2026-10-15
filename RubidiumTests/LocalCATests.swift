@@ -129,4 +129,48 @@ final class LocalCATests: XCTestCase {
         XCTAssertEqual(try store.rootCertificateDER(), first,
                        "a new root would undo the one thing the person had to do by hand")
     }
+
+    // MARK: A certificate that names the device's address
+
+    func testALeafCanNameTheDevicesAddress() throws {
+        let root = try LocalCA.makeRoot()
+        let leaf = try certificate(try LocalCA.issueLeaf(from: root, addresses: ["192.168.18.250"]).certificatePEM)
+        let anchor = try certificate(root.certificatePEM)
+        XCTAssertTrue(evaluate(leaf: leaf, anchor: anchor, host: "192.168.18.250"))
+        XCTAssertTrue(evaluate(leaf: leaf, anchor: anchor, host: "localhost"), "loopback must still work")
+    }
+
+    func testAnAddressLeafIsNotGoodForAnotherAddress() throws {
+        let root = try LocalCA.makeRoot()
+        let leaf = try certificate(try LocalCA.issueLeaf(from: root, addresses: ["192.168.18.250"]).certificatePEM)
+        XCTAssertFalse(evaluate(leaf: leaf, anchor: try certificate(root.certificatePEM), host: "192.168.18.99"))
+    }
+
+    @MainActor
+    func testTheStoreIssuesAnIdentityForAnAddressUnderTheSameRoot() async throws {
+        let store = TLSIdentityStore(defaults: UserDefaults(suiteName: "ca-\(UUID().uuidString)")!)
+        let before = try store.rootCertificateDER()
+        let identity = try store.loadIdentity(forHost: "10.1.2.3")
+        XCTAssertFalse(identity.certificateChain.isEmpty)
+        XCTAssertEqual(try store.rootCertificateDER(), before, "an address must not mint a new root")
+
+        // And it verifies, for that address, against the stored root.
+        let anchor = try XCTUnwrap(SecCertificateCreateWithData(nil, before as CFData))
+        let leaf = try XCTUnwrap(identity.certificateChain.first)
+        XCTAssertTrue(evaluate(leaf: leaf, anchor: anchor, host: "10.1.2.3"))
+    }
+
+    func testLoopbackHostsUseTheStoredCertificate() async throws {
+        let store = await TLSIdentityStore(defaults: UserDefaults(suiteName: "ca-\(UUID().uuidString)")!)
+        _ = try await store.adoptLocalCertificate()
+        for host in ["localhost", "127.0.0.1", "::1"] {
+            _ = try await store.loadIdentity(forHost: host)
+        }
+    }
+
+    func testFullyLocalUsesLocalhostWhenAskedAndAnAddressOtherwise() {
+        XCTAssertEqual(LocalAddress.fullyLocalHost(loopbackOnly: true), "localhost")
+        let other = LocalAddress.fullyLocalHost(loopbackOnly: false)
+        XCTAssertFalse(other.isEmpty)
+    }
 }

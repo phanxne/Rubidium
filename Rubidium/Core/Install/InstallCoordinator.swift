@@ -715,8 +715,9 @@ final class InstallCoordinator: ObservableObject {
                               job: InstallJob) async throws -> Handoff {
         switch InstallMethod.current {
         case .fullyLocal:
-            let identity = try tls.loadIdentity()
-            let endpoints = InstallEndpoints(hostname: tls.hostname)
+            let host = LocalAddress.fullyLocalHost()
+            let identity = try tls.loadIdentity(forHost: host)
+            let endpoints = InstallEndpoints(hostname: host)
 
             // Start with a placeholder manifest to learn the port, then fill in
             // the real one. The manifest must contain absolute URLs including the

@@ -74,10 +74,15 @@ enum LocalCA {
         return Root(certificatePEM: String(cString: certificate), keyPEM: String(cString: key))
     }
 
-    static func issueLeaf(from root: Root) throws -> Leaf {
+    /// A server certificate under `root`. It always names `localhost` and the two
+    /// loopback addresses; `addresses` adds IP addresses - this device's own
+    /// network address, for the phones whose loopback does not answer.
+    static func issueLeaf(from root: Root, addresses: [String] = []) throws -> Leaf {
         var certificate: UnsafeMutablePointer<CChar>?
         var key: UnsafeMutablePointer<CChar>?
-        let status = rubidium_local_ca_issue_server(root.certificatePEM, root.keyPEM, nil,
+        let extra = addresses.map { "IP:\($0)" }.joined(separator: ",")
+        let status = rubidium_local_ca_issue_server(root.certificatePEM, root.keyPEM,
+                                                    extra.isEmpty ? nil : extra,
                                                     leafValidDays, &certificate, &key)
         guard status == CRZOk.rawValue, let certificate, let key else {
             throw LocalCAError.issuingFailed(status)

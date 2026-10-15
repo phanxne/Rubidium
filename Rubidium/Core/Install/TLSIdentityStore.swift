@@ -146,9 +146,12 @@ final class TLSIdentityStore: ObservableObject {
 
         trustState = .checking
 
+        // The host an install would actually use, so this answers for that and not
+        // for a name the phone may not be able to reach.
+        let host = LocalAddress.fullyLocalHost()
         let identity: TLSIdentity
         do {
-            identity = try loadIdentity()
+            identity = try loadIdentity(forHost: host)
         } catch {
             trustState = .untrusted(error.localizedDescription)
             return
@@ -162,7 +165,7 @@ final class TLSIdentityStore: ObservableObject {
                                     ipaName: "none.ipa")
         do {
             let port = try await server.start(identity: identity, payload: payload)
-            switch await TLSTrustProbe.verify(hostname: hostname, port: port) {
+            switch await TLSTrustProbe.verify(hostname: host, port: port) {
             case .success:
                 trustState = .trusted
             case .failure(let error) where TLSTrustProbe.isTrustFailure(error):
@@ -302,6 +305,23 @@ final class TLSIdentityStore: ObservableObject {
         let password = String(data: passwordData, encoding: .utf8) ?? ""
 
         return try Self.parse(data: data, password: password)
+    }
+
+    /// An identity whose certificate names `host`.
+    ///
+    /// For `localhost` that is the stored one. For an address it is a fresh leaf
+    /// under the same root, made now and not stored: the address changes with the
+    /// network, the root is what the person trusted, and a leaf costs a key
+    /// generation.
+    func loadIdentity(forHost host: String) throws -> TLSIdentity {
+        if host == LocalCA.hostname || host == "127.0.0.1" || host == "::1" {
+            return try loadIdentity()
+        }
+        let root = try loadOrCreateRoot()
+        let leaf = try LocalCA.issueLeaf(from: root, addresses: [host])
+        let password = UUID().uuidString
+        let p12 = try LocalCA.makePKCS12(leaf: leaf, root: root, password: password)
+        return try Self.parse(data: p12, password: password)
     }
 
     // MARK: Parsing

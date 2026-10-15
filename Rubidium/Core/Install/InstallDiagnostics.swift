@@ -80,7 +80,7 @@ final class InstallDiagnostics: ObservableObject {
         // 1. Certificate present and loadable.
         let identity: TLSIdentity
         do {
-            identity = try tls.loadIdentity()
+            identity = try tls.loadIdentity(forHost: LocalAddress.fullyLocalHost())
             append(DiagnosticCheck(title: "TLS certificate",
                                    outcome: .passed(detail: identity.commonName)))
         } catch {
@@ -95,7 +95,7 @@ final class InstallDiagnostics: ObservableObject {
         }
 
         // 2. Hostname configured.
-        let hostname = tls.hostname
+        let hostname = LocalAddress.fullyLocalHost()
         guard !hostname.isEmpty else {
             append(DiagnosticCheck(
                 title: "Hostname",
@@ -107,8 +107,11 @@ final class InstallDiagnostics: ObservableObject {
         }
         append(DiagnosticCheck(title: "Hostname", outcome: .passed(detail: hostname)))
 
-        // 3. DNS must point at loopback.
-        do {
+        // 3. A name must point at loopback. An address needs no lookup.
+        if hostname.contains(".") && hostname.allSatisfy({ $0.isNumber || $0 == "." }) {
+            append(DiagnosticCheck(title: "DNS resolution",
+                                   outcome: .passed(detail: "\(hostname) is an address - no lookup needed.")))
+        } else { do {
             let resolution = try await DNSResolver.resolveAsync(hostname: hostname)
             if resolution.resolvesToLoopback {
                 append(DiagnosticCheck(
@@ -135,6 +138,7 @@ final class InstallDiagnostics: ObservableObject {
                     advice: "Check the domain exists and the device has a working network "
                           + "connection. Resolution goes through the system resolver, so DNS "
                           + "must be reachable even though the address itself is local.")))
+        }
         }
 
         // 4 & 5. Start the listener and connect to it exactly as iOS would.
