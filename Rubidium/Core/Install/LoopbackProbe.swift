@@ -68,12 +68,17 @@ enum LoopbackProbe {
 
     // MARK: - BSD
 
+    /// A connect that cannot hang: non-blocking, then a bounded wait for it to
+    /// finish. A blocking connect to an address that swallows packets waits out
+    /// TCP's own timeout, which is minutes - and "it never answered" is exactly
+    /// the finding this exists to report.
     private static func bsdConnect(family: Int32, label: String, port: UInt16) -> Step {
         let descriptor = socket(family, SOCK_STREAM, 0)
         guard descriptor >= 0 else {
             return Step(title: label, detail: "socket(): \(String(cString: strerror(errno)))", passed: false)
         }
         defer { Darwin.close(descriptor) }
+        _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
 
         let result: Int32
         if family == AF_INET {
@@ -100,11 +105,22 @@ enum LoopbackProbe {
             }
         }
 
-        if result == 0 {
-            return Step(title: label, detail: "Connected.", passed: true)
+        if result == 0 { return Step(title: label, detail: "Connected.", passed: true) }
+        let immediate = errno
+        guard immediate == EINPROGRESS else {
+            return Step(title: label, detail: "errno \(immediate): \(String(cString: strerror(immediate)))", passed: false)
         }
-        let code = errno
-        return Step(title: label, detail: "errno \(code): \(String(cString: strerror(code)))", passed: false)
+
+        var watch = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
+        let ready = poll(&watch, 1, 3_000)
+        if ready == 0 {
+            return Step(title: label, detail: "No answer after 3 s - the connection is neither accepted nor refused.", passed: false)
+        }
+        var failure: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &failure, &length)
+        if failure == 0 { return Step(title: label, detail: "Connected.", passed: true) }
+        return Step(title: label, detail: "errno \(failure): \(String(cString: strerror(failure)))", passed: false)
     }
 
     private final class BSDListener {

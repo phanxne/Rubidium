@@ -58,7 +58,11 @@ final class InstallDiagnostics: ObservableObject {
         // 0. Can this device reach its own loopback at all, and by which route?
         // Every loopback-based install mode depends on it, and it is tested
         // first because the rest of this run cannot pass if it fails.
-        for step in await LoopbackProbe.run(hostname: tls.hostname) {
+        // Off the main actor: it opens sockets and waits on them, and nothing
+        // here may be able to freeze the screen it reports on.
+        let probeHost = tls.hostname
+        let steps = await Task.detached { await LoopbackProbe.run(hostname: probeHost) }.value
+        for step in steps {
             append(DiagnosticCheck(
                 title: step.title,
                 outcome: step.passed
