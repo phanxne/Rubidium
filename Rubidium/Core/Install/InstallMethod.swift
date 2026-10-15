@@ -5,7 +5,7 @@
 //  The two ways an install can reach the system installer, as Feather has them.
 //
 //  Fully Local serves the manifest and the IPA from this device over HTTPS, using
-//  the backloop.dev certificate. Nothing leaves the device, and it needs that
+//  a certificate this device made for itself. Nothing leaves the device, and it needs that
 //  certificate to be trusted by the phone.
 //
 //  Semi Local serves only the IPA from this device, over plain HTTP, and has a

@@ -25,7 +25,11 @@
 #include "unzip.h"
 #include "zip.h"
 
+#include <openssl/bn.h>
 #include <openssl/err.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/x509v3.h>
 #include <openssl/pem.h>
 #include <openssl/pkcs12.h>
 #include <openssl/x509.h>
@@ -941,4 +945,219 @@ extern "C" int rubidium_pem_certificate_not_after(const char *certPEM,
     X509_free(cert);
     ERR_clear_error();
     return result;
+}
+
+
+// -------------------------------------------------------------------------
+// Local certificate authority
+// -------------------------------------------------------------------------
+
+namespace {
+
+EVP_PKEY *makeECKey() {
+    return EVP_EC_gen("P-256");
+}
+
+bool setRandomSerial(X509 *cert) {
+    unsigned char bytes[16];
+    if (RAND_bytes(bytes, sizeof bytes) != 1) return false;
+    bytes[0] &= 0x7F;   // positive
+    BIGNUM *number = BN_bin2bn(bytes, sizeof bytes, nullptr);
+    if (number == nullptr) return false;
+    ASN1_INTEGER *serial = X509_get_serialNumber(cert);
+    bool ok = BN_to_ASN1_INTEGER(number, serial) != nullptr;
+    BN_free(number);
+    return ok;
+}
+
+bool setValidity(X509 *cert, int days) {
+    // Backdated a day so a phone whose clock is slightly behind still accepts it.
+    return X509_gmtime_adj(X509_getm_notBefore(cert), -24 * 60 * 60) != nullptr
+        && X509_gmtime_adj(X509_getm_notAfter(cert), (long)days * 24 * 60 * 60) != nullptr;
+}
+
+bool addExtension(X509 *cert, X509 *issuer, int nid, const char *value) {
+    X509V3_CTX ctx;
+    X509V3_set_ctx_nodb(&ctx);
+    X509V3_set_ctx(&ctx, issuer, cert, nullptr, nullptr, 0);
+    X509_EXTENSION *extension = X509V3_EXT_conf_nid(nullptr, &ctx, nid, value);
+    if (extension == nullptr) return false;
+    bool ok = X509_add_ext(cert, extension, -1) == 1;
+    X509_EXTENSION_free(extension);
+    return ok;
+}
+
+bool setSubjectCommonName(X509 *cert, const char *commonName) {
+    X509_NAME *name = X509_get_subject_name(cert);
+    return X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_UTF8,
+                                      (const unsigned char *)commonName, -1, -1, 0) == 1;
+}
+
+char *pemOfCertificate(X509 *cert) {
+    BIO *bio = BIO_new(BIO_s_mem());
+    if (bio == nullptr) return nullptr;
+    char *result = nullptr;
+    if (PEM_write_bio_X509(bio, cert) == 1) {
+        char *data = nullptr;
+        long length = BIO_get_mem_data(bio, &data);
+        result = (char *)malloc((size_t)length + 1);
+        if (result != nullptr) { memcpy(result, data, (size_t)length); result[length] = '\0'; }
+    }
+    BIO_free(bio);
+    return result;
+}
+
+char *pemOfKey(EVP_PKEY *key) {
+    BIO *bio = BIO_new(BIO_s_mem());
+    if (bio == nullptr) return nullptr;
+    char *result = nullptr;
+    if (PEM_write_bio_PrivateKey(bio, key, nullptr, nullptr, 0, nullptr, nullptr) == 1) {
+        char *data = nullptr;
+        long length = BIO_get_mem_data(bio, &data);
+        result = (char *)malloc((size_t)length + 1);
+        if (result != nullptr) { memcpy(result, data, (size_t)length); result[length] = '\0'; }
+    }
+    BIO_free(bio);
+    return result;
+}
+
+X509 *readCertificate(const char *pem) {
+    BIO *bio = BIO_new_mem_buf(pem, -1);
+    if (bio == nullptr) return nullptr;
+    X509 *cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
+    BIO_free(bio);
+    return cert;
+}
+
+EVP_PKEY *readKey(const char *pem) {
+    BIO *bio = BIO_new_mem_buf(pem, -1);
+    if (bio == nullptr) return nullptr;
+    EVP_PKEY *key = PEM_read_bio_PrivateKey(bio, nullptr, nullptr, nullptr);
+    BIO_free(bio);
+    return key;
+}
+
+} // namespace
+
+extern "C" int rubidium_local_ca_generate(const char *commonName,
+                                          int validDays,
+                                          char **outCertPEM,
+                                          char **outKeyPEM) {
+    if (commonName == nullptr || outCertPEM == nullptr || outKeyPEM == nullptr || validDays <= 0) {
+        return CRZErrorBadArguments;
+    }
+    *outCertPEM = nullptr;
+    *outKeyPEM = nullptr;
+
+    int result = CRZErrorPKCS12Failed;
+    EVP_PKEY *key = makeECKey();
+    X509 *cert = X509_new();
+    if (key == nullptr || cert == nullptr) goto cleanup;
+
+    if (X509_set_version(cert, 2) != 1) goto cleanup;
+    if (!setRandomSerial(cert) || !setValidity(cert, validDays)) goto cleanup;
+    if (!setSubjectCommonName(cert, commonName)) goto cleanup;
+    if (X509_set_issuer_name(cert, X509_get_subject_name(cert)) != 1) goto cleanup;
+    if (X509_set_pubkey(cert, key) != 1) goto cleanup;
+    if (!addExtension(cert, cert, NID_basic_constraints, "critical,CA:TRUE,pathlen:0")) goto cleanup;
+    if (!addExtension(cert, cert, NID_key_usage, "critical,keyCertSign,cRLSign")) goto cleanup;
+    if (!addExtension(cert, cert, NID_subject_key_identifier, "hash")) goto cleanup;
+    if (X509_sign(cert, key, EVP_sha256()) <= 0) goto cleanup;
+
+    *outCertPEM = pemOfCertificate(cert);
+    *outKeyPEM = pemOfKey(key);
+    if (*outCertPEM == nullptr || *outKeyPEM == nullptr) {
+        free(*outCertPEM); free(*outKeyPEM);
+        *outCertPEM = nullptr; *outKeyPEM = nullptr;
+        goto cleanup;
+    }
+    result = CRZOk;
+
+cleanup:
+    X509_free(cert);
+    EVP_PKEY_free(key);
+    return result;
+}
+
+extern "C" int rubidium_local_ca_issue_server(const char *rootCertPEM,
+                                              const char *rootKeyPEM,
+                                              const char *extraDNSName,
+                                              int validDays,
+                                              char **outCertPEM,
+                                              char **outKeyPEM) {
+    if (rootCertPEM == nullptr || rootKeyPEM == nullptr || outCertPEM == nullptr ||
+        outKeyPEM == nullptr || validDays <= 0 || validDays > 825) {
+        return CRZErrorBadArguments;
+    }
+    *outCertPEM = nullptr;
+    *outKeyPEM = nullptr;
+
+    int result = CRZErrorBadPEM;
+    X509 *root = readCertificate(rootCertPEM);
+    EVP_PKEY *rootKey = readKey(rootKeyPEM);
+    EVP_PKEY *key = nullptr;
+    X509 *cert = nullptr;
+    std::string alternativeNames = "DNS:localhost,IP:127.0.0.1,IP:::1";
+    if (root == nullptr || rootKey == nullptr) goto cleanup;
+    if (!X509_check_private_key(root, rootKey)) goto cleanup;
+
+    result = CRZErrorPKCS12Failed;
+    key = makeECKey();
+    cert = X509_new();
+    if (key == nullptr || cert == nullptr) goto cleanup;
+
+    if (extraDNSName != nullptr && extraDNSName[0] != '\0') {
+        alternativeNames += ",DNS:";
+        alternativeNames += extraDNSName;
+    }
+
+    if (X509_set_version(cert, 2) != 1) goto cleanup;
+    if (!setRandomSerial(cert) || !setValidity(cert, validDays)) goto cleanup;
+    if (!setSubjectCommonName(cert, "localhost")) goto cleanup;
+    if (X509_set_issuer_name(cert, X509_get_subject_name(root)) != 1) goto cleanup;
+    if (X509_set_pubkey(cert, key) != 1) goto cleanup;
+    if (!addExtension(cert, root, NID_basic_constraints, "critical,CA:FALSE")) goto cleanup;
+    if (!addExtension(cert, root, NID_key_usage, "critical,digitalSignature")) goto cleanup;
+    if (!addExtension(cert, root, NID_ext_key_usage, "serverAuth")) goto cleanup;
+    if (!addExtension(cert, root, NID_subject_alt_name, alternativeNames.c_str())) goto cleanup;
+    if (!addExtension(cert, root, NID_subject_key_identifier, "hash")) goto cleanup;
+    if (!addExtension(cert, root, NID_authority_key_identifier, "keyid")) goto cleanup;
+    if (X509_sign(cert, rootKey, EVP_sha256()) <= 0) goto cleanup;
+
+    *outCertPEM = pemOfCertificate(cert);
+    *outKeyPEM = pemOfKey(key);
+    if (*outCertPEM == nullptr || *outKeyPEM == nullptr) {
+        free(*outCertPEM); free(*outKeyPEM);
+        *outCertPEM = nullptr; *outKeyPEM = nullptr;
+        goto cleanup;
+    }
+    result = CRZOk;
+
+cleanup:
+    X509_free(cert);
+    X509_free(root);
+    EVP_PKEY_free(key);
+    EVP_PKEY_free(rootKey);
+    return result;
+}
+
+extern "C" int rubidium_pem_certificate_to_der(const char *certPEM,
+                                               void **outBytes,
+                                               size_t *outLength) {
+    if (certPEM == nullptr || outBytes == nullptr || outLength == nullptr) return CRZErrorBadArguments;
+    *outBytes = nullptr;
+    *outLength = 0;
+    X509 *cert = readCertificate(certPEM);
+    if (cert == nullptr) return CRZErrorBadPEM;
+    unsigned char *der = nullptr;
+    int length = i2d_X509(cert, &der);
+    X509_free(cert);
+    if (length <= 0 || der == nullptr) return CRZErrorBadPEM;
+    void *copy = malloc((size_t)length);
+    if (copy == nullptr) { OPENSSL_free(der); return CRZErrorPKCS12Failed; }
+    memcpy(copy, der, (size_t)length);
+    OPENSSL_free(der);
+    *outBytes = copy;
+    *outLength = (size_t)length;
+    return CRZOk;
 }

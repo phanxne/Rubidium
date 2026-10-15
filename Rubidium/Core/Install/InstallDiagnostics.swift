@@ -55,6 +55,18 @@ final class InstallDiagnostics: ObservableObject {
         checks = []
         defer { isRunning = false }
 
+        // 0. Can this device reach its own loopback at all, and by which route?
+        // Every loopback-based install mode depends on it, and it is tested
+        // first because the rest of this run cannot pass if it fails.
+        for step in await LoopbackProbe.run(hostname: tls.hostname) {
+            append(DiagnosticCheck(
+                title: step.title,
+                outcome: step.passed
+                    ? .passed(detail: step.detail)
+                    : .failed(detail: step.detail,
+                              advice: "Loopback-based installs need this to connect.")))
+        }
+
         // 1. Certificate present and loadable.
         let identity: TLSIdentity
         do {

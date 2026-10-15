@@ -183,6 +183,50 @@ int rubidium_pem_to_pkcs12(const char *certPEM,
  */
 int rubidium_pem_certificate_not_after(const char *certPEM, long long *outUnixSeconds);
 
+#pragma mark - Local certificate authority
+
+/**
+ Generates a self-made root certificate authority.
+
+ Rubidium's own Fully Local install mode uses this. A publicly trusted
+ certificate for a name that points at the device cannot exist (its private key
+ would have to be published, and every CA revokes such a certificate), so the
+ device mints a root of its own, the user trusts it once, and it signs the
+ certificate the local install server presents.
+
+ EC P-256, SHA-256, `CA:TRUE`, key usage `keyCertSign`/`cRLSign`. No OCSP or CRL
+ address is written, so a client has nothing to check revocation against.
+
+ On success both buffers are malloc'd, NUL-terminated PEM, to be released with
+ `rubidium_free`.
+ */
+int rubidium_local_ca_generate(const char *commonName,
+                               int validDays,
+                               char **outCertPEM,
+                               char **outKeyPEM);
+
+/**
+ Issues a TLS server certificate from a root made by `rubidium_local_ca_generate`.
+
+ The certificate carries `DNS:localhost`, `IP:127.0.0.1` and `IP:::1`, plus
+ `extraDNSName` when it is not NULL or empty. Server-auth extended key usage,
+ EC P-256, SHA-256. `validDays` must be 825 or fewer: iOS rejects longer-lived
+ server certificates.
+ */
+int rubidium_local_ca_issue_server(const char *rootCertPEM,
+                                   const char *rootKeyPEM,
+                                   const char *extraDNSName,
+                                   int validDays,
+                                   char **outCertPEM,
+                                   char **outKeyPEM);
+
+/**
+ Re-encodes a PEM certificate as DER, for a configuration profile payload.
+ */
+int rubidium_pem_certificate_to_der(const char *certPEM,
+                                    void **outBytes,
+                                    size_t *outLength);
+
 void rubidium_free(void *bytes);
 
 #ifdef __cplusplus

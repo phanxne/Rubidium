@@ -48,9 +48,9 @@ final class TLSTrustProbeTests: XCTestCase {
     /// people miss is the second one. Both have to be in it, along with the
     /// hostname, so "check the certificate covers it" is actionable.
     func testAdviceNamesBothTrustStepsAndTheHostname() {
-        let advice = TLSTrustProbe.trustAdvice(hostname: "rubidium.backloop.dev")
+        let advice = TLSTrustProbe.trustAdvice(hostname: "localhost")
 
-        XCTAssertTrue(advice.contains("rubidium.backloop.dev"))
+        XCTAssertTrue(advice.contains("localhost"))
         XCTAssertTrue(advice.contains("Certificate Trust Settings"))
         XCTAssertTrue(advice.contains("Settings › Installation"))
     }

@@ -385,32 +385,83 @@ final class LocalHTTPSServerTests: XCTestCase {
 /// pack it, store it in the Keychain, load it back, start the server with it,
 /// and connect to that server by its real hostname the way the installer will.
 ///
-/// Each of those pieces was checked separately - the certificate by hand with
-/// openssl, the server with a throwaway one - but never together through the
-/// code that ships. A fault in how they join is invisible to every other test
-/// and fatal to every install.
+/// The certificate the app makes, the server that presents it, and a client that
+/// trusts only the root the app made - together, through the code that ships.
 ///
-/// Needs the network (the certificate comes from backloop.dev, and the hostname
-/// resolves through public DNS), so it skips rather than fails without one.
+/// Default system trust cannot be asked here: the root is this device's own and
+/// nobody has switched it on in the test runner. Anchoring the client to that root
+/// and evaluating the real chain, with the real hostname policy, is the same
+/// question with the one user step supplied.
 @MainActor
 final class InstallPreflightIntegrationTests: XCTestCase {
 
-    func testTheStoredCertificateIsTrustedByAHandshakeWithItsOwnServer() async throws {
-        let defaults = UserDefaults(suiteName: "preflight-\(UUID().uuidString)")!
-        let store = TLSIdentityStore(defaults: defaults)
-
-        do {
-            _ = try await store.adoptSharedCertificate()
-        } catch let error as BackloopError {
-            throw XCTSkip("backloop.dev unreachable: \(error.localizedDescription)")
-        }
+    func testTheStoredCertificateIsTrustedWhenItsRootIsTrusted() async throws {
+        let store = TLSIdentityStore(defaults: UserDefaults(suiteName: "preflight-\(UUID().uuidString)")!)
+        _ = try await store.adoptLocalCertificate()
         XCTAssertTrue(store.isConfigured)
+        XCTAssertEqual(store.hostname, "localhost")
 
-        await store.verifyTrust()
+        let server = LocalHTTPSServer(ports: .anyAvailable)
+        defer { server.stop() }
+        let payload = ServedPayload(manifest: Data("ok".utf8),
+                                    ipaURL: URL(fileURLWithPath: "/dev/null"),
+                                    ipaName: "none.ipa")
+        let port = try await server.start(identity: try store.loadIdentity(), payload: payload)
 
-        XCTAssertEqual(store.trustState, .trusted,
-                       "the app's own pipeline produced a server this device does not trust: "
-                       + "\(store.trustState)")
+        let session = URLSession(configuration: .ephemeral,
+                                 delegate: AnchoredTrust(rootDER: try store.rootCertificateDER()),
+                                 delegateQueue: nil)
+        let url = try XCTUnwrap(URL(string: "https://localhost:\(port)\(payload.manifestPath)"))
+        let (data, response) = try await session.data(from: url)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), "ok")
+    }
+
+    /// The other half: without the root trusted, the handshake must be refused,
+    /// or the trust step would be decoration.
+    func testTheStoredCertificateIsRefusedWhenItsRootIsNotTrusted() async throws {
+        let store = TLSIdentityStore(defaults: UserDefaults(suiteName: "preflight-\(UUID().uuidString)")!)
+        _ = try await store.adoptLocalCertificate()
+
+        let server = LocalHTTPSServer(ports: .anyAvailable)
+        defer { server.stop() }
+        let payload = ServedPayload(manifest: Data("ok".utf8),
+                                    ipaURL: URL(fileURLWithPath: "/dev/null"),
+                                    ipaName: "none.ipa")
+        let port = try await server.start(identity: try store.loadIdentity(), payload: payload)
+
+        let url = try XCTUnwrap(URL(string: "https://localhost:\(port)\(payload.manifestPath)"))
+        do {
+            _ = try await URLSession(configuration: .ephemeral).data(from: url)
+            XCTFail("an untrusted root was accepted")
+        } catch {
+            // Expected.
+        }
+    }
+}
+
+/// Trusts a server only if its chain leads to one given root, evaluated with the
+/// system's own SSL policy for the real hostname. It accepts nothing else.
+final class AnchoredTrust: NSObject, URLSessionDelegate {
+    private let rootDER: Data
+    init(rootDER: Data) { self.rootDER = rootDER }
+
+    func urlSession(_ session: URLSession,
+                    didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust,
+              let root = SecCertificateCreateWithData(nil, rootDER as CFData) else {
+            return completionHandler(.performDefaultHandling, nil)
+        }
+        SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, challenge.protectionSpace.host as CFString))
+        SecTrustSetAnchorCertificates(trust, [root] as CFArray)
+        SecTrustSetAnchorCertificatesOnly(trust, true)
+        if SecTrustEvaluateWithError(trust, nil) {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+        }
     }
 }
 

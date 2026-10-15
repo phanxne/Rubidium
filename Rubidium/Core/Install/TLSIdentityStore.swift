@@ -8,17 +8,19 @@
 //  is handled by iOS's own installer process, which requires HTTPS from a
 //  hostname the device can both resolve and verify.
 //
-//  The hostname and the certificate both come from backloop.dev, which
-//  publishes two: a publicly trusted Let's Encrypt wildcard and a self-signed
-//  one. `BackloopProvisioner` prefers the first and explains at length why,
-//  and `isPubliclyTrusted` records which one is actually stored.
+//  The certificate is made on this device. `LocalCA` mints a root that
+//  belongs to this phone alone and signs a certificate for `localhost` with it;
+//  the person trusts the root once, and from then on installs are served over
+//  HTTPS with nothing fetched and nothing shared. A publicly trusted
+//  certificate for a name that points at the device cannot exist, because
+//  handing one out means publishing its private key and every CA must then
+//  revoke it.
 //
-//  That flag decides whether this screen has anything to ask for. With the
-//  trusted certificate it does not - an install works with no setup at all.
-//  With the self-signed fallback the trust step is real and unavoidable, since
-//  an app cannot add anything to the system trust store
-//  (SecTrustSettingsSetTrustSettings is macOS-only); `trustInstallURL` is
-//  where the user takes it, once per device.
+//  An app cannot add a certificate to the system trust store
+//  (SecTrustSettingsSetTrustSettings is macOS-only), so the trust step is real
+//  and unavoidable: `trustProfileData()` is the profile the person installs,
+//  once per device, and `verifyTrust()` is how the app finds out whether they
+//  did.
 //
 
 import Foundation
@@ -58,13 +60,8 @@ enum TLSIdentityError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured:
-            // Describes what is actually available now that the backloop-only
-            // rewrite removed the .p12 import flow this used to point at -
-            // there is no "Settings › Installation" action left to take
-            // beyond retrying, since fetching the shared certificate is
-            // automatic and has no manual step of its own.
-            return "The install certificate could not be fetched from backloop.dev. "
-                 + "Check your connection and try again from Settings › Installation."
+            return "The install certificate has not been created yet. "
+                 + "Open Settings › Installation and try again."
         case .wrongPassword:
             return "Incorrect password for the TLS certificate bundle."
         case .malformed(let status):
@@ -85,38 +82,26 @@ final class TLSIdentityStore: ObservableObject {
         static let commonName = "install.tls.commonName"
         static let importedAt = "install.tls.importedAt"
         static let expiresAt = "install.tls.expiresAt"
-        static let publiclyTrusted = "install.tls.publiclyTrusted"
         static let generation = "install.tls.generation"
-        static let fallbackReason = "install.tls.fallbackReason"
     }
 
-    /// Bumped when the stored certificate should be thrown away and fetched
-    /// again even though it has not expired.
+    /// Bumped when the stored certificate should be thrown away and made again
+    /// even though it has not expired.
     ///
-    /// Needed exactly once so far, and the reason is the point: the
-    /// self-signed certificate a previous version stored is valid until 2036,
-    /// so `needsRefresh` would say no forever and a device that already has it
-    /// would keep failing every install with a certificate iOS will not trust.
-    /// Expiry alone cannot express "this was the wrong certificate".
-    ///
-    /// Three: a transient failure fetching the public pack could store the
-    /// self-signed one, and anybody who hit that is stuck on it until 2036.
-    private static let generation = 3
-
-    /// How long a self-signed fallback is believed before the public pack is
-    /// tried again. The fallback is for a pack that is gone; if it is back, or
-    /// was never gone, nobody should be left on the worse certificate.
-    private static let fallbackRecheck: TimeInterval = 60 * 60
+    /// Four: earlier certificates were a shared public one that has since been
+    /// revoked, and expiry alone would have kept using them for months.
+    private static let generation = 4
 
     private static let keychainAccount = "app.rubidium.tls.server"
     private static let p12Service = "app.rubidium.tls.p12"
     private static let passwordService = "app.rubidium.tls.password"
+    private static let rootCertificateService = "app.rubidium.ca.certificate"
+    private static let rootKeyService = "app.rubidium.ca.key"
 
-    /// The domain the certificate is issued for, whose public DNS A record
-    /// resolves to 127.0.0.1. Fixed: the certificate is a wildcard that only
-    /// covers this name, so letting it be edited could only ever break the
-    /// handshake.
-    let hostname = BackloopProvisioner.hostname
+    /// The name the installer reaches the server by, and the one the
+    /// certificate is issued for. Fixed: it resolves to this device by
+    /// definition, so there is no DNS in the way.
+    let hostname = LocalCA.hostname
 
     @Published private(set) var commonName: String?
     @Published private(set) var importedAt: Date?
@@ -125,29 +110,13 @@ final class TLSIdentityStore: ObservableObject {
     /// installer starts rejecting it.
     @Published private(set) var expiresAt: Date?
 
-    /// Whether the certificate now stored chains to a root the device already
-    /// trusts.
-    ///
-    /// Drives whether the trust instructions are shown at all. They are three
-    /// steps across two apps, and putting them in front of somebody whose
-    /// installs already work teaches them that Rubidium asks for things it does
-    /// not need. Defaults to true for a store written before this was recorded:
-    /// the diagnostics' handshake is what settles it either way, and guessing
-    /// "trusted" errs towards not nagging.
-    @Published private(set) var isPubliclyTrusted = true
-
-    /// Why the self-signed pack is in use, when it is.
-    @Published private(set) var fallbackReason: String?
-
     /// Whether this device will actually complete a handshake with the
     /// install server.
     ///
     /// The only honest answer, and not one that can be derived from what is
-    /// stored. `isPubliclyTrusted` says which certificate was downloaded, which
-    /// is a good guess and nothing more: a self-signed one the user has already
-    /// trusted works fine, and a publicly trusted one can still fail for
-    /// reasons that have nothing to do with which pack it came from. Screens
-    /// that decide what to ask of the user ask this instead.
+    /// stored: the root is this device's own, so whether it is trusted is a fact
+    /// about the device that only a handshake can settle. Screens that decide
+    /// what to ask of the user ask this.
     enum TrustState: Equatable {
         case unknown
         case checking
@@ -213,69 +182,97 @@ final class TLSIdentityStore: ObservableObject {
         self.commonName = defaults.string(forKey: Key.commonName)
         self.importedAt = defaults.object(forKey: Key.importedAt) as? Date
         self.expiresAt = defaults.object(forKey: Key.expiresAt) as? Date
-        self.isPubliclyTrusted = defaults.object(forKey: Key.publiclyTrusted) as? Bool ?? true
-        self.fallbackReason = defaults.string(forKey: Key.fallbackReason)
     }
 
-    /// Nothing stored yet, a leaf within a day of expiry, or a certificate
-    /// stored by a version that chose a different one.
+    /// Nothing stored yet, a leaf within a month of expiry, or a certificate
+    /// made by a version that chose a different kind.
+    ///
+    /// A month and not a day: the root is the thing that was trusted, so a new
+    /// leaf costs nothing, and there is no reason to cut it fine.
     var needsRefresh: Bool {
         guard commonName != nil else { return true }
         guard defaults.integer(forKey: Key.generation) == Self.generation else { return true }
         guard let expiresAt else { return true }
-        if expiresAt.timeIntervalSinceNow < 24 * 60 * 60 { return true }
-        // A fallback is only ever a stopgap.
-        if !isPubliclyTrusted {
-            guard let importedAt else { return true }
-            return Date().timeIntervalSince(importedAt) > Self.fallbackRecheck
-        }
-        return false
+        return expiresAt.timeIntervalSinceNow < 30 * 24 * 60 * 60
     }
 
     var isConfigured: Bool { commonName != nil }
 
-    /// Where the user installs the certificate so iOS will trust it.
+    /// The profile that installs this device's root certificate.
     ///
     /// Not tracked as a "done" flag anywhere: whether the device actually
-    /// trusts the certificate is a fact about the device, and asking the user
-    /// to tell us is both unreliable and unnecessary when the diagnostics'
-    /// handshake check answers it for real.
-    var trustInstallURL: URL { BackloopProvisioner.installURL }
+    /// trusts the root is a fact about the device, and asking the user to tell
+    /// us is both unreliable and unnecessary when the handshake check answers it
+    /// for real.
+    func trustProfileData() throws -> Data {
+        try LocalCA.trustProfile(root: try loadOrCreateRoot())
+    }
+
+    /// The root certificate, DER. Exposed so a test can verify the server's
+    /// chain against exactly the anchor a person would trust.
+    func rootCertificateDER() throws -> Data {
+        try LocalCA.der(ofCertificatePEM: try loadOrCreateRoot().certificatePEM)
+    }
+
+    /// Writes the profile where the share sheet can hand it to Files.
+    func trustProfileFile() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Rubidium Local Install.mobileconfig")
+        try trustProfileData().write(to: url, options: .atomic)
+        return url
+    }
 
     // MARK: Provisioning
 
-    /// Fetches the shared backloop.dev certificate and stores it.
+    private func loadOrCreateRoot() throws -> LocalCA.Root {
+        if let certificate = try? KeychainStore.readRaw(service: Self.rootCertificateService,
+                                                        account: Self.keychainAccount),
+           let key = try? KeychainStore.readRaw(service: Self.rootKeyService,
+                                                account: Self.keychainAccount),
+           let certificatePEM = String(data: certificate, encoding: .utf8),
+           let keyPEM = String(data: key, encoding: .utf8) {
+            return LocalCA.Root(certificatePEM: certificatePEM, keyPEM: keyPEM)
+        }
+
+        let root = try LocalCA.makeRoot()
+        try KeychainStore.storeRaw(data: Data(root.certificatePEM.utf8),
+                                   service: Self.rootCertificateService,
+                                   account: Self.keychainAccount)
+        try KeychainStore.storeRaw(data: Data(root.keyPEM.utf8),
+                                   service: Self.rootKeyService,
+                                   account: Self.keychainAccount)
+        return root
+    }
+
+    /// Makes the server certificate from this device's root and stores it.
     ///
-    /// This is the only way an identity gets here. The hostname it serves
-    /// already resolves to 127.0.0.1 for everyone, so there is still nothing
-    /// to own, buy or point at anything - only the one-time trust install that
-    /// a self-signed certificate cannot avoid.
+    /// The root is made once and kept, because it is what the person trusts;
+    /// the leaf under it is replaced whenever it nears expiry without asking
+    /// anybody for anything.
     @discardableResult
-    func adoptSharedCertificate() async throws -> String {
-        let backloop = try await BackloopProvisioner.fetch()
+    func adoptLocalCertificate() async throws -> String {
+        let root = try loadOrCreateRoot()
+        let leaf = try LocalCA.issueLeaf(from: root)
+        let password = UUID().uuidString
+        let p12 = try LocalCA.makePKCS12(leaf: leaf, root: root, password: password)
 
-        // Validate before storing, so a bad download cannot replace a working
-        // certificate with one that will fail at handshake time.
-        let identity = try Self.parse(data: backloop.p12Data, password: backloop.password)
+        // Validate before storing, so a bad bundle cannot replace a working one.
+        let identity = try Self.parse(data: p12, password: password)
 
-        try KeychainStore.storeRaw(data: backloop.p12Data,
+        try KeychainStore.storeRaw(data: p12,
                                    service: Self.p12Service,
                                    account: Self.keychainAccount)
-        try KeychainStore.storeRaw(data: Data(backloop.password.utf8),
+        try KeychainStore.storeRaw(data: Data(password.utf8),
                                    service: Self.passwordService,
                                    account: Self.keychainAccount)
 
         commonName = identity.commonName
         importedAt = Date()
-        expiresAt = backloop.expiresAt
-        isPubliclyTrusted = backloop.isPubliclyTrusted
-        fallbackReason = backloop.fallbackReason
+        expiresAt = leaf.notAfter
 
-        defaults.set(backloop.fallbackReason, forKey: Key.fallbackReason)
         defaults.set(identity.commonName, forKey: Key.commonName)
         defaults.set(importedAt, forKey: Key.importedAt)
-        defaults.set(backloop.expiresAt, forKey: Key.expiresAt)
-        defaults.set(backloop.isPubliclyTrusted, forKey: Key.publiclyTrusted)
+        defaults.set(leaf.notAfter, forKey: Key.expiresAt)
         defaults.set(Self.generation, forKey: Key.generation)
 
         return identity.commonName
@@ -289,7 +286,7 @@ final class TLSIdentityStore: ObservableObject {
     /// to surface as the handshake error it causes.
     func ensureCertificate() async {
         guard needsRefresh else { return }
-        try? await adoptSharedCertificate()
+        try? await adoptLocalCertificate()
     }
 
     // MARK: Loading

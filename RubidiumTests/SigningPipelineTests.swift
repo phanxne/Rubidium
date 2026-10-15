@@ -320,26 +320,35 @@ final class SigningPipelineTests: XCTestCase {
         return try XCTUnwrap(URL(string: value))
     }
 
+    /// Set by the Fully Local test: the root the app made, which stands in for the
+    /// one switch a person turns on. Nil means default system trust.
+    private var trustedRoot: Data?
+
     private func get(_ url: URL, range: String? = nil) async throws -> (Data, HTTPURLResponse) {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         if let range { request.setValue(range, forHTTPHeaderField: "Range") }
         // The system's own trust evaluation and nothing else - no delegate that
         // accepts a certificate, which is exactly what iOS's installer applies.
-        let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
+        // For the local certificate the one difference is the root: it is this
+        // device's own, trusted by hand, so the chain is checked against it.
+        let session = trustedRoot.map {
+            URLSession(configuration: .ephemeral, delegate: AnchoredTrust(rootDER: $0), delegateQueue: nil)
+        } ?? URLSession(configuration: .ephemeral)
+        let (data, response) = try await session.data(for: request)
         return (data, try XCTUnwrap(response as? HTTPURLResponse))
     }
 
     /// Fully Local, from the coordinator's own code to the last byte: the link it
     /// builds, the manifest behind it, every asset the manifest names, and the
-    /// signed IPA - fetched over TLS by the real hostname with default trust.
+    /// signed IPA - fetched over TLS by localhost, against the root the app made.
     @MainActor
     func testFullyLocalInstallEndToEnd() async throws {
         UserDefaults.standard.removeObject(forKey: InstallMethod.defaultsKey)
 
         let tls = TLSIdentityStore(defaults: UserDefaults(suiteName: "e2e-\(UUID().uuidString)")!)
-        do { _ = try await tls.adoptSharedCertificate() }
-        catch let error as BackloopError { throw XCTSkip("backloop.dev unreachable: \(error.localizedDescription)") }
+        _ = try await tls.adoptLocalCertificate()
+        trustedRoot = try tls.rootCertificateDER()
 
         let fixture = try await signedFixture()
         let coordinator = InstallCoordinator()

@@ -2,7 +2,7 @@
 //  InstallationSettingsView.swift
 //  Rubidium
 //
-//  Sets up the local install server's TLS certificate and hostname.
+//  Sets up the local install server's TLS certificate.
 //
 
 import SwiftUI
@@ -14,6 +14,7 @@ struct InstallationSettingsView: View {
 
     @State private var isProvisioning = false
     @State private var errorMessage: String?
+    @State private var profileFile: ProfileFile?
     @AppStorage(InstallMethod.defaultsKey) private var methodRaw = InstallMethod.fullyLocal.rawValue
     @AppStorage(InstallMethod.loopbackKey) private var usesLoopback = false
 
@@ -26,7 +27,7 @@ struct InstallationSettingsView: View {
             certificateSection
             // Only when the handshake has actually been tried and refused.
             // See `TLSIdentityStore.trustState`.
-            if tls.trustState.isUntrusted { trustSection }
+            if method == .fullyLocal, tls.trustState.isUntrusted { trustSection }
 
             Section {
                 NavigationLink {
@@ -68,9 +69,9 @@ struct InstallationSettingsView: View {
         } footer: {
             switch method {
             case .fullyLocal:
-                Text("Serves the install entirely from this device over HTTPS, using the "
-                   + "backloop.dev certificate below. Nothing leaves the device, and it needs "
-                   + "that certificate to be trusted.")
+                Text("Serves the install entirely from this device over HTTPS, with a "
+                   + "certificate this device made for itself. Nothing leaves the device and it "
+                   + "works offline. You trust that certificate once, below.")
             case .semiLocal:
                 Text("Serves only the app from this device, over plain HTTP, and has "
                    + "api.palera.in build the install manifest that points at it. iOS trusts "
@@ -91,44 +92,50 @@ struct InstallationSettingsView: View {
                  + "and needs a manifest from an HTTPS site it trusts. In Semi Local mode that "
                  + "is api.palera.in, so the certificate below is not used."
                  : "Installing on-device uses `itms-services://`, which is handled by iOS itself "
-                 + "and requires HTTPS from a hostname this device can verify. Rubidium serves "
-                 + "installs from backloop.dev, whose DNS points back at this device. Nothing "
-                 + "leaves the device, and there is normally nothing to set up.")
+                 + "and requires HTTPS from a certificate this device trusts. Rubidium makes "
+                 + "its own for localhost, which you trust once. Nothing leaves the device.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
     }
 
-    /// The one-time trust install, shown only when the self-signed fallback is
-    /// in use.
+    /// The one-time trust install, shown when the handshake has been tried and
+    /// refused.
     ///
-    /// Worth spelling out rather than hiding behind a single button: a
-    /// certificate installed from Safari lands on the device switched off, and
-    /// the second step - the one under Certificate Trust Settings - is the one
-    /// people miss and then spend an evening debugging, because iOS reports the
-    /// resulting failure as the same "Unable to Install" alert as everything
-    /// else.
+    /// Worth spelling out rather than hiding behind a single button: a profile
+    /// installed from Files lands on the device switched off, and the second
+    /// step - the one under Certificate Trust Settings - is the one people miss
+    /// and then spend an evening debugging, because iOS reports the resulting
+    /// failure as the same "Unable to Install" alert as everything else.
     private var trustSection: some View {
         Section {
-            Link(destination: tls.trustInstallURL) {
-                Label("Install certificate", systemImage: "arrow.down.circle.fill")
+            Button {
+                do {
+                    profileFile = ProfileFile(url: try tls.trustProfileFile())
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            } label: {
+                Label("Save trust profile", systemImage: "arrow.down.circle.fill")
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                step(1, "Tap Install certificate. Safari downloads a profile.")
-                step(2, "Settings › Profile Downloaded › Install.")
+                step(1, "Tap Save trust profile and choose Save to Files.")
+                step(2, "Open the file in Files. Settings › Profile Downloaded › Install.")
                 step(3, "Settings › General › About › Certificate Trust Settings, "
-                      + "and switch on backloop.dev.")
+                      + "and switch on Rubidium Local Install.")
             }
             .padding(.vertical, 2)
         } header: {
             Text("Trust on this device")
         } footer: {
-            Text("Rubidium normally serves installs with a publicly trusted certificate, "
-               + "which needs none of this. That certificate is no longer available, so it "
-               + "has fallen back to a self-signed one and this device has to be told to "
-               + "trust it once.\n\nRun the diagnostics below afterwards - the handshake "
-               + "check is what actually proves it worked.")
+            Text("The certificate Rubidium serves installs with was made on this device, "
+               + "so nothing else trusts it until you say so. It is only ever used for "
+               + "localhost.\n\nRun the diagnostics below afterwards - the handshake check "
+               + "is what actually proves it worked.")
+        }
+        .sheet(item: $profileFile) { file in
+            ShareSheet(items: [file.url])
         }
     }
 
@@ -164,7 +171,7 @@ struct InstallationSettingsView: View {
             } else if isProvisioning {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Fetching certificate…")
+                    Text("Creating certificate…")
                         .foregroundStyle(.secondary)
                 }
             } else if errorMessage != nil {
@@ -181,20 +188,14 @@ struct InstallationSettingsView: View {
         } header: {
             Text("TLS certificate")
         } footer: {
-            Text("Fetched automatically and replaced before it expires - there is nothing to "
+            Text("Made on this device and renewed before it expires - there is nothing to "
                + "buy, own or point at anything.\n\nThis is unrelated to the signing "
                + "certificate in Settings › Certificates.")
         }
     }
 
-    /// Which of backloop.dev's two packs this device ended up with.
-    ///
-    /// Worth a line of its own because the two fail completely differently and
-    /// look identical from the outside - which cost a day of debugging once.
     private var certificateSource: String {
-        if tls.isPubliclyTrusted { return "Publicly trusted certificate." }
-        // Says why, because "unavailable" is not something a person can act on.
-        return "Self-signed fallback - " + (tls.fallbackReason ?? "the public certificate was unavailable.")
+        "Issued by this device's own authority, \(LocalCA.rootName)."
     }
 
     /// What the handshake found, in one line. This is the screen's real
@@ -239,12 +240,18 @@ struct InstallationSettingsView: View {
         isProvisioning = true
         errorMessage = nil
         do {
-            try await tls.adoptSharedCertificate()
+            try await tls.adoptLocalCertificate()
         } catch {
             errorMessage = error.localizedDescription
         }
         isProvisioning = false
     }
+}
+
+/// A file handed to the share sheet. `Identifiable` so a sheet can present it.
+private struct ProfileFile: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
 
 // MARK: - Diagnostics

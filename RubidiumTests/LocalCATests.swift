@@ -1,0 +1,132 @@
+//
+//  LocalCATests.swift
+//  RubidiumTests
+//
+//  The certificate authority Fully Local installs depend on. These check the
+//  properties iOS enforces on a server certificate, because a certificate that
+//  is merely well-formed still fails the installer silently.
+//
+
+import XCTest
+import Security
+@testable import Rubidium
+
+final class LocalCATests: XCTestCase {
+
+    private func certificate(_ pem: String) throws -> SecCertificate {
+        let der = try LocalCA.der(ofCertificatePEM: pem)
+        return try XCTUnwrap(SecCertificateCreateWithData(nil, der as CFData))
+    }
+
+    private func evaluate(leaf: SecCertificate, anchor: SecCertificate?, host: String) -> Bool {
+        var trust: SecTrust?
+        guard SecTrustCreateWithCertificates(leaf, SecPolicyCreateSSL(true, host as CFString), &trust) == errSecSuccess,
+              let trust else { return false }
+        if let anchor {
+            SecTrustSetAnchorCertificates(trust, [anchor] as CFArray)
+            SecTrustSetAnchorCertificatesOnly(trust, true)
+        }
+        return SecTrustEvaluateWithError(trust, nil)
+    }
+
+    func testTheLeafChainsToTheRootForLocalhost() throws {
+        let root = try LocalCA.makeRoot()
+        let leaf = try LocalCA.issueLeaf(from: root)
+        XCTAssertTrue(evaluate(leaf: try certificate(leaf.certificatePEM),
+                               anchor: try certificate(root.certificatePEM), host: "localhost"))
+    }
+
+    func testTheLeafIsAlsoGoodForTheLoopbackAddresses() throws {
+        let root = try LocalCA.makeRoot()
+        let leaf = try certificate(try LocalCA.issueLeaf(from: root).certificatePEM)
+        let anchor = try certificate(root.certificatePEM)
+        XCTAssertTrue(evaluate(leaf: leaf, anchor: anchor, host: "127.0.0.1"))
+        XCTAssertTrue(evaluate(leaf: leaf, anchor: anchor, host: "::1"))
+    }
+
+    /// A certificate for localhost that also answered to other names would be a
+    /// certificate worth stealing.
+    func testTheLeafIsNotGoodForAnyOtherName() throws {
+        let root = try LocalCA.makeRoot()
+        let leaf = try certificate(try LocalCA.issueLeaf(from: root).certificatePEM)
+        XCTAssertFalse(evaluate(leaf: leaf, anchor: try certificate(root.certificatePEM), host: "example.com"))
+    }
+
+    /// The reason the trust step exists: nothing outside this device vouches for
+    /// the root, so without it switched on the chain must be refused.
+    func testTheLeafIsRefusedWhenTheRootIsNotTrusted() throws {
+        let root = try LocalCA.makeRoot()
+        let leaf = try certificate(try LocalCA.issueLeaf(from: root).certificatePEM)
+        XCTAssertFalse(evaluate(leaf: leaf, anchor: nil, host: "localhost"))
+    }
+
+    func testAnotherDevicesRootDoesNotVouchForTheLeaf() throws {
+        let leaf = try certificate(try LocalCA.issueLeaf(from: try LocalCA.makeRoot()).certificatePEM)
+        let stranger = try certificate(try LocalCA.makeRoot().certificatePEM)
+        XCTAssertFalse(evaluate(leaf: leaf, anchor: stranger, host: "localhost"))
+    }
+
+    /// iOS rejects a server certificate valid for more than 825 days.
+    func testTheLeafIsWithinIOSsLifetimeLimit() {
+        XCTAssertLessThanOrEqual(LocalCA.leafValidDays, 825)
+
+        let root = try? LocalCA.makeRoot()
+        var certificate: UnsafeMutablePointer<CChar>?
+        var key: UnsafeMutablePointer<CChar>?
+        let status = rubidium_local_ca_issue_server(root?.certificatePEM, root?.keyPEM, nil,
+                                                    826, &certificate, &key)
+        XCTAssertEqual(status, CRZErrorBadArguments.rawValue, "a longer-lived leaf must not be issued")
+        XCTAssertNil(certificate)
+    }
+
+    func testTheLeafExpiryItReportsMatchesTheCertificate() throws {
+        let root = try LocalCA.makeRoot()
+        let leaf = try LocalCA.issueLeaf(from: root)
+        var seconds: Int64 = 0
+        XCTAssertEqual(rubidium_pem_certificate_not_after(leaf.certificatePEM, &seconds), CRZOk.rawValue)
+        XCTAssertEqual(Double(seconds), leaf.notAfter.timeIntervalSince1970, accuracy: 120)
+    }
+
+    func testTheBundleImportsAsAServerIdentity() throws {
+        let root = try LocalCA.makeRoot()
+        let leaf = try LocalCA.issueLeaf(from: root)
+        let p12 = try LocalCA.makePKCS12(leaf: leaf, root: root, password: "pw")
+
+        var items: CFArray?
+        XCTAssertEqual(SecPKCS12Import(p12 as CFData,
+                                       [kSecImportExportPassphrase as String: "pw"] as CFDictionary,
+                                       &items), errSecSuccess)
+        let first = (items as? [[String: Any]])?.first
+        XCTAssertNotNil(first?[kSecImportItemIdentity as String])
+    }
+
+    func testEachRootAndLeafIsDistinct() throws {
+        let a = try LocalCA.makeRoot()
+        let b = try LocalCA.makeRoot()
+        XCTAssertNotEqual(a.certificatePEM, b.certificatePEM)
+        XCTAssertNotEqual(a.keyPEM, b.keyPEM)
+    }
+
+    func testTheProfileCarriesTheRootAndNothingElse() throws {
+        let root = try LocalCA.makeRoot()
+        let data = try LocalCA.trustProfile(root: root)
+        let plist = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(plist["PayloadType"] as? String, "Configuration")
+
+        let payloads = try XCTUnwrap(plist["PayloadContent"] as? [[String: Any]])
+        XCTAssertEqual(payloads.count, 1)
+        XCTAssertEqual(payloads[0]["PayloadType"] as? String, "com.apple.security.root")
+        XCTAssertEqual(payloads[0]["PayloadContent"] as? Data, try LocalCA.der(ofCertificatePEM: root.certificatePEM))
+    }
+
+    @MainActor
+    func testTheStoreKeepsTheSameRootAcrossNewLeaves() async throws {
+        let defaults = UserDefaults(suiteName: "ca-\(UUID().uuidString)")!
+        let store = TLSIdentityStore(defaults: defaults)
+        _ = try await store.adoptLocalCertificate()
+        let first = try store.rootCertificateDER()
+        _ = try await store.adoptLocalCertificate()
+        XCTAssertEqual(try store.rootCertificateDER(), first,
+                       "a new root would undo the one thing the person had to do by hand")
+    }
+}

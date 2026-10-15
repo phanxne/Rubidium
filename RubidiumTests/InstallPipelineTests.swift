@@ -176,87 +176,35 @@ final class DNSResolverTests: XCTestCase {
     }
 }
 
-// MARK: - When to give up the public certificate
-
-final class PackDecisionTests: XCTestCase {
-
-    private let now = Date(timeIntervalSince1970: 1_800_000_000)
-    private let later = Date(timeIntervalSince1970: 1_900_000_000)
-    private let earlier = Date(timeIntervalSince1970: 1_700_000_000)
-
-    func testAUsablePackIsUsed() {
-        XCTAssertEqual(BackloopProvisioner.decide(trustedFailure: nil, expiry: later, now: now),
-                       .useTrusted)
-    }
-
-    /// The case that stranded devices on the self-signed certificate: one bad
-    /// moment on the network. It must be retried, never turned into a fallback.
-    func testATransientFailureIsNotAReasonToFallBack() {
-        for error in [BackloopError.downloadFailed("The request timed out."),
-                      BackloopError.downloadFailed("HTTP 503"),
-                      BackloopError.downloadFailed("HTTP 429")] {
-            XCTAssertEqual(BackloopProvisioner.decide(trustedFailure: error, expiry: nil, now: now),
-                           .fail, "\(error)")
-        }
-    }
-
-    func testAnErrorThatIsNotOursIsNotAReasonToFallBack() {
-        XCTAssertEqual(BackloopProvisioner.decide(trustedFailure: URLError(.notConnectedToInternet),
-                                                  expiry: nil, now: now),
-                       .fail)
-    }
-
-    func testAPackThatIsGoneOrNonsenseDoesFallBack() {
-        for error in [BackloopError.gone("HTTP 404"), BackloopError.malformedResponse,
-                      BackloopError.conversionFailed(1)] {
-            guard case .fallBack(let reason) = BackloopProvisioner.decide(trustedFailure: error,
-                                                                          expiry: nil, now: now)
-            else { return XCTFail("\(error) should fall back") }
-            XCTAssertFalse(reason.isEmpty)
-        }
-    }
-
-    func testAnExpiredPackFallsBackAndSaysWhen() {
-        guard case .fallBack(let reason) = BackloopProvisioner.decide(trustedFailure: nil,
-                                                                      expiry: earlier, now: now)
-        else { return XCTFail("an expired pack should fall back") }
-        XCTAssertTrue(reason.contains("expired"))
-    }
-}
+// MARK: - When the certificate is made again
 
 @MainActor
 final class TLSIdentityStoreRefreshTests: XCTestCase {
 
-    private func store(publiclyTrusted: Bool, importedHoursAgo: Double) -> TLSIdentityStore {
+    private func store(generation: Int, expiresInDays: Double) -> TLSIdentityStore {
         let defaults = UserDefaults(suiteName: "refresh-\(UUID().uuidString)")!
-        defaults.set("rubidium.backloop.dev", forKey: "install.tls.commonName")
-        defaults.set(3, forKey: "install.tls.generation")
-        defaults.set(Date().addingTimeInterval(86_400 * 365), forKey: "install.tls.expiresAt")
-        defaults.set(Date().addingTimeInterval(-importedHoursAgo * 3_600), forKey: "install.tls.importedAt")
-        defaults.set(publiclyTrusted, forKey: "install.tls.publiclyTrusted")
+        defaults.set("localhost", forKey: "install.tls.commonName")
+        defaults.set(generation, forKey: "install.tls.generation")
+        defaults.set(Date().addingTimeInterval(86_400 * expiresInDays), forKey: "install.tls.expiresAt")
         return TLSIdentityStore(defaults: defaults)
     }
 
-    func testAGoodPublicCertificateIsLeftAlone() {
-        XCTAssertFalse(store(publiclyTrusted: true, importedHoursAgo: 500).needsRefresh)
+    func testAGoodCertificateIsLeftAlone() {
+        XCTAssertFalse(store(generation: 4, expiresInDays: 200).needsRefresh)
     }
 
-    /// A fallback is only a stopgap: it is looked at again after an hour so one
-    /// failure cannot strand a device on it for the ten years it is valid.
-    func testAFreshFallbackIsKeptBriefly() {
-        XCTAssertFalse(store(publiclyTrusted: false, importedHoursAgo: 0.2).needsRefresh)
+    func testACertificateNearingExpiryIsMadeAgain() {
+        XCTAssertTrue(store(generation: 4, expiresInDays: 10).needsRefresh)
     }
 
-    func testAnOldFallbackIsRecheckedForThePublicOne() {
-        XCTAssertTrue(store(publiclyTrusted: false, importedHoursAgo: 2).needsRefresh)
+    /// Everything from before the local authority was a shared public certificate
+    /// that has since been revoked. It is valid for months, so expiry would never say so.
+    func testAnEarlierGenerationIsReplacedOnce() {
+        XCTAssertTrue(store(generation: 3, expiresInDays: 200).needsRefresh)
     }
 
-    func testAnEarlierGenerationIsRefetchedOnce() {
-        let defaults = UserDefaults(suiteName: "refresh-\(UUID().uuidString)")!
-        defaults.set("rubidium.backloop.dev", forKey: "install.tls.commonName")
-        defaults.set(2, forKey: "install.tls.generation")
-        defaults.set(Date().addingTimeInterval(86_400 * 365), forKey: "install.tls.expiresAt")
-        XCTAssertTrue(TLSIdentityStore(defaults: defaults).needsRefresh)
+    func testNothingStoredNeedsOne() {
+        XCTAssertTrue(TLSIdentityStore(defaults: UserDefaults(suiteName: "refresh-\(UUID().uuidString)")!).needsRefresh)
     }
 }
 
@@ -303,6 +251,30 @@ final class SemiLocalInstallTests: XCTestCase {
         XCTAssertEqual(LocalAddress.forInstall(loopbackOnly: true), "127.0.0.1")
         // Otherwise a real address or the loopback fallback - never empty.
         XCTAssertFalse(LocalAddress.forInstall(loopbackOnly: false).isEmpty)
+    }
+}
+
+/// What an install that never started says, which is how somebody finds out their
+/// phone cannot reach itself over loopback.
+@MainActor
+final class NeverStartedMessageTests: XCTestCase {
+
+    func testFullyLocalPointsAtLoopbackAndSemiLocal() {
+        let message = InstallCoordinator.neverStartedMessage(method: .fullyLocal, usesLoopback: false)
+        XCTAssertTrue(message.contains("127.0.0.1"))
+        XCTAssertTrue(message.contains("Semi Local"))
+        XCTAssertFalse(message.contains("certificate"), "this is not a certificate problem")
+    }
+
+    func testSemiLocalOnLoopbackSaysToTurnItOff() {
+        let message = InstallCoordinator.neverStartedMessage(method: .semiLocal, usesLoopback: true)
+        XCTAssertTrue(message.contains("Use 127.0.0.1"))
+        XCTAssertTrue(message.contains("Turn it off"))
+    }
+
+    func testSemiLocalOnTheNetworkAddressDoesNotBlameLoopback() {
+        let message = InstallCoordinator.neverStartedMessage(method: .semiLocal, usesLoopback: false)
+        XCTAssertFalse(message.contains("127.0.0.1"))
     }
 }
 

@@ -855,6 +855,32 @@ final class InstallCoordinator: ObservableObject {
         startGracePeriod(job: job)
     }
 
+    /// What to say when iOS never so much as asked for anything.
+    ///
+    /// The install failed to start, and what to try depends on how the phone was
+    /// meant to reach this app. Both Fully Local and Semi Local with "Use
+    /// 127.0.0.1" reach it through the loopback address, and a phone on which that
+    /// address cannot be reached - seen on a device where Semi Local worked
+    /// through the network address while every loopback route failed - cannot
+    /// install through either. That is worth saying, because the person is
+    /// otherwise left looking at a certificate that was never the problem.
+    static func neverStartedMessage(method: InstallMethod, usesLoopback: Bool) -> String {
+        let base = "iOS never asked for the install, so it did not start."
+        switch (method, usesLoopback) {
+        case (.fullyLocal, _):
+            return base + " Fully Local reaches this app through 127.0.0.1, which some phones "
+                 + "cannot do - a VPN, a content blocker or a private DNS profile is the usual "
+                 + "reason. If Semi Local installs on this phone, that is what this is: switch "
+                 + "Install Method in Settings › Installation."
+        case (.semiLocal, true):
+            return base + " \"Use 127.0.0.1\" is on, and this phone may not be able to reach "
+                 + "itself that way. Turn it off in Settings › Installation so the app is "
+                 + "reached through the phone's network address instead."
+        case (.semiLocal, false):
+            return base + " Check that the install prompt was not dismissed, and try again."
+        }
+    }
+
     /// Says on the job what iOS actually fetched, now that the window has
     /// closed.
     ///
@@ -870,9 +896,8 @@ final class InstallCoordinator: ObservableObject {
         pendingRecord = nil
 
         guard delivery.started else {
-            let message = "iOS never asked for the install manifest, so the install did "
-                        + "not start. Check that the install prompt was not dismissed, and "
-                        + "try again."
+            let message = Self.neverStartedMessage(method: InstallMethod.current,
+                                                   usesLoopback: InstallMethod.usesLoopback)
             job?.log(message)
             job?.set(stage: .failed(message))
             // Positive evidence of a non-install, so the row goes rather than
