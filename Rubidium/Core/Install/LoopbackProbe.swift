@@ -30,38 +30,48 @@ enum LoopbackProbe {
     }
 
     /// Runs every step against a throwaway plain TCP listener on this device.
-    static func run(hostname: String) async -> [Step] {
+    ///
+    /// `report` is called as each step finishes, so a screen showing the result can
+    /// show what is known while a slow step is still waiting - which is when
+    /// somebody most needs to see it.
+    static func run(hostname: String, report: @Sendable (Step) -> Void = { _ in }) async -> [Step] {
         guard let listener = BSDListener() else {
-            return [Step(title: "Loopback listener",
-                         detail: "Could not open a listening socket (\(String(cString: strerror(errno)))).",
-                         passed: false)]
+            let failure = Step(title: "Loopback listener",
+                               detail: "Could not open a listening socket (\(String(cString: strerror(errno)))).",
+                               passed: false)
+            report(failure)
+            return [failure]
         }
         defer { listener.close() }
 
         var steps: [Step] = []
-        steps.append(bsdConnect(family: AF_INET, label: "BSD socket → 127.0.0.1", port: listener.port4))
+        func record(_ step: Step) {
+            steps.append(step)
+            report(step)
+        }
+        record(bsdConnect(family: AF_INET, label: "BSD socket → 127.0.0.1", port: listener.port4))
         if listener.port6 != 0 {
-            steps.append(bsdConnect(family: AF_INET6, label: "BSD socket → ::1", port: listener.port6))
+            record(bsdConnect(family: AF_INET6, label: "BSD socket → ::1", port: listener.port6))
         } else {
-            steps.append(Step(title: "BSD socket → ::1",
-                              detail: "No IPv6 listener could be opened here.",
-                              passed: false))
+            record(Step(title: "BSD socket → ::1",
+                        detail: "No IPv6 listener could be opened here.",
+                        passed: false))
         }
 
-        steps.append(await networkConnect(host: "127.0.0.1", port: listener.port4,
-                                          label: "Network.framework → 127.0.0.1"))
+        record(await networkConnect(host: "127.0.0.1", port: listener.port4,
+                                    label: "Network.framework → 127.0.0.1"))
         if listener.port6 != 0 {
-            steps.append(await networkConnect(host: "::1", port: listener.port6,
-                                              label: "Network.framework → ::1"))
+            record(await networkConnect(host: "::1", port: listener.port6,
+                                        label: "Network.framework → ::1"))
         }
 
         if !hostname.isEmpty {
             let addresses = resolve(hostname)
-            steps.append(Step(title: "Resolve \(hostname)",
-                              detail: addresses.isEmpty ? "No addresses." : addresses.joined(separator: ", "),
-                              passed: !addresses.isEmpty))
-            steps.append(await networkConnect(host: hostname, port: listener.port4,
-                                              label: "Network.framework → \(hostname)"))
+            record(Step(title: "Resolve \(hostname)",
+                        detail: addresses.isEmpty ? "No addresses." : addresses.joined(separator: ", "),
+                        passed: !addresses.isEmpty))
+            record(await networkConnect(host: hostname, port: listener.port4,
+                                        label: "Network.framework → \(hostname)"))
         }
         return steps
     }

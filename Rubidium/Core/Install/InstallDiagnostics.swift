@@ -61,15 +61,21 @@ final class InstallDiagnostics: ObservableObject {
         // Off the main actor: it opens sockets and waits on them, and nothing
         // here may be able to freeze the screen it reports on.
         let probeHost = tls.hostname
-        let steps = await Task.detached { await LoopbackProbe.run(hostname: probeHost) }.value
-        for step in steps {
-            append(DiagnosticCheck(
-                title: step.title,
-                outcome: step.passed
-                    ? .passed(detail: step.detail)
-                    : .failed(detail: step.detail,
-                              advice: "Loopback-based installs need this to connect.")))
-        }
+        _ = await Task.detached {
+            await LoopbackProbe.run(hostname: probeHost) { step in
+                // Each step is shown the moment it finishes, in order.
+                DispatchQueue.main.async { [weak self] in
+                    self?.append(DiagnosticCheck(
+                        title: step.title,
+                        outcome: step.passed
+                            ? .passed(detail: step.detail)
+                            : .failed(detail: step.detail,
+                                      advice: "Loopback-based installs need this to connect.")))
+                }
+            }
+        }.value
+        // Let the last queued step land before the rest of the run adds its own.
+        await MainActor.run {}
 
         // 1. Certificate present and loadable.
         let identity: TLSIdentity
