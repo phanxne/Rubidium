@@ -64,6 +64,8 @@ final class TrustFailureClassificationTests: XCTestCase {
 
     func testACertificateRejectionIsATrustFailure() {
         XCTAssertTrue(TLSTrustProbe.isTrustFailure(NWError.tls(-9807)))
+        // errSSLXCertChainInvalid: what a phone reports for a root nobody has trusted.
+        XCTAssertTrue(TLSTrustProbe.isTrustFailure(NWError.tls(-9813)))
     }
 
     /// The exact error seen on a device, which was reported as an untrusted
@@ -172,5 +174,28 @@ final class AccentReadabilityTests: XCTestCase {
         XCTAssertEqual(contrastRatio(readable, against: 1.0),
                        contrastRatio(navy, against: 1.0),
                        accuracy: 0.01)
+    }
+
+    /// A real server with a certificate the system does not trust must be reported as
+    /// untrusted - not as "could not connect" - however the framework delivers it.
+    func testAnUntrustedCertificateIsReportedAsATrustFailure() async throws {
+        let server = LocalHTTPSServer(ports: .anyAvailable)
+        defer { server.stop() }
+        let root = try LocalCA.makeRoot()
+        let leaf = try LocalCA.issueLeaf(from: root)
+        let p12 = try LocalCA.makePKCS12(leaf: leaf, root: root, password: "pw")
+        var items: CFArray?
+        XCTAssertEqual(SecPKCS12Import(p12 as CFData, [kSecImportExportPassphrase as String: "pw"] as CFDictionary, &items), errSecSuccess)
+        let identity = try XCTUnwrap(((items as? [[String: Any]])?.first?[kSecImportItemIdentity as String]))
+        let secIdentity = identity as! SecIdentity // swiftlint:disable:this force_cast
+        let tlsIdentity = TLSIdentity(secIdentity: secIdentity, certificateChain: [], commonName: "localhost")
+        let port = try await server.start(identity: tlsIdentity,
+                                          payload: ServedPayload(manifest: Data(), ipaURL: URL(fileURLWithPath: "/dev/null"), ipaName: "n.ipa"))
+
+        let started = Date()
+        let result = await TLSTrustProbe.verify(hostname: "localhost", port: port)
+        guard case .failure(let error) = result else { return XCTFail("an untrusted root was accepted") }
+        XCTAssertTrue(TLSTrustProbe.isTrustFailure(error), "reported as \(error)")
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5, "a refused certificate must not wait out a timeout")
     }
 }

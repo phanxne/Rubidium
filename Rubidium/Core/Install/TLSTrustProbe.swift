@@ -112,6 +112,13 @@ enum TLSTrustProbe {
                     state.finish(.success(()))
                 case .failed(let error):
                     state.finish(.failure(error))
+                case .waiting(let error) where TLSTrustProbe.isTrustFailure(error):
+                    // A refused certificate arrives here too, not as `.failed`, and it
+                    // is the opposite of the case below: nothing about the network is
+                    // pending, the handshake got an answer and the answer was no. It
+                    // never fixes itself, so waiting out the timeout for it would only
+                    // report "could not connect" about a connection that was made.
+                    state.finish(.failure(error))
                 case .waiting(let error):
                     // Not a failure. `.waiting` is the connection saying it has
                     // no usable path *yet* and is retrying by itself, and iOS
