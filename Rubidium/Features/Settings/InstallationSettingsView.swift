@@ -54,6 +54,10 @@ struct InstallationSettingsView: View {
             await provisionIfNeeded()
             await tls.verifyTrust()
         }
+        // The check answers for the host an install would use, which these two
+        // choices change - so what it says has to be asked again when they do.
+        .onChange(of: usesLoopback) { _ in Task { await tls.verifyTrust() } }
+        .onChange(of: methodRaw) { _ in Task { await tls.verifyTrust() } }
     }
 
     // MARK: Sections
