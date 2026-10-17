@@ -285,3 +285,14 @@ final class NeverStartedMessageTests: XCTestCase {
     }
 }
 
+
+/// Without this key iOS cannot ask for Local Network access, and connections to
+/// this device's own network address are refused with "No route to host".
+final class LocalNetworkDeclarationTests: XCTestCase {
+
+    func testTheAppDeclaresWhyItUsesTheLocalNetwork() throws {
+        let info = try XCTUnwrap(Bundle(for: InstallCoordinator.self).infoDictionary)
+        let reason = info["NSLocalNetworkUsageDescription"] as? String
+        XCTAssertFalse(reason?.isEmpty ?? true)
+    }
+}

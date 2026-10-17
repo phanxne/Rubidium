@@ -26,6 +26,12 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Installing an app serves it from this device, and the system installer then connects back to it over the local network. Nothing leaves your network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_rubidium._tcp</string>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Two of the radioactive features listen: one measures how loudly you shout, the other checks you said something nice. Audio is measured on the device and thrown away - nothing is recorded and nothing is uploaded.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
