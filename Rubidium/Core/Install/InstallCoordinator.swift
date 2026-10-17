@@ -65,6 +65,10 @@ final class InstallJob: ObservableObject, Identifiable {
     @Published private(set) var logLines: [String] = []
     /// Seconds the server will stay up for the system to finish downloading.
     @Published private(set) var serverGraceRemaining: Int = 0
+    /// Where this device is serving the install from, when it is, so the
+    /// person can open it in Safari and see whether anything on the phone
+    /// can reach it.
+    @Published fileprivate(set) var servedURL: URL?
 
     init(displayName: String) {
         self.displayName = displayName
@@ -743,6 +747,7 @@ final class InstallCoordinator: ObservableObject {
 
             server.updatePayload(endpoints.payload(serving: ipa, manifest: manifest))
             job.log("Serving \(manifestURL.absoluteString)")
+            job.servedURL = manifestURL
             return Handoff(url: installURL, inSafari: false)
 
         case .semiLocal:

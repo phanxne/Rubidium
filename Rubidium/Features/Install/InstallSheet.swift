@@ -126,6 +126,13 @@ struct InstallSheet: View {
                         installer.extendGracePeriod(for: job)
                     }
                     .font(.caption.weight(.medium))
+
+                    if let url = job.servedURL {
+                        Button("Open the served address in Safari") {
+                            UIApplication.shared.open(url)
+                        }
+                        .font(.caption.weight(.medium))
+                    }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
