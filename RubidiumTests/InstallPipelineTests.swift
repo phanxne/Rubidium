@@ -259,8 +259,15 @@ final class SemiLocalInstallTests: XCTestCase {
 @MainActor
 final class NeverStartedMessageTests: XCTestCase {
 
-    func testFullyLocalPointsAtLoopbackAndSemiLocal() {
+    func testFullyLocalOnTheNetworkAddressDoesNotBlameLoopback() {
         let message = InstallCoordinator.neverStartedMessage(method: .fullyLocal, usesLoopback: false)
+        XCTAssertFalse(message.contains("127.0.0.1"))
+        XCTAssertTrue(message.contains("network address"))
+        XCTAssertTrue(message.contains("Semi Local"))
+    }
+
+    func testFullyLocalPointsAtLoopbackAndSemiLocal() {
+        let message = InstallCoordinator.neverStartedMessage(method: .fullyLocal, usesLoopback: true)
         XCTAssertTrue(message.contains("127.0.0.1"))
         XCTAssertTrue(message.contains("Semi Local"))
         XCTAssertFalse(message.contains("certificate"), "this is not a certificate problem")

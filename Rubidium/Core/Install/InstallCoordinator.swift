@@ -868,11 +868,16 @@ final class InstallCoordinator: ObservableObject {
     static func neverStartedMessage(method: InstallMethod, usesLoopback: Bool) -> String {
         let base = "iOS never asked for the install, so it did not start."
         switch (method, usesLoopback) {
-        case (.fullyLocal, _):
+        case (.fullyLocal, true):
             return base + " Fully Local reaches this app through 127.0.0.1, which some phones "
                  + "cannot do - a VPN, a content blocker or a private DNS profile is the usual "
                  + "reason. If Semi Local installs on this phone, that is what this is: switch "
                  + "Install Method in Settings › Installation."
+        case (.fullyLocal, false):
+            return base + " The system installer could not open a connection to this phone's own "
+                 + "network address either - a VPN, a content blocker or a private DNS profile "
+                 + "on this phone is the usual reason. Try with it switched off, or use Semi Local "
+                 + "in Settings › Installation."
         case (.semiLocal, true):
             return base + " \"Use 127.0.0.1\" is on, and this phone may not be able to reach "
                  + "itself that way. Turn it off in Settings › Installation so the app is "
