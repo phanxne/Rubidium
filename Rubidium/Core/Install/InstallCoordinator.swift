@@ -912,6 +912,7 @@ final class InstallCoordinator: ObservableObject {
             // Positive evidence of a non-install, so the row goes rather than
             // sitting in the Installed list as something that is on the device.
             if let record { record.store.withdraw(id: record.id) }
+            Self.logLoopbackCheck(to: job)
             return
         }
 
@@ -927,6 +928,20 @@ final class InstallCoordinator: ObservableObject {
         // confirmed, or confirmed too late. The row stays, unconfirmed - iOS
         // may yet have taken it, and this app cannot see the home screen.
         job?.set(fraction: 1, detail: "The install prompt was not confirmed in time.")
+    }
+
+    /// Appends what this device can and cannot reach of itself, so a failed
+    /// install says why without a trip to a screen that may be out of reach.
+    private static func logLoopbackCheck(to job: InstallJob?) {
+        Task.detached {
+            let steps = await LoopbackProbe.run(hostname: LocalCA.hostname)
+            await MainActor.run {
+                job?.log("Loopback check:")
+                for step in steps {
+                    job?.log("  \(step.passed ? "ok" : "FAILED") - \(step.title): \(step.detail)")
+                }
+            }
+        }
     }
 
     /// Lines for the job log describing every connection the server saw.
