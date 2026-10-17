@@ -154,6 +154,16 @@ final class LocalHTTPSServer {
         /// Loads of the Semi Local install page.
         var pageRequests = 0
         var payloadRequests = 0
+        /// Connections that reached the listener at all, and how many of those
+        /// finished the TLS handshake. Between "iOS never connected" and "iOS
+        /// connected and walked away from the certificate" is the whole
+        /// difference between two unrelated faults, and until these existed the
+        /// server could not say which it was.
+        var connectionsAccepted = 0
+        var handshakesCompleted = 0
+        /// Where connections came from, and the errors they ended with.
+        var peers: [String] = []
+        var connectionFailures: [String] = []
         var bytesSent: Int64 = 0
         /// A response that reached the end of the IPA has been sent in full.
         var payloadCompleted = false
@@ -364,9 +374,22 @@ final class LocalHTTPSServer {
         connections[key] = connection
         lock.unlock()
 
+        note {
+            $0.connectionsAccepted += 1
+            let peer = "\(connection.endpoint)"
+            if !$0.peers.contains(peer) && $0.peers.count < 6 { $0.peers.append(peer) }
+        }
+
         connection.stateUpdateHandler = { [weak self] state in
             switch state {
-            case .failed, .cancelled:
+            case .ready:
+                self?.note { $0.handshakesCompleted += 1 }
+            case .failed(let error):
+                self?.note { if $0.connectionFailures.count < 6 { $0.connectionFailures.append("\(error)") } }
+                self?.forget(connection)
+            case .waiting(let error):
+                self?.note { if $0.connectionFailures.count < 6 { $0.connectionFailures.append("waiting: \(error)") } }
+            case .cancelled:
                 self?.forget(connection)
             default:
                 break

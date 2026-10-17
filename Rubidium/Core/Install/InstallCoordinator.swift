@@ -899,6 +899,9 @@ final class InstallCoordinator: ObservableObject {
         guard delivery.started else {
             let message = Self.neverStartedMessage(method: InstallMethod.current,
                                                    usesLoopback: InstallMethod.usesLoopback)
+            // What the server itself saw, since "iOS never asked" covers two
+            // different things: it never connected, or it connected and left.
+            for line in Self.connectionEvidence(delivery) { job?.log(line) }
             job?.log(message)
             job?.set(stage: .failed(message))
             // Positive evidence of a non-install, so the row goes rather than
@@ -919,6 +922,21 @@ final class InstallCoordinator: ObservableObject {
         // confirmed, or confirmed too late. The row stays, unconfirmed - iOS
         // may yet have taken it, and this app cannot see the home screen.
         job?.set(fraction: 1, detail: "The install prompt was not confirmed in time.")
+    }
+
+    /// Lines for the job log describing every connection the server saw.
+    static func connectionEvidence(_ delivery: LocalHTTPSServer.Delivery) -> [String] {
+        guard delivery.connectionsAccepted > 0 else {
+            return ["No connection reached the local server: iOS never opened one."]
+        }
+        var lines = ["\(delivery.connectionsAccepted) connection(s) reached the local server"
+                   + (delivery.peers.isEmpty ? "" : " from \(delivery.peers.joined(separator: ", "))")
+                   + "; \(delivery.handshakesCompleted) completed the TLS handshake."]
+        if delivery.handshakesCompleted == 0 {
+            lines.append("iOS connected but ended the handshake - it did not accept the certificate.")
+        }
+        for failure in delivery.connectionFailures { lines.append("Connection ended: \(failure)") }
+        return lines
     }
 
     func stopServing() {
