@@ -69,39 +69,68 @@ enum LocalAddress {
     /// whose loopback does not answer (error 50, "Network is down") it is the
     /// device's own network address instead: still entirely on the device, still
     /// without any outside server, but needing a Wi-Fi or cellular address to exist.
-    static func fullyLocalHost(loopbackOnly: Bool = InstallMethod.usesLoopback) -> String {
+    static func fullyLocalHost(loopbackOnly: Bool = InstallMethod.usesLoopback,
+                               note: (String) -> Void = { _ in }) -> String {
         guard !loopbackOnly else { return LocalCA.hostname }
-        return deviceLocalName() ?? networkAddress() ?? LocalCA.hostname
+        return deviceLocalName(note: note) ?? networkAddress() ?? LocalCA.hostname
     }
 
-    /// This device's own `.local` name, when it resolves to the device's own
-    /// network address.
+    /// Names this device might answer to, most likely first.
+    static func deviceNameCandidates() -> [String] {
+        var names: [String] = [ProcessInfo.processInfo.hostName]
+        var buffer = [CChar](repeating: 0, count: 256)
+        if gethostname(&buffer, buffer.count) == 0 {
+            let host = String(cString: buffer)
+            names.append(host.hasSuffix(".local") ? host : host + ".local")
+        }
+        var seen = Set<String>()
+        return names.filter { name in
+            name.hasSuffix(".local") && name != "localhost" && name.count > ".local".count
+                && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == ".") }
+                && seen.insert(name).inserted
+        }
+    }
+
+    /// A `.local` name of this device that resolves to the device's own network
+    /// address, with every name tried reported through `note`.
     ///
-    /// The system installer refuses to connect to a bare address even when the
-    /// phone itself reaches it (Safari loads the same URL), so Fully Local
-    /// prefers a name. Only one that demonstrably resolves here is used.
-    static func deviceLocalName() -> String? {
-        let name = ProcessInfo.processInfo.hostName
-        guard name.hasSuffix(".local"), name != "localhost",
-              name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == ".") }),
-              let address = networkAddress() else { return nil }
-
-        var hints = addrinfo(ai_flags: 0, ai_family: AF_INET, ai_socktype: SOCK_STREAM,
-                             ai_protocol: 0, ai_addrlen: 0, ai_canonname: nil,
-                             ai_addr: nil, ai_next: nil)
-        var result: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(name, nil, &hints, &result) == 0, let first = result else { return nil }
-        defer { freeaddrinfo(result) }
-
-        var cursor: UnsafeMutablePointer<addrinfo>? = first
-        while let entry = cursor?.pointee {
-            defer { cursor = entry.ai_next }
-            guard let sockaddr = entry.ai_addr else { continue }
-            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            if getnameinfo(sockaddr, entry.ai_addrlen, &host, socklen_t(host.count),
-                           nil, 0, NI_NUMERICHOST) == 0, String(cString: host) == address {
+    /// The system installer refuses a bare address even when the phone itself
+    /// reaches it (Safari loads the same URL), so Fully Local prefers a name.
+    /// Only one that demonstrably resolves here is used.
+    static func deviceLocalName(note: (String) -> Void = { _ in }) -> String? {
+        guard let address = networkAddress() else { note("Device name: no network address"); return nil }
+        let candidates = deviceNameCandidates()
+        if candidates.isEmpty {
+            note("Device name: none usable (hostName=\(ProcessInfo.processInfo.hostName))")
+            return nil
+        }
+        for name in candidates {
+            var hints = addrinfo(ai_flags: 0, ai_family: AF_INET, ai_socktype: SOCK_STREAM,
+                                 ai_protocol: 0, ai_addrlen: 0, ai_canonname: nil,
+                                 ai_addr: nil, ai_next: nil)
+            var result: UnsafeMutablePointer<addrinfo>?
+            let status = getaddrinfo(name, nil, &hints, &result)
+            guard status == 0, let first = result else {
+                note("Device name \(name): does not resolve (\(String(cString: gai_strerror(status))))")
+                continue
+            }
+            defer { freeaddrinfo(result) }
+            var cursor: UnsafeMutablePointer<addrinfo>? = first
+            var seenAddresses: [String] = []
+            while let entry = cursor?.pointee {
+                defer { cursor = entry.ai_next }
+                guard let sockaddr = entry.ai_addr else { continue }
+                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(sockaddr, entry.ai_addrlen, &host, socklen_t(host.count),
+                               nil, 0, NI_NUMERICHOST) == 0 {
+                    seenAddresses.append(String(cString: host))
+                }
+            }
+            if seenAddresses.contains(address) {
+                note("Device name \(name): resolves to this device (\(address))")
                 return name
             }
+            note("Device name \(name): resolves to \(seenAddresses.joined(separator: ", ")), not \(address)")
         }
         return nil
     }

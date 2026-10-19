@@ -719,7 +719,7 @@ final class InstallCoordinator: ObservableObject {
                               job: InstallJob) async throws -> Handoff {
         switch InstallMethod.current {
         case .fullyLocal:
-            let host = LocalAddress.fullyLocalHost()
+            let host = LocalAddress.fullyLocalHost(note: { job.log($0) })
             let identity = try tls.loadIdentity(forHost: host)
             let endpoints = InstallEndpoints(hostname: host)
 
