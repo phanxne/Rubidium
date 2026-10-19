@@ -71,7 +71,39 @@ enum LocalAddress {
     /// without any outside server, but needing a Wi-Fi or cellular address to exist.
     static func fullyLocalHost(loopbackOnly: Bool = InstallMethod.usesLoopback) -> String {
         guard !loopbackOnly else { return LocalCA.hostname }
-        return networkAddress() ?? LocalCA.hostname
+        return deviceLocalName() ?? networkAddress() ?? LocalCA.hostname
+    }
+
+    /// This device's own `.local` name, when it resolves to the device's own
+    /// network address.
+    ///
+    /// The system installer refuses to connect to a bare address even when the
+    /// phone itself reaches it (Safari loads the same URL), so Fully Local
+    /// prefers a name. Only one that demonstrably resolves here is used.
+    static func deviceLocalName() -> String? {
+        let name = ProcessInfo.processInfo.hostName
+        guard name.hasSuffix(".local"), name != "localhost",
+              name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == ".") }),
+              let address = networkAddress() else { return nil }
+
+        var hints = addrinfo(ai_flags: 0, ai_family: AF_INET, ai_socktype: SOCK_STREAM,
+                             ai_protocol: 0, ai_addrlen: 0, ai_canonname: nil,
+                             ai_addr: nil, ai_next: nil)
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(name, nil, &hints, &result) == 0, let first = result else { return nil }
+        defer { freeaddrinfo(result) }
+
+        var cursor: UnsafeMutablePointer<addrinfo>? = first
+        while let entry = cursor?.pointee {
+            defer { cursor = entry.ai_next }
+            guard let sockaddr = entry.ai_addr else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(sockaddr, entry.ai_addrlen, &host, socklen_t(host.count),
+                           nil, 0, NI_NUMERICHOST) == 0, String(cString: host) == address {
+                return name
+            }
+        }
+        return nil
     }
 
     static func networkAddress() -> String? {

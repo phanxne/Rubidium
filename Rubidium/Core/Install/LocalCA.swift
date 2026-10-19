@@ -76,11 +76,12 @@ enum LocalCA {
 
     /// A server certificate under `root`. It always names `localhost` and the two
     /// loopback addresses; `addresses` adds IP addresses - this device's own
-    /// network address, for the phones whose loopback does not answer.
+    /// network address, for the phones whose loopback does not answer. A name
+    /// in `addresses` that is not an IP address is added as a DNS name.
     static func issueLeaf(from root: Root, addresses: [String] = []) throws -> Leaf {
         var certificate: UnsafeMutablePointer<CChar>?
         var key: UnsafeMutablePointer<CChar>?
-        let extra = addresses.map { "IP:\($0)" }.joined(separator: ",")
+        let extra = addresses.map { (isIPAddress($0) ? "IP:" : "DNS:") + $0 }.joined(separator: ",")
         let status = rubidium_local_ca_issue_server(root.certificatePEM, root.keyPEM,
                                                     extra.isEmpty ? nil : extra,
                                                     leafValidDays, &certificate, &key)
@@ -92,6 +93,11 @@ enum LocalCA {
         return Leaf(certificatePEM: leafPEM,
                     keyPEM: String(cString: key),
                     notAfter: Date(timeIntervalSinceNow: TimeInterval(leafValidDays) * 86_400))
+    }
+
+    static func isIPAddress(_ text: String) -> Bool {
+        var v4 = in_addr(), v6 = in6_addr()
+        return inet_pton(AF_INET, text, &v4) == 1 || inet_pton(AF_INET6, text, &v6) == 1
     }
 
     /// The leaf, its key and the root as a PKCS#12, the only form SecPKCS12Import

@@ -173,4 +173,21 @@ final class LocalCATests: XCTestCase {
         let other = LocalAddress.fullyLocalHost(loopbackOnly: false)
         XCTAssertFalse(other.isEmpty)
     }
+
+    // MARK: A certificate that names the device
+
+    func testALeafCanNameTheDeviceByName() throws {
+        let root = try LocalCA.makeRoot()
+        let leaf = try certificate(try LocalCA.issueLeaf(from: root, addresses: ["my-iphone.local", "192.168.1.5"]).certificatePEM)
+        let anchor = try certificate(root.certificatePEM)
+        XCTAssertTrue(evaluate(leaf: leaf, anchor: anchor, host: "my-iphone.local"))
+        XCTAssertTrue(evaluate(leaf: leaf, anchor: anchor, host: "192.168.1.5"))
+        XCTAssertFalse(evaluate(leaf: leaf, anchor: anchor, host: "other.local"))
+    }
+
+    func testAddressesAreToldApartFromNames() {
+        XCTAssertTrue(LocalCA.isIPAddress("192.168.18.20"))
+        XCTAssertTrue(LocalCA.isIPAddress("::1"))
+        XCTAssertFalse(LocalCA.isIPAddress("my-iphone.local"))
+    }
 }
