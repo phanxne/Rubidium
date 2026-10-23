@@ -58,6 +58,15 @@ enum LoopbackProbe {
                         passed: false))
         }
 
+        // The same listener and the same connect code as the first step, aimed at
+        // this device's own network address instead. If this connects and
+        // 127.0.0.1 does not, the listener and the code are fine and it is the
+        // loopback route that is missing.
+        if let own = LocalAddress.networkAddress() {
+            record(bsdConnect(family: AF_INET, label: "BSD socket → \(own) (own network address)",
+                              port: listener.port4, ipv4: own))
+        }
+
         record(await networkConnect(host: "127.0.0.1", port: listener.port4,
                                     label: "Network.framework → 127.0.0.1"))
         if listener.port6 != 0 {
@@ -82,7 +91,8 @@ enum LoopbackProbe {
     /// finish. A blocking connect to an address that swallows packets waits out
     /// TCP's own timeout, which is minutes - and "it never answered" is exactly
     /// the finding this exists to report.
-    private static func bsdConnect(family: Int32, label: String, port: UInt16) -> Step {
+    private static func bsdConnect(family: Int32, label: String, port: UInt16,
+                                   ipv4: String = "127.0.0.1") -> Step {
         let descriptor = socket(family, SOCK_STREAM, 0)
         guard descriptor >= 0 else {
             return Step(title: label, detail: "socket(): \(String(cString: strerror(errno)))", passed: false)
@@ -96,7 +106,11 @@ enum LoopbackProbe {
             address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
             address.sin_family = sa_family_t(AF_INET)
             address.sin_port = port.bigEndian
-            address.sin_addr = in_addr(s_addr: UInt32(0x7F000001).bigEndian)
+            var target = in_addr()
+            guard inet_pton(AF_INET, ipv4, &target) == 1 else {
+                return Step(title: label, detail: "\(ipv4) is not an IPv4 address.", passed: false)
+            }
+            address.sin_addr = target
             result = withUnsafePointer(to: &address) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                     Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size))

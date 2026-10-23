@@ -748,6 +748,7 @@ final class InstallCoordinator: ObservableObject {
             server.updatePayload(endpoints.payload(serving: ipa, manifest: manifest))
             job.log("Serving \(manifestURL.absoluteString)")
             job.servedURL = manifestURL
+            Self.logLoopbackCheck(to: job)
             return Handoff(url: installURL, inSafari: false)
 
         case .semiLocal:
@@ -917,7 +918,6 @@ final class InstallCoordinator: ObservableObject {
             // Positive evidence of a non-install, so the row goes rather than
             // sitting in the Installed list as something that is on the device.
             if let record { record.store.withdraw(id: record.id) }
-            Self.logLoopbackCheck(to: job)
             return
         }
 
