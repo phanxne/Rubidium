@@ -168,10 +168,13 @@ final class LocalCATests: XCTestCase {
         }
     }
 
-    func testFullyLocalUsesLocalhostWhenAskedAndAnAddressOtherwise() {
-        XCTAssertEqual(LocalAddress.fullyLocalHost(loopbackOnly: true), "localhost")
-        let other = LocalAddress.fullyLocalHost(loopbackOnly: false)
-        XCTAssertFalse(other.isEmpty)
+    func testFullyLocalChoosesAHostWithoutBlockingAndKeepsTheAnswer() async {
+        let started = Date()
+        let first = await LocalAddress.chooseFullyLocalHost()
+        XCTAssertFalse(first.host.isEmpty)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3, "the name lookup is time-boxed")
+        let second = await LocalAddress.chooseFullyLocalHost()
+        XCTAssertEqual(first.host, second.host)
     }
 
     // MARK: A certificate that names the device

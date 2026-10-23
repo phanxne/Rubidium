@@ -148,10 +148,10 @@ final class TLSIdentityStore: ObservableObject {
 
         // The host an install would actually use, so this answers for that and not
         // for a name the phone may not be able to reach.
-        let host = LocalAddress.fullyLocalHost()
+        let host = await LocalAddress.chooseFullyLocalHost().host
         let identity: TLSIdentity
         do {
-            identity = try loadIdentity(forHost: host)
+            identity = try await self.identity(forHost: host)
         } catch {
             trustState = .untrusted(error.localizedDescription)
             return
@@ -318,15 +318,32 @@ final class TLSIdentityStore: ObservableObject {
             return try loadIdentity()
         }
         let root = try loadOrCreateRoot()
+        return try Self.makeLeafIdentity(root: root, host: host)
+    }
+
+    /// The same, with the key generation and PKCS#12 work done off the main
+    /// actor: together they cost a noticeable fraction of a second on an older
+    /// phone, and the callers are all on screen.
+    func identity(forHost host: String) async throws -> TLSIdentity {
+        if host == LocalCA.hostname || host == "127.0.0.1" || host == "::1" {
+            return try loadIdentity()
+        }
+        let root = try loadOrCreateRoot()
+        return try await Task.detached(priority: .userInitiated) {
+            try Self.makeLeafIdentity(root: root, host: host)
+        }.value
+    }
+
+    private nonisolated static func makeLeafIdentity(root: LocalCA.Root, host: String) throws -> TLSIdentity {
         let leaf = try LocalCA.issueLeaf(from: root, addresses: [host])
         let password = UUID().uuidString
         let p12 = try LocalCA.makePKCS12(leaf: leaf, root: root, password: password)
-        return try Self.parse(data: p12, password: password)
+        return try parse(data: p12, password: password)
     }
 
     // MARK: Parsing
 
-    private static func parse(data: Data, password: String) throws -> TLSIdentity {
+    private nonisolated static func parse(data: Data, password: String) throws -> TLSIdentity {
         let options: [String: Any] = [kSecImportExportPassphrase as String: password]
 
         var rawItems: CFArray?

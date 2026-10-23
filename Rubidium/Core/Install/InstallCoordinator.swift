@@ -719,8 +719,10 @@ final class InstallCoordinator: ObservableObject {
                               job: InstallJob) async throws -> Handoff {
         switch InstallMethod.current {
         case .fullyLocal:
-            let host = LocalAddress.fullyLocalHost(note: { job.log($0) })
-            let identity = try tls.loadIdentity(forHost: host)
+            let choice = await LocalAddress.chooseFullyLocalHost()
+            for note in choice.notes { job.log(note) }
+            let host = choice.host
+            let identity = try await tls.identity(forHost: host)
             let endpoints = InstallEndpoints(hostname: host)
 
             // Start with a placeholder manifest to learn the port, then fill in
@@ -748,7 +750,6 @@ final class InstallCoordinator: ObservableObject {
             server.updatePayload(endpoints.payload(serving: ipa, manifest: manifest))
             job.log("Serving \(manifestURL.absoluteString)")
             job.servedURL = manifestURL
-            Self.logLoopbackCheck(to: job)
             return Handoff(url: installURL, inSafari: false)
 
         case .semiLocal:
@@ -908,8 +909,11 @@ final class InstallCoordinator: ObservableObject {
         pendingRecord = nil
 
         guard delivery.started else {
-            let message = Self.neverStartedMessage(method: InstallMethod.current,
-                                                   usesLoopback: InstallMethod.usesLoopback)
+            // Fully Local ignores the 127.0.0.1 preference, so it must not be
+            // blamed for it either.
+            let message = Self.neverStartedMessage(
+                method: InstallMethod.current,
+                usesLoopback: InstallMethod.current == .semiLocal && InstallMethod.usesLoopback)
             // What the server itself saw, since "iOS never asked" covers two
             // different things: it never connected, or it connected and left.
             for line in Self.connectionEvidence(delivery) { job?.log(line) }
@@ -918,6 +922,7 @@ final class InstallCoordinator: ObservableObject {
             // Positive evidence of a non-install, so the row goes rather than
             // sitting in the Installed list as something that is on the device.
             if let record { record.store.withdraw(id: record.id) }
+            Self.logLoopbackCheck(to: job)
             return
         }
 

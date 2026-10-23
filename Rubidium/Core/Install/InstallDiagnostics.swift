@@ -78,9 +78,10 @@ final class InstallDiagnostics: ObservableObject {
         await MainActor.run {}
 
         // 1. Certificate present and loadable.
+        let hostname = await LocalAddress.chooseFullyLocalHost().host
         let identity: TLSIdentity
         do {
-            identity = try tls.loadIdentity(forHost: LocalAddress.fullyLocalHost())
+            identity = try await tls.identity(forHost: hostname)
             append(DiagnosticCheck(title: "TLS certificate",
                                    outcome: .passed(detail: identity.commonName)))
         } catch {
@@ -95,7 +96,6 @@ final class InstallDiagnostics: ObservableObject {
         }
 
         // 2. Hostname configured.
-        let hostname = LocalAddress.fullyLocalHost()
         guard !hostname.isEmpty else {
             append(DiagnosticCheck(
                 title: "Hostname",

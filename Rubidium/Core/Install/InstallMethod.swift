@@ -63,17 +63,75 @@ enum LocalAddress {
         return networkAddress() ?? "127.0.0.1"
     }
 
+    /// The host Fully Local is served from, and what was learned choosing it.
+    struct HostChoice: Sendable {
+        let host: String
+        let notes: [String]
+    }
+
     /// The host Fully Local is served from, and the one its certificate must name.
     ///
-    /// `localhost` where loopback works, which needs no network at all. On a phone
-    /// whose loopback does not answer (error 50, "Network is down") it is the
-    /// device's own network address instead: still entirely on the device, still
-    /// without any outside server, but needing a Wi-Fi or cellular address to exist.
-    static func fullyLocalHost(loopbackOnly: Bool = InstallMethod.usesLoopback,
-                               note: (String) -> Void = { _ in }) -> String {
-        guard !loopbackOnly else { return LocalCA.hostname }
-        return deviceLocalName(note: note) ?? networkAddress() ?? LocalCA.hostname
+    /// This device's own `.local` name where one resolves to this device, because
+    /// the system installer refuses a bare address; failing that its network
+    /// address; and `localhost` only when there is no network at all.
+    ///
+    /// Asynchronous on purpose. Resolving a `.local` name goes through mDNS and
+    /// can take seconds, and every caller of this is on the main actor - so the
+    /// lookup runs elsewhere, is given two seconds, and its answer is kept for a
+    /// minute so that opening a screen does not repeat it.
+    static func chooseFullyLocalHost() async -> HostChoice {
+        guard let address = networkAddress() else {
+            return HostChoice(host: LocalCA.hostname,
+                              notes: ["No network address; serving from localhost."])
+        }
+        if let cached = nameCache.value(for: address) { return cached }
+
+        let choice: HostChoice = await withCheckedContinuation { continuation in
+            let once = Once()
+            DispatchQueue.global(qos: .userInitiated).async {
+                let found = resolveDeviceName(address: address)
+                once.run { continuation.resume(returning: found) }
+            }
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 2) {
+                once.run {
+                    continuation.resume(returning: HostChoice(
+                        host: address,
+                        notes: ["Device name lookup took over 2 s; using the address."]))
+                }
+            }
+        }
+        if choice.host != address { nameCache.store(choice, for: address) }
+        return choice
     }
+
+    /// Runs a closure once, however many times it is offered.
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func run(_ body: () -> Void) {
+            lock.lock()
+            let first = !done
+            done = true
+            lock.unlock()
+            if first { body() }
+        }
+    }
+
+    private final class NameCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entry: (address: String, choice: HostChoice, at: Date)?
+        func value(for address: String) -> HostChoice? {
+            lock.lock(); defer { lock.unlock() }
+            guard let entry, entry.address == address,
+                  Date().timeIntervalSince(entry.at) < 60 else { return nil }
+            return entry.choice
+        }
+        func store(_ choice: HostChoice, for address: String) {
+            lock.lock(); defer { lock.unlock() }
+            entry = (address, choice, Date())
+        }
+    }
+    private static let nameCache = NameCache()
 
     /// Names this device might answer to, most likely first.
     static func deviceNameCandidates() -> [String] {
@@ -91,18 +149,13 @@ enum LocalAddress {
         }
     }
 
-    /// A `.local` name of this device that resolves to the device's own network
-    /// address, with every name tried reported through `note`.
-    ///
-    /// The system installer refuses a bare address even when the phone itself
-    /// reaches it (Safari loads the same URL), so Fully Local prefers a name.
-    /// Only one that demonstrably resolves here is used.
-    static func deviceLocalName(note: (String) -> Void = { _ in }) -> String? {
-        guard let address = networkAddress() else { note("Device name: no network address"); return nil }
+    /// A `.local` name of this device that resolves to `address`, else `address`.
+    /// Blocking: call it off the main thread.
+    static func resolveDeviceName(address: String) -> HostChoice {
+        var notes: [String] = []
         let candidates = deviceNameCandidates()
         if candidates.isEmpty {
-            note("Device name: none usable (hostName=\(ProcessInfo.processInfo.hostName))")
-            return nil
+            notes.append("Device name: none usable (hostName=\(ProcessInfo.processInfo.hostName))")
         }
         for name in candidates {
             var hints = addrinfo(ai_flags: 0, ai_family: AF_INET, ai_socktype: SOCK_STREAM,
@@ -111,7 +164,7 @@ enum LocalAddress {
             var result: UnsafeMutablePointer<addrinfo>?
             let status = getaddrinfo(name, nil, &hints, &result)
             guard status == 0, let first = result else {
-                note("Device name \(name): does not resolve (\(String(cString: gai_strerror(status))))")
+                notes.append("Device name \(name): does not resolve (\(String(cString: gai_strerror(status))))")
                 continue
             }
             defer { freeaddrinfo(result) }
@@ -127,12 +180,12 @@ enum LocalAddress {
                 }
             }
             if seenAddresses.contains(address) {
-                note("Device name \(name): resolves to this device (\(address))")
-                return name
+                notes.append("Device name \(name): resolves to this device (\(address))")
+                return HostChoice(host: name, notes: notes)
             }
-            note("Device name \(name): resolves to \(seenAddresses.joined(separator: ", ")), not \(address)")
+            notes.append("Device name \(name): resolves to \(seenAddresses.joined(separator: ", ")), not \(address)")
         }
-        return nil
+        return HostChoice(host: address, notes: notes)
     }
 
     static func networkAddress() -> String? {

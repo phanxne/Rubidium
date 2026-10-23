@@ -881,6 +881,12 @@ extern "C" int rubidium_pem_to_pkcs12(const char *certPEM,
     // accepted this pairing for as long as it has existed, and this blob is
     // read back immediately by that exact API, so there is nothing to gain from
     // a stronger cipher and a compatibility cliff to lose.
+    //
+    // The integrity MAC is the other half of the same cliff: OpenSSL 3 defaults
+    // it to SHA-256, which Security on iOS 17 and earlier rejects with
+    // errSecAuthFailed - indistinguishable from a wrong password, and it broke
+    // Fully Local on every phone that old. mac_iter -1 leaves it off so it can
+    // be set explicitly, with SHA-1, which every version reads.
     p12 = PKCS12_create(password,
                         "Rubidium TLS",
                         pkey,
@@ -888,8 +894,12 @@ extern "C" int rubidium_pem_to_pkcs12(const char *certPEM,
                         caChain,
                         NID_pbe_WithSHA1And3_Key_TripleDES_CBC,
                         NID_pbe_WithSHA1And3_Key_TripleDES_CBC,
-                        0, 0, 0);
+                        0, -1, 0);
     if (p12 == nullptr) { result = CRZErrorPKCS12Failed; goto cleanup; }
+    if (PKCS12_set_mac(p12, password, -1, nullptr, 0, 1, EVP_sha1()) != 1) {
+        result = CRZErrorPKCS12Failed;
+        goto cleanup;
+    }
 
     bio = BIO_new(BIO_s_mem());
     if (bio == nullptr) { result = CRZErrorPKCS12Failed; goto cleanup; }

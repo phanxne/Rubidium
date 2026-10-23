@@ -56,7 +56,6 @@ struct InstallationSettingsView: View {
         }
         // The check answers for the host an install would use, which these two
         // choices change - so what it says has to be asked again when they do.
-        .onChange(of: usesLoopback) { _ in Task { await tls.verifyTrust() } }
         .onChange(of: methodRaw) { _ in Task { await tls.verifyTrust() } }
     }
 
@@ -67,16 +66,19 @@ struct InstallationSettingsView: View {
             Picker("Install Method", selection: $methodRaw) {
                 ForEach(InstallMethod.allCases) { Text($0.title).tag($0.rawValue) }
             }
+            // Fully Local never serves from 127.0.0.1: it uses this device's own
+            // name, which the system installer accepts, and which needs no working
+            // loopback route.
             Toggle("Use 127.0.0.1", isOn: $usesLoopback)
+                .disabled(method == .fullyLocal)
         } footer: {
             switch method {
             case .fullyLocal:
                 Text("Serves the install entirely from this device over HTTPS, with a "
                    + "certificate this device made for itself. Nothing leaves the device and no "
                    + "outside server is involved. You trust that certificate once, below.\n\n"
-                   + "It is served from this device's network address. Turn on Use 127.0.0.1 to "
-                   + "serve it from localhost instead, which needs no network at all but does not "
-                   + "work on a phone whose loopback is blocked.")
+                   + "It is served from this device's own name on the local network, so Wi-Fi is "
+                   + "needed. Use 127.0.0.1 applies to Semi Local only.")
             case .semiLocal:
                 Text("Serves only the app from this device, over plain HTTP, and has "
                    + "api.palera.in build the install manifest that points at it. iOS trusts "
