@@ -79,18 +79,21 @@ enum ManifestBuilder {
     // MARK: Semi Local
 
     /// The install URL for Semi Local mode: iOS is told to fetch its manifest from
-    /// api.palera.in, which builds one that points at the IPA on this device.
+    /// the configured endpoint, which builds one that points at the IPA on this
+    /// device.
     ///
     /// Built exactly as Feather builds it, including the part that looks like a
     /// mistake: the whole service URL is percent-encoded once for use as a query,
     /// and then again so that every character - the `%`s included - survives
     /// being passed as the `url` of the `itms-services` link. iOS undoes one
     /// layer when it reads the link, leaving the once-encoded URL it fetches.
-    static func externalInstallURL(bundleIdentifier: String,
+    static func externalInstallURL(endpoint: URL,
+                                   bundleIdentifier: String,
                                    name: String,
                                    version: String,
                                    ipaURL: URL) -> URL? {
-        let service = "https://api.palera.in/genPlist"
+        let base = endpoint.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "?"))
+        let service = base
             + "?bundleid=\(bundleIdentifier)&name=\(name)&version=\(version)"
             + "&fetchurl=\(ipaURL.absoluteString)"
 

@@ -17,12 +17,14 @@ struct InstallationSettingsView: View {
     @State private var profileFile: ProfileFile?
     @AppStorage(InstallMethod.defaultsKey) private var methodRaw = InstallMethod.fullyLocal.rawValue
     @AppStorage(InstallMethod.loopbackKey) private var usesLoopback = false
+    @AppStorage(InstallMethod.manifestEndpointKey) private var manifestEndpoint = ""
 
     private var method: InstallMethod { InstallMethod(rawValue: methodRaw) ?? .fullyLocal }
 
     var body: some View {
         List {
             methodSection
+            if method == .semiLocal { endpointSection }
             explanation
             certificateSection
             // Only when the handshake has actually been tried and refused.
@@ -80,14 +82,38 @@ struct InstallationSettingsView: View {
                    + "It is served from this device's own name on the local network, so Wi-Fi is "
                    + "needed. Use 127.0.0.1 applies to Semi Local only.")
             case .semiLocal:
-                Text("Serves only the app from this device, over plain HTTP, and has "
-                   + "api.palera.in build the install manifest that points at it. iOS trusts "
+                Text("Serves only the app from this device, over plain HTTP, and has the "
+                   + "endpoint below build the install manifest that points at it. iOS trusts "
                    + "that site's own certificate, so there is nothing on this phone to trust - "
-                   + "and its install prompt reads \"api.palera.in would like to install\".\n\n"
-                   + "It sends api.palera.in the app's bundle identifier, name and version, and "
-                   + "this device's address. The app itself never leaves the device.\n\n"
+                   + "and its install prompt names the endpoint's host.\n\n"
                    + "Use 127.0.0.1 if the device's own network address does not reach it, "
                    + "which a VPN can cause.")
+            }
+        }
+    }
+
+    /// Semi Local has no default endpoint: nothing contacts a third party until
+    /// one is chosen here.
+    private var endpointSection: some View {
+        Section {
+            TextField("https://…/genPlist", text: $manifestEndpoint)
+                .keyboardType(.URL)
+                .textContentType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        } header: {
+            Text("Manifest endpoint")
+        } footer: {
+            if manifestEndpoint.trimmingCharacters(in: .whitespaces).isEmpty {
+                Text("Semi Local cannot install until this is set. It must be an HTTPS address. "
+                   + "Tools/manifest-endpoint in the Rubidium repository is a complete one you can "
+                   + "deploy yourself.")
+            } else if InstallMethod.endpoint(from: manifestEndpoint) == nil {
+                Text("This is not an HTTPS address, which iOS requires for the manifest.")
+                    .foregroundStyle(.red)
+            } else {
+                Text("It is sent the app's bundle identifier, name and version, and this "
+                   + "device's address. The app itself never leaves the device.")
             }
         }
     }
@@ -97,7 +123,7 @@ struct InstallationSettingsView: View {
             Text(method == .semiLocal
                  ? "Installing on-device uses `itms-services://`, which is handled by iOS itself "
                  + "and needs a manifest from an HTTPS site it trusts. In Semi Local mode that "
-                 + "is api.palera.in, so the certificate below is not used."
+                 + "is your manifest endpoint, so the certificate below is not used."
                  : "Installing on-device uses `itms-services://`, which is handled by iOS itself "
                  + "and requires HTTPS from a certificate this device trusts. Rubidium makes "
                  + "its own for localhost, which you trust once. Nothing leaves the device.")

@@ -26,9 +26,13 @@ enum LocalServerError: LocalizedError {
     case noPortAssigned
     case notRunning
     case startTimedOut
+    case manifestEndpointMissing
 
     var errorDescription: String? {
         switch self {
+        case .manifestEndpointMissing:
+            return "Semi Local needs a manifest endpoint. Add the HTTPS address of yours in "
+                 + "Settings › Installation, or switch to Fully Local."
         case .identityUnavailable(let underlying):
             return "The TLS certificate could not be loaded: \(underlying.localizedDescription)"
         case .listenerFailed(let underlying):

@@ -217,10 +217,12 @@ final class SemiLocalInstallTests: XCTestCase {
     /// disturbed by being a parameter of another URL.
     func testExternalInstallURLIsEncodedTwiceAsFeatherDoesIt() throws {
         let ipa = try XCTUnwrap(URL(string: "http://192.168.1.5:5000/abc.ipa"))
+        let endpoint = try XCTUnwrap(URL(string: "https://manifest.example.test/genPlist"))
         let url = try XCTUnwrap(ManifestBuilder.externalInstallURL(
-            bundleIdentifier: "com.example.app", name: "My App", version: "1.2", ipaURL: ipa))
+            endpoint: endpoint, bundleIdentifier: "com.example.app", name: "My App",
+            version: "1.2", ipaURL: ipa))
 
-        let service = "https://api.palera.in/genPlist?bundleid=com.example.app&name=My App"
+        let service = "https://manifest.example.test/genPlist?bundleid=com.example.app&name=My App"
                     + "&version=1.2&fetchurl=http://192.168.1.5:5000/abc.ipa"
         let once = try XCTUnwrap(service.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed))
         let twice = try XCTUnwrap(once.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
@@ -231,9 +233,42 @@ final class SemiLocalInstallTests: XCTestCase {
         // service URL it fetches - with the IPA address intact inside it.
         let components = try XCTUnwrap(URLComponents(string: url.absoluteString))
         let fetched = try XCTUnwrap(components.queryItems?.first { $0.name == "url" }?.value)
-        XCTAssertTrue(fetched.hasPrefix("https://api.palera.in/genPlist?bundleid=com.example.app"))
+        XCTAssertTrue(fetched.hasPrefix("https://manifest.example.test/genPlist?bundleid=com.example.app"))
         XCTAssertTrue(fetched.contains("name=My%20App"))
         XCTAssertTrue(fetched.contains("fetchurl=http://192.168.1.5:5000/abc.ipa"))
+    }
+
+    func testAnEndpointMustBeAnHTTPSAddressWithAHost() {
+        XCTAssertNotNil(InstallMethod.endpoint(from: "https://manifest.example.test/genPlist"))
+        XCTAssertNotNil(InstallMethod.endpoint(from: "  https://manifest.example.test/genPlist \n"))
+        XCTAssertNil(InstallMethod.endpoint(from: "http://manifest.example.test/genPlist"),
+                     "iOS will not fetch a manifest over plain HTTP")
+        XCTAssertNil(InstallMethod.endpoint(from: ""))
+        XCTAssertNil(InstallMethod.endpoint(from: nil))
+        XCTAssertNil(InstallMethod.endpoint(from: "https://"))
+        XCTAssertNil(InstallMethod.endpoint(from: "not a url"))
+    }
+
+    /// Nothing is contacted until an endpoint is chosen: there is no default.
+    @MainActor
+    func testSemiLocalWithoutAnEndpointRefusesToStart() async throws {
+        let defaults = UserDefaults.standard
+        defaults.set(InstallMethod.semiLocal.rawValue, forKey: InstallMethod.defaultsKey)
+        defaults.removeObject(forKey: InstallMethod.manifestEndpointKey)
+        defer { defaults.removeObject(forKey: InstallMethod.defaultsKey) }
+
+        let coordinator = InstallCoordinator()
+        do {
+            _ = try await coordinator.startServing(
+                ipa: URL(fileURLWithPath: "/dev/null"), bundleIdentifier: "com.example.app",
+                version: "1", title: "App",
+                tls: TLSIdentityStore(defaults: UserDefaults(suiteName: "endpoint-\(UUID().uuidString)")!),
+                job: InstallJob(displayName: "App"))
+            XCTFail("an install must not start without a manifest endpoint")
+        } catch LocalServerError.manifestEndpointMissing {
+            // Expected.
+        }
+        XCTAssertFalse(coordinator.isServing, "no server may be left running")
     }
 
     func testTheInstallPageIsARedirectToTheLink() throws {

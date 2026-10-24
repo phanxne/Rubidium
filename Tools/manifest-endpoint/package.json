@@ -1,0 +1,6 @@
+{
+  "name": "rubidium-manifest",
+  "private": true,
+  "type": "module",
+  "main": "worker.js"
+}

@@ -8,16 +8,17 @@
 //  a certificate this device made for itself. Nothing leaves the device, and it needs that
 //  certificate to be trusted by the phone.
 //
-//  Semi Local serves only the IPA from this device, over plain HTTP, and has a
-//  public service - api.palera.in - build the manifest that points at it. iOS
-//  trusts the manifest because it comes from a real HTTPS site with an ordinary
-//  certificate, so there is no certificate for the phone to distrust. That is
-//  why it is the mode that works on a phone where the first one does not, and why
-//  iOS's install prompt in this mode reads "api.palera.in would like to install":
-//  the prompt names the host of the manifest.
+//  Semi Local serves only the IPA from this device, over plain HTTP, and has an
+//  HTTPS endpoint - one the person runs and sets in Settings - build the manifest
+//  that points at it. iOS trusts the manifest because it comes from a real HTTPS
+//  site with an ordinary certificate, so there is no certificate for the phone to
+//  distrust. The prompt in this mode names the endpoint's host, because the
+//  prompt names the host of the manifest.
 //
 //  What it costs is that the bundle identifier, name and version of the app
-//  being installed, and this device's local address, are sent to that service.
+//  being installed, and this device's local address, are sent to that endpoint.
+//  There is deliberately no default: nothing contacts any third party until one
+//  is set. `Tools/manifest-endpoint` is a complete one.
 //
 
 import Foundation
@@ -47,6 +48,24 @@ enum InstallMethod: Int, CaseIterable, Identifiable {
     /// one. Feather calls this "IP Fix". For when the network address does not
     /// loop back to this device - a VPN is the usual reason.
     static let loopbackKey = "prefs.installUsesLoopback"
+
+    /// Where Semi Local gets its manifest from. No default.
+    static let manifestEndpointKey = "prefs.manifestEndpoint"
+
+    static var manifestEndpoint: URL? {
+        endpoint(from: UserDefaults.standard.string(forKey: manifestEndpointKey))
+    }
+
+    /// An endpoint is an HTTPS address with a host: iOS refuses to fetch a
+    /// manifest any other way, and finding that out from the install alert is
+    /// the unhelpful way to learn it.
+    static func endpoint(from text: String?) -> URL? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+              let url = URL(string: text),
+              url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
 
     static var usesLoopback: Bool {
         UserDefaults.standard.bool(forKey: loopbackKey)

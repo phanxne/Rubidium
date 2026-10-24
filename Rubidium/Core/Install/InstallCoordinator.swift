@@ -753,9 +753,12 @@ final class InstallCoordinator: ObservableObject {
             return Handoff(url: installURL, inSafari: false)
 
         case .semiLocal:
-            // Plain HTTP, the IPA only: the manifest is built by api.palera.in and
-            // points here. There is no certificate in this mode for the phone to
-            // distrust, which is the point of it.
+            // Plain HTTP, the IPA only: the manifest is built by the configured
+            // endpoint and points here. There is no certificate in this mode for
+            // the phone to distrust, which is the point of it.
+            guard let endpoint = InstallMethod.manifestEndpoint else {
+                throw LocalServerError.manifestEndpointMissing
+            }
             let id = UUID().uuidString
             let address = LocalAddress.forInstall()
             let ipaName = "\(id).ipa"
@@ -769,6 +772,7 @@ final class InstallCoordinator: ObservableObject {
             guard let ipaURL = URL(string: "http://\(address):\(port)/\(ipaName)"),
                   let pageURL = URL(string: "http://\(address):\(port)/install"),
                   let installURL = ManifestBuilder.externalInstallURL(
+                      endpoint: endpoint,
                       bundleIdentifier: bundleIdentifier,
                       name: title,
                       version: version,
@@ -782,8 +786,8 @@ final class InstallCoordinator: ObservableObject {
             server.updatePayload(payload)
 
             job.log("Serving \(ipaURL.absoluteString)")
-            job.log("The manifest comes from api.palera.in, which is sent this app's identifier, "
-                  + "name and version and the address above.")
+            job.log("The manifest comes from \(endpoint.host ?? endpoint.absoluteString), which is sent "
+                  + "this app's identifier, name and version and the address above.")
             return Handoff(url: pageURL, inSafari: true)
         }
     }

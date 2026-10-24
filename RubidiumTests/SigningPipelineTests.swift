@@ -397,18 +397,27 @@ final class SigningPipelineTests: XCTestCase {
         XCTAssertEqual(coordinator.delivery.payloadCompleted, true)
     }
 
-    /// Semi Local, with the live manifest service: the page the Safari view loads,
-    /// the link in it, the manifest api.palera.in builds from that link, and the
+    /// Semi Local, with a live manifest endpoint: the page the Safari view loads,
+    /// the link in it, the manifest the endpoint builds from that link, and the
     /// IPA that manifest points back at. The one thing it does not do is hand the
     /// result to iOS.
+    ///
+    /// There is no default endpoint, so this runs only when one is supplied:
+    /// `RUBIDIUM_MANIFEST_ENDPOINT=https://<yours>/genPlist`.
     @MainActor
     func testSemiLocalInstallEndToEnd() async throws {
+        guard let endpoint = InstallMethod.endpoint(
+                from: ProcessInfo.processInfo.environment["RUBIDIUM_MANIFEST_ENDPOINT"]) else {
+            throw XCTSkip("Set RUBIDIUM_MANIFEST_ENDPOINT to an HTTPS manifest endpoint to run this.")
+        }
         let defaults = UserDefaults.standard
         defaults.set(InstallMethod.semiLocal.rawValue, forKey: InstallMethod.defaultsKey)
         defaults.set(true, forKey: InstallMethod.loopbackKey)
+        defaults.set(endpoint.absoluteString, forKey: InstallMethod.manifestEndpointKey)
         defer {
             defaults.removeObject(forKey: InstallMethod.defaultsKey)
             defaults.removeObject(forKey: InstallMethod.loopbackKey)
+            defaults.removeObject(forKey: InstallMethod.manifestEndpointKey)
         }
 
         let fixture = try await signedFixture()
@@ -432,16 +441,16 @@ final class SigningPipelineTests: XCTestCase {
         let link = try XCTUnwrap(URL(string: String(html[start..<end])))
 
         // iOS reads the manifest URL out of the link and fetches it - from the
-        // real service, which is the part that cannot be reasoned about offline.
+        // real endpoint, which is the part that cannot be reasoned about offline.
         let serviceURL = try manifestURL(in: link)
-        XCTAssertEqual(serviceURL.host, "api.palera.in")
+        XCTAssertEqual(serviceURL.host, endpoint.host)
         let manifestData: Data
         do {
             let (data, response) = try await get(serviceURL)
-            XCTAssertEqual(response.statusCode, 200, "api.palera.in refused the request")
+            XCTAssertEqual(response.statusCode, 200, "the manifest endpoint refused the request")
             manifestData = data
         } catch let error as URLError where [.notConnectedToInternet, .cannotFindHost, .timedOut].contains(error.code) {
-            throw XCTSkip("api.palera.in unreachable: \(error.localizedDescription)")
+            throw XCTSkip("the manifest endpoint is unreachable: \(error.localizedDescription)")
         }
         let manifest = try plist(manifestData)
 
