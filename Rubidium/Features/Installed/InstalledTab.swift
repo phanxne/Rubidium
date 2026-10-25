@@ -14,6 +14,7 @@ import SwiftUI
 struct InstalledTab: View {
 
     @EnvironmentObject private var installed: InstalledStore
+    @EnvironmentObject private var tls: TLSIdentityStore
     @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var sources: SourceStore
@@ -32,27 +33,11 @@ struct InstalledTab: View {
     /// catalogue, which can be 15,000 rows.
     @State private var updates: [AvailableUpdate] = []
 
-    /// The update whose IPA has been fetched and is waiting on the signing
-    /// sheet. Signing is not something to do behind the user's back: it needs
-    /// a certificate chosen and a bundle identifier confirmed, and getting
-    /// either wrong produces an app that installs and then refuses to launch.
-    @State private var pendingUpdateSign: LibraryItem?
-    /// Bundle identifier of an update between "download finished" and "sheet
-    /// presented", so its button keeps showing progress across the gap.
-    @State private var preparingUpdate: String?
     @State private var updateError: String?
-
-    /// The update currently on the signing sheet, and the ones queued behind
-    /// it by "Update All".
-    ///
-    /// Batching stops at each signing sheet rather than signing everything at
-    /// once: the sheet is where the certificate and bundle identifier are
-    /// confirmed, and those are per-app decisions that a batch cannot make.
-    @State private var signingUpdate: AvailableUpdate?
-    @State private var updateQueue: [AvailableUpdate] = []
-    /// When the current update's sheet was opened, so `signSheetDismissed`
-    /// can tell whether it actually installed. See that function.
-    @State private var updateAttemptStartedAt: Date?
+    /// Certificate the queue should sign the current run with: the one the
+    /// app was installed with, so a single update needs no questions.
+    @State private var queueCertificateID: UUID?
+    @State private var autoStartQueue = false
 
     var body: some View {
         NavStack {
@@ -66,9 +51,6 @@ struct InstalledTab: View {
             .background(queueLink)
             .sheet(item: $activeJob) { job in
                 InstallSheet(job: job)
-            }
-            .sheet(item: $pendingUpdateSign, onDismiss: signSheetDismissed) { item in
-                PrepareSignSheet(item: item)
             }
             .alert("Update failed",
                    isPresented: Binding(get: { updateError != nil },
@@ -320,13 +302,13 @@ struct InstalledTab: View {
            job.state == .downloading {
             return .downloading(job.fraction)
         }
-        if preparingUpdate == bundleIdentifier { return .preparing }
+        if queue.isRunning, queue.entries.contains(where: { $0.bundleIdentifier == bundleIdentifier }) {
+            return .preparing
+        }
         return .idle
     }
 
-    private var isUpdating: Bool {
-        preparingUpdate != nil || pendingUpdateSign != nil
-    }
+    private var isUpdating: Bool { queue.isRunning }
 
     /// Hands every pending update to the install queue.
     ///
@@ -348,47 +330,19 @@ struct InstalledTab: View {
                           bundleIdentifier: update.installed.bundleIdentifier,
                           origin: .update(update.installed, update.build, update.newVersion))
         })
+        queueCertificateID = nil
+        autoStartQueue = false
         showingQueue = true
     }
 
     /// `navigationDestination` is iOS 16; this is its iOS 15 equivalent.
     private var queueLink: some View {
         NavigationLink(isActive: $showingQueue) {
-            InstallQueueView()
+            InstallQueueView(autoStart: autoStartQueue, preferredCertificateID: queueCertificateID)
         } label: {
             EmptyView()
         }
         .opacity(0)
-    }
-
-    /// Continues the batch, but only if the last one actually landed.
-    ///
-    /// The sheet reports nothing back, so success is read from the install
-    /// record: it holds the new version only if signing and installing both
-    /// finished. A dismissed-without-installing sheet means the user backed
-    /// out, and marching on to the next app would be ignoring that.
-    private func signSheetDismissed() {
-        guard let finished = signingUpdate, let startedAt = updateAttemptStartedAt else { return }
-        signingUpdate = nil
-        updateAttemptStartedAt = nil
-
-        // Not a version-string comparison: the repository's declared version
-        // and the signed IPA's own CFBundleShortVersionString routinely
-        // disagree (see `existingDownload`'s comment on AppDetailView), so
-        // `recorded == finished.newVersion.version` was false for exactly the
-        // apps this batch exists to update, and the queue silently stopped
-        // after the first one every time. `InstalledStore.record` stamps
-        // `installedAt` fresh on every successful install, so a record newer
-        // than the moment this sheet opened is the honest signal that it
-        // landed - whatever version string it carries.
-        let recordedAt = installed.app(withBundleIdentifier: finished.installed.bundleIdentifier)?.installedAt
-        guard let recordedAt, recordedAt >= startedAt else {
-            updateQueue.removeAll()
-            return
-        }
-
-        guard !updateQueue.isEmpty else { return }
-        beginUpdate(updateQueue.removeFirst())
     }
 
     private func refreshUpdates() {
@@ -411,53 +365,31 @@ struct InstalledTab: View {
                                         listingNames: listingNames)
     }
 
-    /// Fetches the new build, then hands it to the signing sheet.
+    /// Updates one app without asking anything.
     ///
-    /// This stops at the sheet on purpose. Downloading is safe to do on one
-    /// tap; signing is not automatic anywhere in this app, because it needs a
-    /// certificate picked and an identifier confirmed, and the cost of
-    /// guessing either is an app that installs and then will not launch.
+    /// It runs through the same queue as "Update All": download the newer
+    /// build, sign it with the certificate the app was installed with and its
+    /// saved options, keep the bundle identifier so iOS replaces the app, then
+    /// hand it to the system installer. If that certificate is gone or
+    /// expired, the queue opens with its picker instead of guessing.
     private func beginUpdate(_ update: AvailableUpdate) {
-        let build = update.build
-        // UpdateChecker already picked the newest build this device can run;
-        // re-deriving it here would only risk disagreeing with the version
-        // shown on the row.
-        let version = update.newVersion
+        guard !queue.isRunning else { return }
+        queue.replace(with: [QueuedInstall(displayName: update.installed.displayName,
+                                           bundleIdentifier: update.installed.bundleIdentifier,
+                                           origin: .update(update.installed, update.build, update.newVersion))])
+        queueCertificateID = Self.usableCertificate(for: update.installed,
+                                                    in: certificates.certificates)?.id
+        autoStartQueue = queueCertificateID != nil && tls.isConfigured
+        showingQueue = true
+    }
 
-        preparingUpdate = build.app.bundleIdentifier
-        Task { @MainActor in
-            defer { preparingUpdate = nil }
-
-            let state = await downloader.download(app: build.app,
-                                                  version: version,
-                                                  sourceName: build.sourceName,
-                                                  into: library)
-            switch state {
-            case .finished(let libraryItemID):
-                guard let item = library.unsigned.first(where: { $0.id == libraryItemID }) else {
-                    updateError = "The download finished but its file could not be found."
-                    // Without this the rest of a batch sits forever: nothing
-                    // is signing, so `signSheetDismissed` never fires to move
-                    // the queue along, and nothing ever clears it either.
-                    updateQueue.removeAll()
-                    return
-                }
-                signingUpdate = update
-                updateAttemptStartedAt = Date()
-                pendingUpdateSign = item
-            case .failed(let message):
-                updateError = message
-                // One failed download should not silently drag the rest of a
-                // batch along behind it.
-                updateQueue.removeAll()
-            case .cancelled:
-                // The user stopped it. Nothing to report, but the rest of the
-                // batch is no longer what they asked for either.
-                updateQueue.removeAll()
-            case .downloading:
-                break // download(…) only returns once terminal.
-            }
-        }
+    /// The certificate an app was installed with, if it can still sign.
+    static func usableCertificate(for app: InstalledApp,
+                                  in certificates: [StoredCertificate]) -> StoredCertificate? {
+        let candidate = certificates.first { $0.id == app.certificateID }
+            ?? certificates.first { $0.isDefault }
+        guard let candidate, !candidate.status.isCritical else { return nil }
+        return candidate
     }
 
     private func hasOriginal(_ app: InstalledApp) -> Bool {

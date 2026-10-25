@@ -92,7 +92,7 @@ final class ProvisioningProfileTests: XCTestCase {
 
     func testExpiredProfileIsReportedExpired() throws {
         var plist = validPlist
-        plist["ExpirationDate"] = Date().addingTimeInterval(-86_400)
+        plist["ExpirationDate"] = Date().addingTimeInterval(-86_400 * 2)
 
         let profile = try ProvisioningProfile.parse(data: try makeProfile(plist))
         XCTAssertTrue(profile.isExpired)

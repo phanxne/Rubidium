@@ -190,3 +190,35 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertEqual(updates.map(\.build.app.name), ["New", "Old"])
     }
 }
+
+final class UpdateCertificateChoiceTests: XCTestCase {
+
+    private func cert(_ name: String, isDefault: Bool = false,
+                      expires: Date? = Date().addingTimeInterval(86_400 * 200)) -> StoredCertificate {
+        StoredCertificate(id: UUID(), name: name, teamIdentifier: nil, appIdentifier: nil,
+                          expirationDate: expires, createdAt: Date(), keychainAccount: "account",
+                          format: .pkcs12, profileFilename: "p.mobileprovision",
+                          provisionedDeviceCount: 1, entitlementKeys: [], isDefault: isDefault)
+    }
+
+    private func app(certificateID: UUID?) -> InstalledApp {
+        InstalledApp(id: UUID(), bundleIdentifier: "com.x.y", displayName: "Y", version: "1",
+                     installedAt: Date(), firstInstalledAt: Date(), sourceName: nil,
+                     certificateID: certificateID, libraryItemID: nil, confirmedAt: nil)
+    }
+
+    func testUsesTheCertificateTheAppWasInstalledWith() {
+        let a = cert("A", isDefault: true), b = cert("B")
+        XCTAssertEqual(InstalledTab.usableCertificate(for: app(certificateID: b.id), in: [a, b])?.id, b.id)
+    }
+
+    func testFallsBackToDefaultWhenTheOldCertificateIsGone() {
+        let a = cert("A", isDefault: true)
+        XCTAssertEqual(InstalledTab.usableCertificate(for: app(certificateID: UUID()), in: [a])?.id, a.id)
+    }
+
+    func testNeverPicksAnExpiredCertificate() {
+        let expired = cert("Old", isDefault: true, expires: Date().addingTimeInterval(-86_400))
+        XCTAssertNil(InstalledTab.usableCertificate(for: app(certificateID: expired.id), in: [expired]))
+    }
+}

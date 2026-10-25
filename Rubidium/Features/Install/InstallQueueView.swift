@@ -19,6 +19,10 @@ struct InstallQueueView: View {
     /// which apps and which certificate.
     var autoStart = false
 
+    /// Certificate to sign with instead of the default, for flows that already
+    /// know which one the app belongs to.
+    var preferredCertificateID: UUID?
+
     @EnvironmentObject private var queue: InstallQueue
     @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var installer: InstallCoordinator
@@ -36,6 +40,7 @@ struct InstallQueueView: View {
 
     private var certificate: StoredCertificate? {
         certificates.certificates.first { $0.id == selectedCertificateID }
+            ?? certificates.certificates.first { $0.id == preferredCertificateID }
             ?? certificates.certificates.first { $0.isDefault }
             ?? certificates.certificates.first
     }
