@@ -45,27 +45,50 @@ enum DeviceAppScanner {
 
     /// Reads the list through the Objective-C runtime, so nothing private is
     /// linked and a missing class degrades to `.unavailable`.
-    static func scan() -> Result {
+    ///
+    /// The full list is tried first. Where iOS refuses it - it does for most
+    /// sideloaded apps - each candidate bundle identifier is looked up one at
+    /// a time instead, which can only find apps whose identifier is already
+    /// known (the sources' catalogue, and what Rubidium installed).
+    static func scan(candidates: [String] = []) -> Result {
+        if let apps = scanAll(), !apps.isEmpty { return .apps(apps) }
+
+        let apps = candidates.compactMap(lookup(_:))
+        // Only a lookup that found something proves the call works; finding
+        // nothing is indistinguishable from the call being refused.
+        return apps.isEmpty ? .unavailable : .apps(apps)
+    }
+
+    private static func scanAll() -> [DeviceApp]? {
         guard let workspaceClass = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
               workspaceClass.responds(to: NSSelectorFromString("defaultWorkspace")),
               let workspace = workspaceClass
                   .perform(NSSelectorFromString("defaultWorkspace"))?
                   .takeUnretainedValue() as? NSObject
-        else { return .unavailable }
+        else { return nil }
 
         let selector = NSSelectorFromString("allInstalledApplications")
         guard workspace.responds(to: selector),
-              let list = workspace.perform(selector)?.takeUnretainedValue() as? [NSObject],
-              !list.isEmpty
-        else { return .unavailable }
+              let list = workspace.perform(selector)?.takeUnretainedValue() as? [NSObject]
+        else { return nil }
+        return list.compactMap(app(from:))
+    }
 
-        let apps = list.compactMap(app(from:))
-        // A list with no Rubidium in it is a list we are not allowed to see in
-        // full, whatever it contains.
-        guard let own = Bundle.main.bundleIdentifier,
-              apps.contains(where: { $0.bundleIdentifier == own })
-        else { return .unavailable }
-        return .apps(apps)
+    private static func lookup(_ identifier: String) -> DeviceApp? {
+        guard let proxyClass = NSClassFromString("LSApplicationProxy") as? NSObject.Type else { return nil }
+        let selector = NSSelectorFromString("applicationProxyForIdentifier:")
+        guard proxyClass.responds(to: selector),
+              let proxy = proxyClass.perform(selector, with: identifier)?
+                  .takeUnretainedValue() as? NSObject
+        else { return nil }
+        // A proxy comes back for any identifier; an installed app has a bundle
+        // on disk and a type.
+        guard let url = proxy.responds(to: NSSelectorFromString("bundleURL"))
+                  ? proxy.value(forKey: "bundleURL") as? URL : nil,
+              !url.path.isEmpty,
+              let found = app(from: proxy), !found.applicationType.isEmpty
+        else { return nil }
+        return found
     }
 
     private static func string(_ object: NSObject, _ key: String) -> String? {
@@ -95,9 +118,12 @@ final class DeviceAppsStore: ObservableObject {
     private var all: [DeviceApp] = []
 
     /// Scans off the main thread and reconciles Rubidium's records with it.
-    func refresh(reconciling installed: InstalledStore) {
+    func refresh(reconciling installed: InstalledStore, candidates: [String] = []) {
+        let known = Array(Set(candidates + installed.apps.map(\.bundleIdentifier)))
         Task { @MainActor in
-            let result = await Task.detached(priority: .utility) { DeviceAppScanner.scan() }.value
+            let result = await Task.detached(priority: .utility) {
+                DeviceAppScanner.scan(candidates: known)
+            }.value
             apply(result, to: installed)
         }
     }

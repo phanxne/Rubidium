@@ -64,10 +64,10 @@ struct InstalledTab: View {
         }
         .onAppear {
             refreshUpdates()
-            deviceApps.refresh(reconciling: installed)
+            deviceApps.refresh(reconciling: installed, candidates: catalogIdentifiers)
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { deviceApps.refresh(reconciling: installed) }
+            if phase == .active { deviceApps.refresh(reconciling: installed, candidates: catalogIdentifiers) }
         }
         // Hopped rather than run inline: `@Published` fires on `willSet`, so
         // `installed.apps`/`sources.apps` still hold the *previous* array
@@ -385,6 +385,12 @@ struct InstalledTab: View {
             EmptyView()
         }
         .opacity(0)
+    }
+
+    /// Every bundle identifier the sources know, for the per-app lookups the
+    /// device scan falls back to.
+    private var catalogIdentifiers: [String] {
+        sources.apps.map(\.app.bundleIdentifier)
     }
 
     private func refreshUpdates() {
