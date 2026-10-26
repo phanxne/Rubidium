@@ -43,40 +43,77 @@ enum DeviceAppScanner {
         case unavailable
     }
 
-    /// Reads the list through the Objective-C runtime, so nothing private is
-    /// linked and a missing class degrades to `.unavailable`.
+    /// Reads what is installed through the Objective-C runtime, so nothing
+    /// private is linked and a missing class degrades to `.unavailable`.
     ///
-    /// The full list is tried first. Where iOS refuses it - it does for most
-    /// sideloaded apps - each candidate bundle identifier is looked up one at
-    /// a time instead, which can only find apps whose identifier is already
-    /// known (the sources' catalogue, and what Rubidium installed).
-    static func scan(candidates: [String] = []) -> Result {
-        if let apps = scanAll(), !apps.isEmpty { return .apps(apps) }
+    /// Several routes are tried, because which of them iOS leaves open to a
+    /// sideloaded app varies by version: the full lists first, then one-by-one
+    /// lookups of identifiers already known (the sources' catalogue and what
+    /// Rubidium installed). Every route's outcome goes into `trace`.
+    static func scan(candidates: [String] = [], trace: inout [String]) -> Result {
+        var found: [String: DeviceApp] = [:]
 
-        let apps = candidates.compactMap(lookup(_:))
-        // Only a lookup that found something proves the call works; finding
-        // nothing is indistinguishable from the call being refused.
-        return apps.isEmpty ? .unavailable : .apps(apps)
+        let workspace = workspaceObject()
+        trace.append("workspace: \(workspace == nil ? "missing" : "ok")")
+
+        if let workspace {
+            for name in ["allInstalledApplications", "allApplications"] {
+                let selector = NSSelectorFromString(name)
+                guard workspace.responds(to: selector) else {
+                    trace.append("\(name): not implemented"); continue
+                }
+                let list = workspace.perform(selector)?.takeUnretainedValue() as? [NSObject]
+                trace.append("\(name): \(list.map { "\($0.count) apps" } ?? "nil")")
+                for app in (list ?? []).compactMap(app(from:)) { found[app.bundleIdentifier] = app }
+            }
+        }
+
+        if found.isEmpty {
+            var viaProxy = 0, viaBundleProxy = 0, viaInstalled = 0
+            let installedCheck = workspace.flatMap(installedChecker(on:))
+            for identifier in candidates {
+                if let app = lookup(identifier, className: "LSApplicationProxy",
+                                    selector: "applicationProxyForIdentifier:") {
+                    found[identifier] = app; viaProxy += 1
+                } else if let app = lookup(identifier, className: "LSBundleProxy",
+                                           selector: "bundleProxyForIdentifier:") {
+                    found[identifier] = app; viaBundleProxy += 1
+                } else if let installedCheck, installedCheck(identifier) {
+                    found[identifier] = DeviceApp(bundleIdentifier: identifier, name: identifier,
+                                                  version: nil, applicationType: "User",
+                                                  signerIdentity: nil)
+                    viaInstalled += 1
+                }
+            }
+            trace.append("lookups over \(candidates.count) ids: proxy \(viaProxy), "
+                       + "bundleProxy \(viaBundleProxy), applicationIsInstalled \(viaInstalled)")
+        }
+
+        trace.append("result: \(found.count) apps")
+        return found.isEmpty ? .unavailable : .apps(Array(found.values))
     }
 
-    private static func scanAll() -> [DeviceApp]? {
+    private static func workspaceObject() -> NSObject? {
         guard let workspaceClass = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
-              workspaceClass.responds(to: NSSelectorFromString("defaultWorkspace")),
-              let workspace = workspaceClass
-                  .perform(NSSelectorFromString("defaultWorkspace"))?
-                  .takeUnretainedValue() as? NSObject
+              workspaceClass.responds(to: NSSelectorFromString("defaultWorkspace"))
         else { return nil }
-
-        let selector = NSSelectorFromString("allInstalledApplications")
-        guard workspace.responds(to: selector),
-              let list = workspace.perform(selector)?.takeUnretainedValue() as? [NSObject]
-        else { return nil }
-        return list.compactMap(app(from:))
+        return workspaceClass.perform(NSSelectorFromString("defaultWorkspace"))?
+            .takeUnretainedValue() as? NSObject
     }
 
-    private static func lookup(_ identifier: String) -> DeviceApp? {
-        guard let proxyClass = NSClassFromString("LSApplicationProxy") as? NSObject.Type else { return nil }
-        let selector = NSSelectorFromString("applicationProxyForIdentifier:")
+    /// `applicationIsInstalled:` returns a BOOL, which `perform` cannot carry,
+    /// so it is called through its implementation.
+    private static func installedChecker(on workspace: NSObject) -> ((String) -> Bool)? {
+        let selector = NSSelectorFromString("applicationIsInstalled:")
+        guard workspace.responds(to: selector) else { return nil }
+        typealias Function = @convention(c) (AnyObject, Selector, NSString) -> Bool
+        let implementation = unsafeBitCast(workspace.method(for: selector), to: Function.self)
+        return { implementation(workspace, selector, $0 as NSString) }
+    }
+
+    private static func lookup(_ identifier: String, className: String, selector name: String) -> DeviceApp? {
+        guard let proxyClass = NSClassFromString(className) as? NSObject.Type else { return nil }
+        let selector = NSSelectorFromString(name)
         guard proxyClass.responds(to: selector),
               let proxy = proxyClass.perform(selector, with: identifier)?
                   .takeUnretainedValue() as? NSObject
@@ -121,9 +158,12 @@ final class DeviceAppsStore: ObservableObject {
     func refresh(reconciling installed: InstalledStore, candidates: [String] = []) {
         let known = Array(Set(candidates + installed.apps.map(\.bundleIdentifier)))
         Task { @MainActor in
-            let result = await Task.detached(priority: .utility) {
-                DeviceAppScanner.scan(candidates: known)
+            let (result, trace) = await Task.detached(priority: .utility) { () -> (DeviceAppScanner.Result, [String]) in
+                var trace: [String] = []
+                let result = DeviceAppScanner.scan(candidates: known, trace: &trace)
+                return (result, trace)
             }.value
+            Self.writeTrace(trace)
             apply(result, to: installed)
         }
     }
@@ -143,5 +183,13 @@ final class DeviceAppsStore: ObservableObject {
                           && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
                 .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         }
+    }
+
+    /// Kept in Settings › Signing Logs, where the other technical logs are, so
+    /// a scan that finds nothing can be explained afterwards.
+    private static func writeTrace(_ lines: [String]) {
+        let text = ([Date().formatted(date: .abbreviated, time: .standard)] + lines).joined(separator: "\n")
+        try? text.write(to: Paths.logs.appendingPathComponent("device-app-scan.log"),
+                        atomically: true, encoding: .utf8)
     }
 }
