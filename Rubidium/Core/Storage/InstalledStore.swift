@@ -158,6 +158,35 @@ final class InstalledStore: ObservableObject {
         reload()
     }
 
+    /// Brings the records in line with what is really on the device.
+    ///
+    /// An app that is there is confirmed, with the version iOS reports. One
+    /// that is gone - deleted from the home screen - is dropped, unless it was
+    /// recorded in the last few minutes, when iOS may simply not have finished
+    /// installing it. Callers only pass a list they trust to be complete.
+    func reconcile(with device: [DeviceApp], now: Date = Date(), grace: TimeInterval = 600) {
+        let present = Dictionary(device.map { ($0.bundleIdentifier, $0) },
+                                 uniquingKeysWith: { first, _ in first })
+        var changed = false
+
+        for row in (try? stack.viewContext.fetch(CDInstalledApp.fetchRequest())) ?? [] {
+            if let found = present[row.bundleIdentifier] {
+                if row.confirmedAt == nil { row.confirmedAt = now; changed = true }
+                if let version = found.version, version != row.version {
+                    row.version = version; changed = true
+                }
+            } else if now.timeIntervalSince(row.installedAt) > grace {
+                stack.viewContext.delete(row)
+                changed = true
+            }
+        }
+
+        if changed {
+            stack.saveViewContext()
+            reload()
+        }
+    }
+
     func forget(_ app: InstalledApp) {
         let request = CDInstalledApp.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", app.id as CVarArg)

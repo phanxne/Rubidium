@@ -15,6 +15,8 @@ struct InstalledTab: View {
 
     @EnvironmentObject private var installed: InstalledStore
     @EnvironmentObject private var tls: TLSIdentityStore
+    @EnvironmentObject private var deviceApps: DeviceAppsStore
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var sources: SourceStore
@@ -60,7 +62,13 @@ struct InstalledTab: View {
                 Text(updateError ?? "")
             }
         }
-        .onAppear(perform: refreshUpdates)
+        .onAppear {
+            refreshUpdates()
+            deviceApps.refresh(reconciling: installed)
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { deviceApps.refresh(reconciling: installed) }
+        }
         // Hopped rather than run inline: `@Published` fires on `willSet`, so
         // `installed.apps`/`sources.apps` still hold the *previous* array
         // inside this closure, and `refreshUpdates` reads them directly - the
@@ -110,12 +118,15 @@ struct InstalledTab: View {
     }
 
     @ViewBuilder private var content: some View {
-        if installed.apps.isEmpty {
+        if installed.apps.isEmpty && deviceApps.sideloaded.isEmpty {
             EmptyStateView(icon: "iphone",
                            title: "Nothing installed yet",
                            message: "Apps you install through Rubidium are listed here so they "
                                   + "can be re-signed before the certificate expires.")
-        } else if filteredApps.isEmpty {
+        } else if filteredApps.isEmpty && !searchText.isEmpty
+                    && !deviceApps.sideloaded.contains(where: {
+                        $0.name.localizedCaseInsensitiveContains(searchText)
+                            || $0.bundleIdentifier.localizedCaseInsensitiveContains(searchText) }) {
             EmptyStateView(icon: "magnifyingglass",
                            title: "No matches",
                            message: "Nothing matches \"\(searchText)\".")
@@ -194,10 +205,41 @@ struct InstalledTab: View {
                 } header: {
                     Text("Installed")
                 } footer: {
-                    Text("Rubidium cannot see your home screen. An app is marked unconfirmed "
-                       + "until iOS has read its payload from Rubidium; one that stays "
-                       + "unconfirmed may still be installed, and this list drifts either way "
-                       + "if you delete an app.")
+                    if deviceApps.status == .available {
+                        Text("Checked against the apps actually on this device.")
+                    } else {
+                        Text("iOS did not let Rubidium read the list of installed apps, so this "
+                           + "is what Rubidium handed to the installer. An app is marked "
+                           + "unconfirmed until iOS has read its payload; this list drifts "
+                           + "if you delete an app.")
+                    }
+                }
+
+                let others = deviceApps.sideloaded.filter { app in
+                    searchText.isEmpty
+                        || app.name.localizedCaseInsensitiveContains(searchText)
+                        || app.bundleIdentifier.localizedCaseInsensitiveContains(searchText)
+                }
+                if !others.isEmpty {
+                    Section {
+                        ForEach(others) { app in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(app.name).font(.body.weight(.medium)).lineLimit(1)
+                                Text(app.bundleIdentifier)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                if let version = app.version {
+                                    Text("v\(version)").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Other sideloaded apps")
+                    } footer: {
+                        Text("Signed with a developer certificate, but not installed by Rubidium.")
+                    }
                 }
             }
             .listStyle(.insetGrouped)
