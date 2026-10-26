@@ -80,3 +80,73 @@ final class DeviceAppScannerTests: XCTestCase {
         XCTAssertEqual(devices.sideloaded.map(\.bundleIdentifier), ["com.feather"])
     }
 }
+
+final class DetectionMarkerTests: XCTestCase {
+
+    private func defaults() -> UserDefaults {
+        let suite = "marker-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
+    }
+
+    func testEachAppGetsItsOwnSlotAndKeepsIt() {
+        let d = defaults()
+        let a = DetectionMarker.slot(for: "com.a", defaults: d)
+        let b = DetectionMarker.slot(for: "com.b", defaults: d)
+        XCTAssertNotEqual(a, b)
+        XCTAssertEqual(DetectionMarker.slot(for: "com.a", defaults: d), a)
+        XCTAssertEqual(DetectionMarker.scheme(for: "com.a", defaults: d), "rbm\(a)")
+    }
+
+    func testAReleasedSlotIsReused() {
+        let d = defaults()
+        let a = DetectionMarker.slot(for: "com.a", defaults: d)
+        DetectionMarker.release("com.a", defaults: d)
+        XCTAssertNil(DetectionMarker.assignedSlot(for: "com.a", defaults: d))
+        XCTAssertEqual(DetectionMarker.slot(for: "com.b", defaults: d), a)
+    }
+
+    func testAFullPoolStillGivesANewAppAMarker() {
+        let d = defaults()
+        for index in 0..<DetectionMarker.poolSize { _ = DetectionMarker.slot(for: "com.app\(index)", defaults: d) }
+        let slot = DetectionMarker.slot(for: "com.extra", defaults: d)
+        XCTAssertTrue((0..<DetectionMarker.poolSize).contains(slot))
+    }
+
+    func testEveryPoolSchemeIsDeclaredForQueries() throws {
+        let plist = try XCTUnwrap(Bundle(for: Self.self).infoDictionary == nil ? nil : Bundle.main.infoDictionary)
+        let declared = Set(plist["LSApplicationQueriesSchemes"] as? [String] ?? [])
+        for slot in 0..<DetectionMarker.poolSize {
+            XCTAssertTrue(declared.contains(DetectionMarker.scheme(forSlot: slot)), "slot \(slot)")
+        }
+    }
+}
+
+@MainActor
+final class MarkerReconcileTests: XCTestCase {
+
+    func testAnAppIsOnlyDroppedAfterItsMarkerHasAnsweredOnce() {
+        let installed = InstalledStore(stack: .makeInMemory())
+        _ = installed.record(bundleIdentifier: "com.marker.never", displayName: "N", version: nil,
+                             sourceName: nil, certificateID: nil, libraryItemID: nil)
+        _ = installed.record(bundleIdentifier: "com.marker.gone", displayName: "G", version: nil,
+                             sourceName: nil, certificateID: nil, libraryItemID: nil)
+        DetectionMarker.markSeen("com.marker.gone")
+        let later = Date().addingTimeInterval(3600)
+
+        installed.reconcile(markersPresent: [], now: later)
+
+        XCTAssertEqual(installed.apps.map(\.bundleIdentifier), ["com.marker.never"])
+        DetectionMarker.release("com.marker.never")
+    }
+
+    func testAnAnsweringMarkerConfirmsTheApp() {
+        let installed = InstalledStore(stack: .makeInMemory())
+        _ = installed.record(bundleIdentifier: "com.marker.here", displayName: "H", version: nil,
+                             sourceName: nil, certificateID: nil, libraryItemID: nil)
+        installed.reconcile(markersPresent: ["com.marker.here"])
+        XCTAssertTrue(installed.apps[0].isConfirmed)
+        DetectionMarker.release("com.marker.here")
+    }
+}

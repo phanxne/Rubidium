@@ -15,6 +15,7 @@
 
 import Combine
 import Foundation
+import UIKit
 
 /// One app as LaunchServices reports it.
 struct DeviceApp: Identifiable, Equatable {
@@ -158,14 +159,34 @@ final class DeviceAppsStore: ObservableObject {
     func refresh(reconciling installed: InstalledStore, candidates: [String] = []) {
         let known = Array(Set(candidates + installed.apps.map(\.bundleIdentifier)))
         Task { @MainActor in
-            let (result, trace) = await Task.detached(priority: .utility) { () -> (DeviceAppScanner.Result, [String]) in
+            var (result, trace) = await Task.detached(priority: .utility) { () -> (DeviceAppScanner.Result, [String]) in
                 var trace: [String] = []
                 let result = DeviceAppScanner.scan(candidates: known, trace: &trace)
                 return (result, trace)
             }.value
+            let markers = checkMarkers(of: installed, trace: &trace)
             Self.writeTrace(trace)
             apply(result, to: installed)
+            if let markers {
+                installed.reconcile(markersPresent: markers)
+                if status != .available { status = .available }
+            }
         }
+    }
+
+    /// Asks iOS, for each app signed with a marker, whether its scheme opens.
+    /// Nil when no app has a marker yet, so there is nothing to learn.
+    private func checkMarkers(of installed: InstalledStore, trace: inout [String]) -> Set<String>? {
+        var checked = 0
+        var present = Set<String>()
+        for app in installed.apps {
+            guard let slot = DetectionMarker.assignedSlot(for: app.bundleIdentifier),
+                  let url = URL(string: "\(DetectionMarker.scheme(forSlot: slot))://") else { continue }
+            checked += 1
+            if UIApplication.shared.canOpenURL(url) { present.insert(app.bundleIdentifier) }
+        }
+        trace.append("markers: \(present.count) of \(checked) apps answered")
+        return checked > 0 ? present : nil
     }
 
     func apply(_ result: DeviceAppScanner.Result, to installed: InstalledStore) {

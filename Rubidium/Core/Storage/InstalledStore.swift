@@ -187,6 +187,31 @@ final class InstalledStore: ObservableObject {
         }
     }
 
+    /// Applies what the install markers say (see `DetectionMarker`).
+    ///
+    /// `present` apps are confirmed. An app is dropped only if its marker has
+    /// answered before and now does not - that is the user deleting it - and
+    /// it was not recorded moments ago.
+    func reconcile(markersPresent present: Set<String>, now: Date = Date(), grace: TimeInterval = 600) {
+        var changed = false
+        for row in (try? stack.viewContext.fetch(CDInstalledApp.fetchRequest())) ?? [] {
+            let identifier = row.bundleIdentifier
+            if present.contains(identifier) {
+                DetectionMarker.markSeen(identifier)
+                if row.confirmedAt == nil { row.confirmedAt = now; changed = true }
+            } else if DetectionMarker.hasBeenSeen(identifier),
+                      now.timeIntervalSince(row.installedAt) > grace {
+                stack.viewContext.delete(row)
+                DetectionMarker.release(identifier)
+                changed = true
+            }
+        }
+        if changed {
+            stack.saveViewContext()
+            reload()
+        }
+    }
+
     func forget(_ app: InstalledApp) {
         let request = CDInstalledApp.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", app.id as CVarArg)

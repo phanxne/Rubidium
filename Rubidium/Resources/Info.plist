@@ -153,5 +153,58 @@
 			</dict>
 		</dict>
 	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>rbm0</string>
+		<string>rbm1</string>
+		<string>rbm2</string>
+		<string>rbm3</string>
+		<string>rbm4</string>
+		<string>rbm5</string>
+		<string>rbm6</string>
+		<string>rbm7</string>
+		<string>rbm8</string>
+		<string>rbm9</string>
+		<string>rbm10</string>
+		<string>rbm11</string>
+		<string>rbm12</string>
+		<string>rbm13</string>
+		<string>rbm14</string>
+		<string>rbm15</string>
+		<string>rbm16</string>
+		<string>rbm17</string>
+		<string>rbm18</string>
+		<string>rbm19</string>
+		<string>rbm20</string>
+		<string>rbm21</string>
+		<string>rbm22</string>
+		<string>rbm23</string>
+		<string>rbm24</string>
+		<string>rbm25</string>
+		<string>rbm26</string>
+		<string>rbm27</string>
+		<string>rbm28</string>
+		<string>rbm29</string>
+		<string>rbm30</string>
+		<string>rbm31</string>
+		<string>rbm32</string>
+		<string>rbm33</string>
+		<string>rbm34</string>
+		<string>rbm35</string>
+		<string>rbm36</string>
+		<string>rbm37</string>
+		<string>rbm38</string>
+		<string>rbm39</string>
+		<string>rbm40</string>
+		<string>rbm41</string>
+		<string>rbm42</string>
+		<string>rbm43</string>
+		<string>rbm44</string>
+		<string>rbm45</string>
+		<string>rbm46</string>
+		<string>rbm47</string>
+		<string>rbm48</string>
+		<string>rbm49</string>
+	</array>
 </dict>
 </plist>

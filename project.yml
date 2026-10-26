@@ -128,7 +128,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.rubidium.app
         PRODUCT_NAME: Rubidium
         MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "17"
+        CURRENT_PROJECT_VERSION: "18"
         INFOPLIST_FILE: Rubidium/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: Rubidium/Resources/Rubidium.entitlements
         # RubidiumIcon.icon is an Icon Composer bundle (iOS 26+), not loose

@@ -241,6 +241,21 @@ struct IPAMutator {
                 detail: "NSAllowsArbitraryLoads = true - the app may now use plain HTTP.")
         }
 
+        // After the scheme options above, so a stripped Info.plist still gets
+        // it: this is how Rubidium later tells the app is installed. See
+        // DetectionMarker.
+        if let original = plist["CFBundleIdentifier"] as? String {
+            let finalID = resolvedBundleIdentifier(originalBundleID: original) ?? original
+            let marker = DetectionMarker.scheme(for: finalID)
+            var types = plist["CFBundleURLTypes"] as? [[String: Any]] ?? []
+            types.append(["CFBundleURLName": "app.rubidium.marker",
+                          "CFBundleURLSchemes": [marker]])
+            plist["CFBundleURLTypes"] = types
+            changed = true
+            records.append(MutationRecord(summary: "Added install marker",
+                                          detail: "URL scheme \(marker)://, so Rubidium can tell this app is installed."))
+        }
+
         for key in options.removedPlistKeys {
             let trimmed = key.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
