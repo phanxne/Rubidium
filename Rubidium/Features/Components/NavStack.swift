@@ -2,7 +2,8 @@
 //  NavStack.swift
 //  Rubidium
 //
-//  A navigation container that works on iOS 15.
+//  A navigation container that works on iOS 15: NavigationStack where the
+//  system has it, NavigationView below.
 //
 //  `NavigationStack` is iOS 16, and iOS 16 dropped the iPhone 6s, 7, SE (1st
 //  generation) and iPod touch 7 - a meaningful share of the devices people
@@ -21,10 +22,16 @@ struct NavStack<Content: View>: View {
 
     @ViewBuilder var content: () -> Content
 
-    var body: some View {
-        NavigationView {
-            content()
+    @ViewBuilder var body: some View {
+        if #available(iOS 16.0, *) {
+            NavigationStack {
+                content()
+            }
+        } else {
+            NavigationView {
+                content()
+            }
+            .navigationViewStyle(.stack)
         }
-        .navigationViewStyle(.stack)
     }
 }

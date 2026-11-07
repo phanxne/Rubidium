@@ -2,7 +2,8 @@
 //  EmptyStateView.swift
 //  Rubidium
 //
-//  ContentUnavailableView equivalent. That API is iOS 17+ and Rubidium targets 16.
+//  ContentUnavailableView where the system has it (iOS 17+), and a look-alike
+//  below that.
 //
 
 import SwiftUI
@@ -30,7 +31,21 @@ struct EmptyStateView<Actions: View>: View {
         self.actions = actions
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if #available(iOS 17.0, *) {
+            ContentUnavailableView {
+                Label(title, systemImage: icon)
+            } description: {
+                Text(message)
+            } actions: {
+                actions()
+            }
+        } else {
+            fallback
+        }
+    }
+
+    private var fallback: some View {
         VStack(spacing: 14) {
             Image(systemName: icon)
                 // Regular rather than Light: weights below Regular are

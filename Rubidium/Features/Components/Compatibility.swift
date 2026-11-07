@@ -107,6 +107,29 @@ extension View {
         }
     }
 
+    /// The App Store's Get pill, from system button styles.
+    ///
+    /// A bordered capsule with the tint on its label, which is what Get looks
+    /// like everywhere else on the platform. With a `solidFill` - for a card
+    /// that already has a colour of its own - it becomes a prominent capsule
+    /// in that colour. Press state, Dynamic Type, Increase Contrast and the
+    /// disabled look all come from the OS.
+    @ViewBuilder
+    func getPillStyle(solidFill: Color? = nil) -> some View {
+        if let solidFill {
+            if #available(iOS 26.0, *) {
+                self.buttonStyle(.glassProminent).tint(solidFill).controlSize(.small)
+            } else {
+                self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    .tint(solidFill).controlSize(.small)
+            }
+        } else if #available(iOS 26.0, *) {
+            self.buttonStyle(.glass).controlSize(.small)
+        } else {
+            self.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+        }
+    }
+
     /// The system search field, at the bottom on iOS 26 and under the
     /// navigation bar before it.
     ///

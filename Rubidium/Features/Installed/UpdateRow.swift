@@ -84,14 +84,9 @@ struct UpdateActionButton: View {
                 .frame(width: 68)
         case .idle:
             Button(action: action) {
-                Text("UPDATE")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(.tint))
+                Text("Update").fontWeight(.bold)
             }
-            .buttonStyle(.plain)
+            .getPillStyle()
         }
     }
 }

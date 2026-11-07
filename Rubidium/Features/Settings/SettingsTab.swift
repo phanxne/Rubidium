@@ -13,27 +13,19 @@ struct SettingsTab: View {
     @EnvironmentObject private var tweaks: TweakStore
     @EnvironmentObject private var signingOptions: SigningOptionsStore
 
-    /// Green only when something here could actually sign right now: a stored
-    /// certificate that has not expired. A red seal is the honest state for an
-    /// empty list, which otherwise looks identical to a working one.
-    /// A settings row's label: the glyph in the app's accent, the text in the
-    /// label colour.
-    ///
-    /// `.primary` rather than a literal white: the appearance picker still
-    /// offers Light, where white text on a white row is invisible. In Dark -
-    /// which is what the request was looking at - `.primary` *is* white.
-    ///
-    /// `.tint` rather than a hardcoded red: red is only the default accent of
-    /// nine the user can pick between, and an icon that ignores that choice
-    /// while every other control honours it reads as a bug.
-    private func settingsLabel(_ title: String, _ symbol: String) -> some View {
+    /// A settings row's label, in the form Settings itself uses: a white glyph
+    /// on a rounded colour tile, with the title beside it in the label colour.
+    private func settingsLabel(_ title: String, _ symbol: String, _ tile: Color) -> some View {
         Label {
             Text(title).foregroundStyle(Color.primary)
         } icon: {
-            Image(systemName: symbol).foregroundStyle(.tint)
+            SettingsIconTile(symbol: symbol, tile: tile)
         }
     }
 
+    /// Green only when something here could actually sign right now: a stored
+    /// certificate that has not expired. A red seal is the honest state for an
+    /// empty list, which otherwise looks identical to a working one.
     private var hasUsableCertificate: Bool {
         certificates.certificates.contains { status in
             if case .expired = status.status { return false }
@@ -49,15 +41,10 @@ struct SettingsTab: View {
                         CertificatesView()
                     } label: {
                         HStack {
-                            Label {
-                                Text("Certificates").foregroundStyle(Color.primary)
-                            } icon: {
-                                Image(systemName: hasUsableCertificate
-                                      ? "checkmark.seal" : "xmark.seal")
-                                    .symbolRenderingMode(.hierarchical)
-                                    .foregroundStyle(hasUsableCertificate
-                                                     ? Color.green : Color.red)
-                            }
+                            settingsLabel("Certificates",
+                                          hasUsableCertificate ? "checkmark.seal.fill"
+                                                               : "xmark.seal.fill",
+                                          hasUsableCertificate ? .green : .red)
                             Spacer()
                             if let attention = certificates.certificatesNeedingAttention.first {
                                 ExpiryBadge(status: attention.status)
@@ -73,17 +60,14 @@ struct SettingsTab: View {
                     NavigationLink {
                         SigningOptionsView()
                     } label: {
-                        settingsLabel("Signing Options", "signature")
+                        settingsLabel("Signing Options", "signature", .blue)
                     }
 
                     NavigationLink {
                         TweaksView()
                     } label: {
                         HStack {
-                            settingsLabel("Tweaks",
-                                          tweaks.tweaks.isEmpty
-                                              ? "puzzlepiece.extension"
-                                              : "puzzlepiece.extension.fill")
+                            settingsLabel("Tweaks", "puzzlepiece.extension.fill", .purple)
                             Spacer()
                             Text("\(tweaks.tweaks.count)")
                                 .foregroundStyle(.secondary)
@@ -95,7 +79,7 @@ struct SettingsTab: View {
                     NavigationLink {
                         InstallationSettingsView()
                     } label: {
-                        settingsLabel("Installation", "arrow.down.circle")
+                        settingsLabel("Installation", "arrow.down.circle.fill", .green)
                     }
                 }
 
@@ -103,26 +87,26 @@ struct SettingsTab: View {
                     NavigationLink {
                         AppearanceView()
                     } label: {
-                        settingsLabel("Appearance", "paintpalette")
+                        settingsLabel("Appearance", "paintpalette.fill", .indigo)
                     }
 
                     NavigationLink {
                         BehaviourView()
                     } label: {
-                        settingsLabel("Behaviour", "slider.horizontal.3")
+                        settingsLabel("Behaviour", "slider.horizontal.3", .gray)
                     }
 
                     NavigationLink {
                         LogsView()
                     } label: {
-                        settingsLabel("Signing Logs", "doc.text.magnifyingglass")
+                        settingsLabel("Signing Logs", "doc.text.magnifyingglass", .orange)
                     }
 
                     NavigationLink {
                         StorageView()
                     } label: {
                         HStack {
-                            settingsLabel("Storage", "internaldrive")
+                            settingsLabel("Storage", "internaldrive.fill", .gray)
                             Spacer()
                             Text(ByteCountFormatter.string(fromByteCount: library.totalBytesOnDisk,
                                                            countStyle: .file))
@@ -135,13 +119,13 @@ struct SettingsTab: View {
                     NavigationLink {
                         AboutView()
                     } label: {
-                        settingsLabel("About", "info.circle")
+                        settingsLabel("About", "info.circle.fill", .gray)
                     }
 
                     Link(destination: Config.repositoryURL) {
                         HStack {
                             settingsLabel("GitHub Repository",
-                                          "chevron.left.forwardslash.chevron.right")
+                                          "chevron.left.forwardslash.chevron.right", .black)
                             Spacer()
                             Image(systemName: "arrow.up.right")
                                 .font(.caption)
@@ -152,6 +136,32 @@ struct SettingsTab: View {
             }
             .navigationTitle("Settings")
         }
+    }
+}
+
+// MARK: - Icon tile
+
+/// The rounded colour square behind a Settings row's glyph.
+///
+/// 29pt with a 6.5pt continuous corner is the size and shape Settings uses. The
+/// side grows with Dynamic Type through `ScaledMetric`, so the tile keeps its
+/// proportion to the text beside it instead of being a fixed 29pt box around a
+/// glyph that has scaled away from it.
+struct SettingsIconTile: View {
+
+    let symbol: String
+    let tile: Color
+
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 29
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.white)
+            .frame(width: side, height: side)
+            .background(tile, in: RoundedRectangle(cornerRadius: side * 0.225,
+                                                            style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 

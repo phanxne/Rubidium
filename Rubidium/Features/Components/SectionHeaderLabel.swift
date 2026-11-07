@@ -44,33 +44,23 @@ struct SectionHeaderLabel: View {
 }
 
 /// The one action a sheet exists for, sitting at the bottom of it.
+///
+/// The system's prominent button - Liquid Glass on iOS 26, a filled capsule
+/// before it - so the press state, the disabled look and Dynamic Type are the
+/// OS's own.
 struct SheetActionButton: View {
 
     let title: String
     var isEnabled = true
     let action: () -> Void
 
-    /// iOS 26 rounds these far more than anything before it did.
-    private var cornerRadius: CGFloat {
-        if #available(iOS 26.0, *) { return 28 }
-        return 12
-    }
-
     var body: some View {
         Button(action: action) {
             Text(title)
                 .fontWeight(.semibold)
-                .foregroundStyle(isEnabled ? AnyShapeStyle(.white)
-                                           : AnyShapeStyle(.secondary))
                 .frame(maxWidth: .infinity)
-                .frame(height: 50)
-                .background(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(isEnabled ? AnyShapeStyle(.tint)
-                                        : AnyShapeStyle(Color(.quaternarySystemFill)))
-                )
         }
-        .buttonStyle(.plain)
+        .prominentCapsuleButton()
         .disabled(!isEnabled)
     }
 }

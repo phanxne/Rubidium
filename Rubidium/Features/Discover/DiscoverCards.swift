@@ -141,14 +141,9 @@ struct AppGetButton: View {
             }
         } else if version != nil {
             Button { beginGet() } label: {
-                Text("Get")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(solidFill == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(solidFill ?? Color(.quaternarySystemFill)))
+                Text("Get").fontWeight(.bold)
             }
-            .buttonStyle(.plain)
+            .getPillStyle(solidFill: solidFill)
         }
     }
 
