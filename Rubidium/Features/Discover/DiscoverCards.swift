@@ -252,9 +252,13 @@ struct FeaturedAppCard: View {
             .allowsHitTesting(false)
         }
         .overlay {
-            RemoteAppIconView(url: iconURL, size: 140)
-                .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
-                .offset(y: 10)
+            // The icon again, cropped and enlarged, as the card's artwork. A
+            // second whole icon above the one in the bar said the same thing
+            // twice (Simplicity); this reads as art instead.
+            RemoteAppIconView(url: iconURL, size: 340)
+                .rotationEffect(.degrees(-8))
+                .offset(x: 110, y: 110)
+                .opacity(0.9)
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
@@ -274,7 +278,7 @@ struct FeaturedAppCard: View {
                 }
                 Spacer(minLength: 8)
                 AppGetButton(browseApp: browseApp,
-                             solidFill: Color.white.opacity(0.25))
+                             solidFill: Color.black.opacity(0.35))
             }
             .padding(12)
             .background(.ultraThinMaterial)
