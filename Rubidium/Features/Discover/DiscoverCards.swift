@@ -238,9 +238,9 @@ struct FeaturedAppCard: View {
         }
         .overlay {
             // The icon, once, as the card's artwork.
-            RemoteAppIconView(url: iconURL, size: 160)
-                .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
-                .offset(y: -30)
+            RemoteAppIconView(url: iconURL, size: 84)
+                .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
+                .offset(y: -36)
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
@@ -265,7 +265,7 @@ struct FeaturedAppCard: View {
             .background(.ultraThinMaterial)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 380)
+        .frame(height: 220)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .modifier(IconTint(iconURL: iconURL,
                            fallbackKey: app.bundleIdentifier,
