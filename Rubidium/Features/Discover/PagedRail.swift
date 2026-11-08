@@ -79,35 +79,11 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let columnWidth = max(proxy.size.width - horizontalPadding * 2 - peek, 1)
-
-            PagingScrollView(pageStride: columnWidth + columnSpacing,
-                             contentInset: horizontalPadding,
-                             contentWidth: contentWidth(columnWidth: columnWidth),
-                             height: railHeight) {
-                HStack(alignment: .top, spacing: columnSpacing) {
-                    ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
-                        VStack(spacing: rowSpacing) {
-                            ForEach(column) { item in
-                                row(item)
-                                    .frame(height: rowHeight)
-                                    .overlay(alignment: .bottom) {
-                                        if let separatorInset, item.id != column.last?.id {
-                                            Divider().padding(.leading, separatorInset)
-                                        }
-                                    }
-                            }
-                            // Short final columns would otherwise centre their
-                            // rows against the taller ones beside them.
-                            if column.count < rowsPerColumn {
-                                Spacer(minLength: 0)
-                            }
-                        }
-                        .frame(width: columnWidth, alignment: .top)
-                    }
-                }
-                .frame(height: railHeight, alignment: .top)
+        Group {
+            if #available(iOS 17.0, *) {
+                nativeRail
+            } else {
+                legacyRail
             }
         }
         .frame(height: railHeight)
@@ -121,6 +97,69 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
         // whatever it was first given: this view's `@State` survives the
         // parent's re-render, so nothing else was going to rebuild it.
         .onChange(of: items.map(\.id)) { _ in rebuildColumns() }
+    }
+
+    /// One column of stacked rows, with the App Store's hairline between them.
+    private func columnView(_ column: [Item]) -> some View {
+        VStack(spacing: rowSpacing) {
+            ForEach(column) { item in
+                row(item)
+                    .frame(height: rowHeight)
+                    .overlay(alignment: .bottom) {
+                        if let separatorInset, item.id != column.last?.id {
+                            Divider().padding(.leading, separatorInset)
+                        }
+                    }
+            }
+            // Short final columns would otherwise centre their rows against
+            // the taller ones beside them.
+            if column.count < rowsPerColumn {
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    /// iOS 17+: the system's own carousel - a `ScrollView` whose
+    /// `viewAligned` target behaviour snaps to whole columns. This is the
+    /// engine the App Store's shelves run on, and because it is a real
+    /// `ScrollView` nested in another, UIKit arbitrates the two axes below the
+    /// gesture layer exactly as it does everywhere else on the platform.
+    @available(iOS 17.0, *)
+    private var nativeRail: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: columnSpacing) {
+                ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                    columnView(column)
+                        .containerRelativeFrame(.horizontal) { width, _ in
+                            max(width - peek, 1)
+                        }
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.viewAligned)
+        .contentMargins(.horizontal, horizontalPadding, for: .scrollContent)
+    }
+
+    /// Below iOS 17 there is no `viewAligned`, so the paging is a `UIScrollView`
+    /// - see the note at the top of this file.
+    private var legacyRail: some View {
+        GeometryReader { proxy in
+            let columnWidth = max(proxy.size.width - horizontalPadding * 2 - peek, 1)
+
+            PagingScrollView(pageStride: columnWidth + columnSpacing,
+                             contentInset: horizontalPadding,
+                             contentWidth: contentWidth(columnWidth: columnWidth),
+                             height: railHeight) {
+                HStack(alignment: .top, spacing: columnSpacing) {
+                    ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                        columnView(column)
+                            .frame(width: columnWidth, alignment: .top)
+                    }
+                }
+                .frame(height: railHeight, alignment: .top)
+            }
+        }
     }
 
     private func contentWidth(columnWidth: CGFloat) -> CGFloat {
