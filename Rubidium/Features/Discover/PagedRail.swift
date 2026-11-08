@@ -59,6 +59,9 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
     /// How tall one row is. Fixed rather than measured, because the rail has
     /// to give the scroll view a height before its content exists.
     var rowHeight: CGFloat = 56
+    /// Draws the App Store's hairline between stacked rows, inset by this much
+    /// from the leading edge so it starts under the text rather than the icon.
+    var separatorInset: CGFloat?
 
     @ViewBuilder var row: (Item) -> RowContent
 
@@ -89,6 +92,11 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
                             ForEach(column) { item in
                                 row(item)
                                     .frame(height: rowHeight)
+                                    .overlay(alignment: .bottom) {
+                                        if let separatorInset, item.id != column.last?.id {
+                                            Divider().padding(.leading, separatorInset)
+                                        }
+                                    }
                             }
                             // Short final columns would otherwise centre their
                             // rows against the taller ones beside them.

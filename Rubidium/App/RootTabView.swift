@@ -69,7 +69,19 @@ struct RootTabView: View {
     @EnvironmentObject private var preferences: Preferences
 
     var body: some View {
-        tabs
+        if #available(iOS 26.0, *), !preferences.isDumbMode {
+            // The App Store's arrangement: search is a tab of its own, at the
+            // trailing end of the bar.
+            TabView {
+                Tab("Discover", systemImage: "text.rectangle.page") { DiscoverTab() }
+                Tab("Library", systemImage: "square.grid.2x2.fill") { LibraryTab() }
+                Tab("Installed", systemImage: DeviceChassis.current.symbolName) { InstalledTab() }
+                Tab("Settings", systemImage: "gearshape") { SettingsTab() }
+                Tab(role: .search) { DiscoverSearchView() }
+            }
+        } else {
+            tabs
+        }
     }
 
     private var tabs: some View {

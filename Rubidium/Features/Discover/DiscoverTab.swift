@@ -83,9 +83,6 @@ struct DiscoverTab: View {
                 // only visit to add a repo.
                 CertificateExpiryBanner()
 
-                // The header is drawn inside each branch rather than above
-                // them, so it scrolls away with the content instead of
-                // sitting on top of it - see `header`.
                 Group {
                     if sources.sources.isEmpty {
                         emptyState
@@ -99,25 +96,17 @@ struct DiscoverTab: View {
                 }
             }
             .background(railDestination)
-            // With the header scrolling away and no navigation bar behind it,
-            // rows ran straight under the clock. A zero-height strip that
-            // ignores the top inset fills exactly the status bar's band, and
-            // gives scrolled content the same blur to pass under that a real
-            // navigation bar would have.
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .frame(height: 0)
-                    .ignoresSafeArea(edges: .top)
+            // The App Store's own shape: a large title that collapses on
+            // scroll, an account-style button at its trailing edge, and the
+            // system search field.
+            .navigationTitle("Discover")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    repositoriesButton
+                }
             }
-            // The title is drawn in `header`, not by the navigation bar. A
-            // large title puts the whole feed a nav bar's height further down
-            // and strands the Sources button on a row of its own above it;
-            // the App Store sits its title and its account button on the same
-            // line, hard against the safe area, and that is the space this
-            // tab wants back. Nothing a plain modifier offers does both, so
-            // the bar goes and the row is drawn by hand.
-            .navigationBarHidden(true)
+            .modifier(InTabSearch(text: $searchText))
             .sheet(isPresented: $showingRepositories) { RepositoriesSheet() }
             .refreshable {
                 await sources.refreshAll(force: true)
@@ -166,82 +155,12 @@ struct DiscoverTab: View {
         .opacity(0)
     }
 
-    /// The tab's own title row and search field.
-    ///
-    /// Both were the navigation bar's job until the bar started costing more
-    /// than it paid for - see `navigationBarHidden` on the body. It is placed
-    /// inside each scrolling container rather than above them, so it scrolls
-    /// off the way a native large title does.
-    private var header: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                Text("Discover")
-                    .font(.largeTitle.bold())
-                Spacer(minLength: 8)
-                repositoriesButton
-            }
-            searchField
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
-    }
-
-    /// `header` as a List row: no separator, no inset, no row background, so
-    /// it reads as the same header the ScrollView branch draws.
-    private var headerRow: some View {
-        header
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField("Search apps", text: $searchText)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .submitLabel(.search)
-            if !searchText.isEmpty {
-                Button { searchText = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        // Without a frame the target is the glyph itself,
-                        // around 17pt - below even the 28pt absolute floor.
-                        // The glyph still draws at its own size.
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Capsule().fill(Color(.secondarySystemBackground)))
-    }
-
-    /// Repositories, one tap from the front page and nowhere else.
-    ///
-    /// Not `globe.desk`: that glyph is a globe, and a globe inside the round
-    /// button read as a circle drawn inside a circle rather than as an icon.
+    /// Repositories, one tap from the front page, in the navigation bar where
+    /// the App Store keeps its account button.
     private var repositoriesButton: some View {
         Button { showingRepositories = true } label: {
             Image(systemName: "globe.desk")
-                .font(.headline)
-                .foregroundStyle(.primary)
-                // 44pt is the minimum control size; the glyph inside is
-                // unchanged, only the region that answers a touch.
-                .frame(width: 44, height: 44)
-                // A capsule of equal width and height is a circle, and it is
-                // the shape the system's own glass controls take - the
-                // rounded-rectangle path reads as a squircle at this size.
-                .glassPill(interactive: true)
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
         .accessibilityLabel("Repositories")
     }
 
@@ -250,7 +169,6 @@ struct DiscoverTab: View {
     private var content: some View {
         ScrollView {
             VStack(spacing: 0) {
-            header
             // Every threshold is "enough to fill the shape this section draws"
             // rather than "more than nothing": a three-row paged rail holding
             // two apps, or a two-row category strip holding one tile, reads as
@@ -392,7 +310,11 @@ struct DiscoverTab: View {
         // A narrow peek buys the rows width, which is what puts real distance
         // between an app's icon and its Get button instead of crowding them
         // into the same third of the screen.
-        PagedRail(items: apps, peek: 8) { item in
+        PagedRail(items: apps,
+                  peek: 8,
+                  rowSpacing: 0,
+                  rowHeight: 78,
+                  separatorInset: 76) { item in
             RailAppEntry(browseApp: item,
                          title: categories.displayName(for: item.app),
                          detail: categories.category(for: item.app),
@@ -404,7 +326,6 @@ struct DiscoverTab: View {
     /// What a repository with a dozen apps gets instead of a front page.
     private var smallCatalogueList: some View {
         List {
-            headerRow
             ForEach(feed.all) { item in
                 ZStack {
                     NavigationLink(destination: AppDetailView(browseApp: item)) { EmptyView() }
@@ -433,15 +354,13 @@ struct DiscoverTab: View {
         return Group {
             if results.isEmpty {
                 VStack(spacing: 0) {
-                    header
                     EmptyStateView(icon: "magnifyingglass",
                                    title: "No matches",
                                    message: "Nothing matches \"\(trimmedQuery)\".")
                 }
             } else {
                 List {
-                    headerRow
-                    Text("\(results.count) app\(results.count == 1 ? "" : "s")")
+                            Text("\(results.count) app\(results.count == 1 ? "" : "s")")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .listRowSeparator(.hidden)
@@ -468,7 +387,6 @@ struct DiscoverTab: View {
 
     private var emptyState: some View {
         VStack(spacing: 0) {
-            header
             emptyStateBody
             Spacer(minLength: 0)
         }
@@ -584,6 +502,21 @@ struct DiscoverTab: View {
                 derivedRebuildIsPending = false
                 rebuildDerived()
             }
+        }
+    }
+}
+
+/// Search inside Discover itself, below iOS 26. From iOS 26 the App Store's
+/// arrangement applies instead - a Search tab, see `DiscoverSearchView` - and a
+/// second field here would sit underneath the tab bar.
+private struct InTabSearch: ViewModifier {
+    @Binding var text: String
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+        } else {
+            content.systemSearch(text: $text)
         }
     }
 }

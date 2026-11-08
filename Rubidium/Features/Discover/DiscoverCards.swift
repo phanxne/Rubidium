@@ -25,22 +25,20 @@ struct DiscoverSectionHeader<Destination: View>: View {
     @ViewBuilder var destination: () -> Destination
 
     var body: some View {
-        NavigationLink(destination: destination) {
-            HStack(spacing: 4) {
+        VStack(spacing: 8) {
+            Divider()
+            HStack(alignment: .firstTextBaseline) {
                 Text(title)
                     .font(.title2.bold())
                     .foregroundStyle(.primary)
-                Image(systemName: "chevron.right")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    // Optically aligned: the glyph's own bounding box sits
-                    // high against a bold title's baseline.
-                    .padding(.top, 2)
-                Spacer(minLength: 0)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                NavigationLink(destination: destination) {
+                    Text("See All")
+                        .font(.body)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.plain)
         .padding(.horizontal, 16)
     }
 }
@@ -345,17 +343,17 @@ struct RailAppRow: View {
     var iconURL: URL?
 
     var body: some View {
-        HStack(spacing: 18) {
-            RemoteAppIconView(url: iconURL, size: 56)
+        HStack(spacing: 12) {
+            RemoteAppIconView(url: iconURL, size: 64)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.headline)
+                    .font(.body)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 if let detail {
                     Text(detail)
-                        .font(.subheadline)
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
