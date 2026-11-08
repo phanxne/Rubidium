@@ -228,67 +228,60 @@ struct FeaturedAppCard: View {
     /// problem `RailAppEntry` exists to avoid below: a plain tap gesture on
     /// an ancestor still fires alongside a `Button` inside it; Get would have
     /// opened the detail page on every download.
+    /// The App Store's featured card: an eyebrow, a large title, then art, with
+    /// a frosted bar along the bottom carrying the app's icon, name and Get.
+    /// The tap-to-open sits on the artwork alone; Get is a sibling overlay so
+    /// the two never share a gesture - see `RailAppEntry`.
     var body: some View {
         ZStack {
             cardBackground
         }
-        .overlay(alignment: .top) {
-            // Centred in the zone above the title, not the card's own
-            // geometric middle - that put the icon equidistant from the top
-            // edge and the title/Get row, when the title row already reads
-            // as the card's natural bottom weight. 188 is the measured
-            // distance from the card's top edge to the title's top edge at
-            // the card's fixed 236pt height and this text stack - it isn't
-            // derived, so it has to move if either does.
-            Color.clear
-                .frame(height: 188)
-                .overlay(
-                    RemoteAppIconView(url: iconURL, size: 88)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 19.6, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
-                        )
-                        .shadow(color: tint.darker.opacity(0.6), radius: 16, y: 8)
-                )
+        .overlay(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(category.uppercased())
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+                Text(title)
+                    .font(.largeTitle.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .allowsHitTesting(false)
+        }
+        .overlay {
+            RemoteAppIconView(url: iconURL, size: 140)
+                .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+                .offset(y: 10)
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .overlay(alignment: .bottom) {
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 12) {
+                RemoteAppIconView(url: iconURL, size: 48)
+                VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(.title3.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Text(category)
-                        .font(.subheadline)
+                        .font(.caption)
                         .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(1)
                 }
-
                 Spacer(minLength: 8)
-
-                // The same capsule the rail rows use, so Get reads as one
-                // control across the feed. Only the label differs: red on a
-                // dark row is the app's accent, but on a saturated card of
-                // the app's own colour it is one hue too many.
-                // White at low opacity, not the system fill: that fill is
-                // near-black, and on a saturated card it reads as a hole
-                // punched through the artwork rather than a control sitting
-                // on it.
                 AppGetButton(browseApp: browseApp,
-                             solidFill: Color.white.opacity(0.22))
+                             solidFill: Color.white.opacity(0.25))
             }
-            .padding(18)
+            .padding(12)
+            .background(.ultraThinMaterial)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 236)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
-        )
+        .frame(height: 380)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .modifier(IconTint(iconURL: iconURL,
                            fallbackKey: app.bundleIdentifier,
                            tint: $tint))

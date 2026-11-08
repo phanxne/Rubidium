@@ -204,7 +204,7 @@ struct DiscoverTab: View {
         PagedRail(items: feed.hero,
                   rowsPerColumn: 1,
                   peek: 8,
-                  rowHeight: 236) { item in
+                  rowHeight: 380) { item in
             FeaturedAppCard(browseApp: item,
                             title: categories.displayName(for: item.app),
                             category: categories.category(for: item.app),

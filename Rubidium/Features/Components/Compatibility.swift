@@ -107,27 +107,12 @@ extension View {
         }
     }
 
-    /// The App Store's Get pill, from system button styles.
-    ///
-    /// A bordered capsule with the tint on its label, which is what Get looks
-    /// like everywhere else on the platform. With a `solidFill` - for a card
-    /// that already has a colour of its own - it becomes a prominent capsule
-    /// in that colour. Press state, Dynamic Type, Increase Contrast and the
-    /// disabled look all come from the OS.
-    @ViewBuilder
+    /// The App Store's Get pill: a light grey capsule holding bold, upper-case
+    /// accent text. Drawn as the App Store draws it - no glass, no border - so
+    /// it reads the same beside Apple's own rows. With a `solidFill` (a card
+    /// with colour of its own) the capsule takes that fill and white text.
     func getPillStyle(solidFill: Color? = nil) -> some View {
-        if let solidFill {
-            if #available(iOS 26.0, *) {
-                self.buttonStyle(.glassProminent).tint(solidFill).controlSize(.small)
-            } else {
-                self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                    .tint(solidFill).controlSize(.small)
-            }
-        } else if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass).controlSize(.small)
-        } else {
-            self.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-        }
+        buttonStyle(AppStoreGetStyle(fill: solidFill))
     }
 
     /// The system search field, at the bottom on iOS 26 and under the
@@ -263,5 +248,23 @@ extension View {
             self.background(.ultraThinMaterial,
                             in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         }
+    }
+}
+
+/// See `View.getPillStyle`.
+struct AppStoreGetStyle: ButtonStyle {
+
+    var fill: Color?
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(.subheadline, design: .default).weight(.bold))
+            .textCase(.uppercase)
+            .foregroundStyle(fill == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.white))
+            .padding(.horizontal, 18)
+            .frame(minWidth: 72, minHeight: 30)
+            .background(Capsule().fill(fill ?? Color(.tertiarySystemFill)))
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(Capsule())
     }
 }
