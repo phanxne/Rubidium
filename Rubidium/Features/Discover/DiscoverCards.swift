@@ -237,32 +237,33 @@ struct FeaturedAppCard: View {
             cardBackground
         }
         .overlay {
-            // The icon, once, as the card's artwork.
-            RemoteAppIconView(url: iconURL, size: 84)
-                .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
-                .offset(y: -36)
-                .allowsHitTesting(false)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
-        .overlay(alignment: .bottom) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(category)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.75))
-                        .lineLimit(1)
+            // Laid out as art-then-bar rather than offsets, so the icon is
+            // centred in exactly the space the bar leaves.
+            VStack(spacing: 0) {
+                RemoteAppIconView(url: iconURL, size: 84)
+                    .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onOpen)
+
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(category)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.75))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    AppGetButton(browseApp: browseApp,
+                                 solidFill: Color.black.opacity(0.35))
                 }
-                Spacer(minLength: 8)
-                AppGetButton(browseApp: browseApp,
-                             solidFill: Color.black.opacity(0.35))
+                .padding(12)
+                .background(.ultraThinMaterial)
             }
-            .padding(12)
-            .background(.ultraThinMaterial)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 220)
