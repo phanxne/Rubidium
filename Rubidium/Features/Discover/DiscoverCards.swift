@@ -228,51 +228,32 @@ struct FeaturedAppCard: View {
     /// problem `RailAppEntry` exists to avoid below: a plain tap gesture on
     /// an ancestor still fires alongside a `Button` inside it; Get would have
     /// opened the detail page on every download.
-    /// The App Store's featured card: an eyebrow, a large title, then art, with
-    /// a frosted bar along the bottom carrying the app's icon, name and Get.
+    /// The featured card: the icon once as the art, and a frosted bar along the
+    /// bottom carrying the name, the category and Get - each shown once.
     /// The tap-to-open sits on the artwork alone; Get is a sibling overlay so
     /// the two never share a gesture - see `RailAppEntry`.
     var body: some View {
         ZStack {
             cardBackground
         }
-        .overlay(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(category.uppercased())
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.8))
-                Text(title)
-                    .font(.largeTitle.weight(.bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .allowsHitTesting(false)
-        }
         .overlay {
-            // The icon again, cropped and enlarged, as the card's artwork. A
-            // second whole icon above the one in the bar said the same thing
-            // twice (Simplicity); this reads as art instead.
-            RemoteAppIconView(url: iconURL, size: 340)
-                .rotationEffect(.degrees(-8))
-                .offset(x: 110, y: 110)
-                .opacity(0.9)
+            // The icon, once, as the card's artwork.
+            RemoteAppIconView(url: iconURL, size: 160)
+                .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+                .offset(y: -30)
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onOpen)
         .overlay(alignment: .bottom) {
             HStack(spacing: 12) {
-                RemoteAppIconView(url: iconURL, size: 48)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.headline)
                         .foregroundStyle(.white)
                         .lineLimit(1)
                     Text(category)
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.75))
                         .lineLimit(1)
                 }
