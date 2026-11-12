@@ -1,4 +1,92 @@
-# Bug Report — Rubidium — 2026-09-12
+# Bug Report — Rubidium — 2026-11-12
+
+## Pass of 2026-11-12
+
+**Scope:** every authored Swift and C++ source file under `Rubidium/` (7 areas, 147 reader and skeptic passes). Each candidate was handed to two independent verifiers told to refute it; 70 candidates, 63 survived, 7 were refuted. All 63 were fixed the same day (commit `5a884a3`) and the 270-test suite passes.
+
+| Severity | Found | Fixed |
+|---|---|---|
+| 🔴 Critical | 3 | 3 |
+| 🟡 Intermediate | 28 | 28 |
+| 🟢 Normal | 32 | 32 |
+
+Findings that were fixed in part and what is left:
+
+- **Installed-app marker slots for random-bundle-ID signs** are still allocated at sign time rather than install-record time. Eviction now prefers unconfirmed owners, so the pool cannot wedge, but a slot can be held until it is recycled.
+- **DebExtractor** still runs synchronously on the main actor through `TweakStore`; the parsing is now bounded and safe but not off-thread.
+- **Local CA** has no `nameConstraints` extension; the trust-profile text now says what it signs for.
+- **Semi Local /install page** is per-install and limited to three requests, but has no peer check.
+- **TLS leaf identities** are cached per host (six hours) so the keychain stops growing per install; imported items are not deleted because that would invalidate the identity in use.
+
+| # | Severity | Where | Finding |
+|---|---|---|---|
+| 0 | critical | `Rubidium/Features/Discover/PagedRail.swift:198` | Pre-iOS 17 rail renders rows in a detached UIHostingController, so EnvironmentObjects are missing and the app crashes |
+| 1 | critical | `Rubidium/Bridge/RubidiumZsign.cpp:459` | Zip extraction follows planted symlinks, so an untrusted IPA can write outside the destination (zip-slip via symlink) |
+| 2 | critical | `Rubidium/Core/Sources/AltSourceDecoding.swift:90` | Huge JSON number in `size` crashes the app (Int64(Double) trap) |
+| 3 | intermediate | `Rubidium/Features/Discover/PagedRail.swift:99` | Rails keep stale BrowseApp copies after a refresh, so Get downloads an old build |
+| 4 | intermediate | `Rubidium/Features/Discover/DiscoverTab.swift:353` | Search recomputes the whole-catalogue aggregate on the main thread on every body pass |
+| 5 | intermediate | `Rubidium/Core/Install/InstallQueue.swift:388` | Queue marks an entry Installed even when the grace-end report later fails the job |
+| 6 | intermediate | `Rubidium/Core/Install/InstallCoordinator.swift:231` | reconcileServing's expiry path tears down without reportDelivery, leaving the record and countdown unresolved |
+| 7 | intermediate | `Rubidium/Core/Install/InstallCoordinator.swift:318` | Server claim is checked before signing, not before the server is started |
+| 8 | intermediate | `Rubidium/Core/Install/LocalHTTPSServer.swift:608` | A Range request that reaches EOF marks the whole payload as delivered |
+| 9 | intermediate | `Rubidium/Core/Install/InstallCoordinator.swift:928` | A failed install withdraws the row of an app that was already installed |
+| 10 | intermediate | `Rubidium/Core/Install/BackgroundStager.swift:217` | Background stager re-signs apps it already staged on every run |
+| 11 | intermediate | `Rubidium/Core/Install/TLSIdentityStore.swift:231` | Any Keychain read error regenerates and overwrites the trusted root CA |
+| 12 | intermediate | `Rubidium/Core/Signing/DebExtractor.swift:196` | Malformed tar header with a negative size field traps or hangs the app (crafted .deb) |
+| 13 | intermediate | `Rubidium/Core/Signing/DebExtractor.swift:224` | A symlinked .dylib in a .deb is imported as a dangling absolute link, so the tweak can never be injected |
+| 14 | intermediate | `Rubidium/Core/Signing/TweakStore.swift:165` | Replacing a catalog tweak with a newer build orphans its ID in every saved signing option, and the sign silently drops the tweak |
+| 15 | intermediate | `Rubidium/Core/Signing/SigningService.swift:141` | SigningService never observes task cancellation and no caller passes isCancelled, so cancelling a queue does not stop the sign |
+| 16 | intermediate | `Rubidium/Core/Sources/SourceStore.swift:542` | Deterministic row id collides for same-named listings in one repo |
+| 17 | intermediate | `Rubidium/Core/Sources/SourceStore.swift:430` | Refresh applies fetched data to a source row deleted during the await |
+| 18 | intermediate | `Rubidium/Core/Sources/AppDownloader.swift:203` | Re-tapping Get on a listing whose transfer failed leaves a resumable orphan record that auto-resumes next launch and imports a duplicate |
+| 19 | intermediate | `Rubidium/Core/Sources/AppDownloader.swift:221` | download() on a listing that is already downloading starts a second URLSession task for the same record |
+| 20 | intermediate | `Rubidium/Core/Sources/RemoteImage.swift:129` | RemoteImage never loads the new image when url changes during an in-flight load |
+| 21 | intermediate | `Rubidium/Core/Storage/DetectionMarker.swift:41` | Marker slot eviction leaves the evicted app's 'seen' flag, so a still-installed app is dropped from Installed |
+| 22 | intermediate | `Rubidium/Core/Tweaks/TweakFetcher.swift:173` | Remote catalog `id` is used unsanitised as a cache filename (path traversal write) |
+| 23 | intermediate | `Rubidium/Core/Tweaks/TweakCatalogStore.swift:121` | Validators are adopted/persisted without the catalog, so a 304 can leave the catalog empty forever |
+| 24 | intermediate | `Rubidium/Core/Signing/TweakStore.swift:165` | Catalog tweak slug is global in TweakStore but only unique per entry in the catalog |
+| 25 | intermediate | `Rubidium/Core/Install/InstallQueue.swift:389` | Queue marks an install Done after the coordinator has already reported it failed |
+| 26 | intermediate | `Rubidium/Core/Sources/SourceStore.swift:435` | Deleting a source while it is refreshing writes to a deleted Core Data row |
+| 27 | intermediate | `Rubidium/Features/Sources/AppDetailView.swift:158` | Picking a build from another listing sets selectedVersion that is then used with this listing's app |
+| 28 | intermediate | `Rubidium/Features/Library/LibraryTab.swift:263` | No re-entrancy guard on Library Install, so a double tap runs two concurrent installs against one server |
+| 29 | intermediate | `Rubidium/Features/Installed/CertificateRolloverView.swift:192` | Re-sign Apps ignores the certificate picked in its own 'Sign with' picker |
+| 30 | intermediate | `Rubidium/Features/Signing/PrepareSignSheet.swift:310` | Start Signing can be tapped repeatedly; each tap signs and installs again |
+| 31 | normal | `Rubidium/Features/Components/DocumentPicker.swift:56` | Picked document copies are never deleted, doubling disk use for imported IPAs |
+| 32 | normal | `Rubidium/App/Theme/Theme.swift:198` | Custom accent colour is never restored: selectCustom() persists accentPresetID as removed |
+| 33 | normal | `Rubidium/Core/Install/InstallQueue.swift:327` | A cancelled queue's in-flight work overwrites the Cancelled state |
+| 34 | normal | `Rubidium/Core/Install/InstallDiagnostics.swift:116` | Diagnostics report a false DNS failure for the device's .local name |
+| 35 | normal | `Rubidium/Core/Install/ManifestBuilder.swift:97` | Semi Local install values are concatenated into the query without encoding |
+| 36 | normal | `Rubidium/Core/Install/LocalHTTPSServer.swift:469` | Semi Local /install page is served at a fixed path on all interfaces and reveals the unguessable IPA URL |
+| 37 | normal | `Rubidium/Core/Install/TLSIdentityStore.swift:177` | verifyTrust reports server start or identity errors as 'untrusted' |
+| 38 | normal | `Rubidium/Core/Install/TLSIdentityStore.swift:350` | Each SecPKCS12Import adds another key and identity to the Keychain, and none are removed |
+| 39 | normal | `Rubidium/Core/Install/InstallCoordinator.swift:361` | Signed IPA is orphaned when the Library insert fails in signAndInstall |
+| 40 | normal | `Rubidium/Core/Install/InstallDiagnostics.swift:92` | Stale user-facing text from the removed certificate import, and an untrue claim about the root |
+| 41 | normal | `Rubidium/Core/Install/InstallKeepAlive.swift:50` | InstallKeepAlive attaches a new source node on every start and leaves the audio session active when the engine fails to start |
+| 42 | normal | `Rubidium/Core/Signing/SigningService.swift:332` | A failed or cancelled package step leaves a partial IPA in Signed/ |
+| 43 | normal | `Rubidium/Core/Signing/IPAMutator.swift:247` | Every sign, including dry runs, failed signs and randomised-ID signs, permanently consumes a detection-marker slot |
+| 44 | normal | `Rubidium/Core/Sources/AppCategoryLookup.swift:483` | currentVersionReleaseDate is always nil: ISO8601 formatter requires fractional seconds |
+| 45 | normal | `Rubidium/Core/Sources/AppCategoryLookup.swift:549` | Batched App Store lookup discards all earlier chunks if one chunk fails |
+| 46 | normal | `Rubidium/Core/Sources/SourceStore.swift:416` | lastError is cleared at the start of every refresh, so refreshAll hides all but the last source's failure |
+| 47 | normal | `Rubidium/Core/Sources/RemoteImage.swift:79` | Memory cache cost uses compressed data size, so the 64 MB limit does not bound memory |
+| 48 | normal | `Rubidium/Core/Tweaks/TweakFetcher.swift:141` | Force-unwrapped URL built from remote `repo` crashes on a malformed catalog value |
+| 49 | normal | `Rubidium/Core/Certificates/ExpiryNotifier.swift:110` | ExpiryNotifier.reschedule is re-entrant and overstates scheduledCount |
+| 50 | normal | `Rubidium/Core/Storage/CoreDataStack.swift:90` | saveViewContext swallows failures; callers leave orphaned files/secrets or delete files for rows that still exist |
+| 51 | normal | `Rubidium/Core/Certificates/CertificateImporter.swift:146` | Any non-auth SecPKCS12Import failure falls through to the bare-key branch |
+| 52 | normal | `Rubidium/Core/Install/InstallQueue.swift:327` | Cancelling the queue is overwritten when an in-flight sign finishes |
+| 53 | normal | `Rubidium/Core/Install/InstallQueue.swift:287` | Free-space check runs before the reusable-signature shortcut |
+| 54 | normal | `Rubidium/Core/Install/InstallQueue.swift:307` | Reusable-signature lookup ignores the bundle identifier that resign/update entries require |
+| 55 | normal | `Rubidium/Features/Sources/RepositoriesSheet.swift:114` | Source reordering is unreachable: .onMove with no edit mode |
+| 56 | normal | `Rubidium/Features/Sources/AddSourceSheet.swift:79` | Clipboard is read inside the view body on every re-render |
+| 57 | normal | `Rubidium/Features/Sources/PrivacyPermission.swift:169` | WrappingChips height is estimated from the screen width, not the width it is laid out in |
+| 58 | normal | `Rubidium/Features/Signing/PrepareSignSheet.swift:206` | Picking a certificate silently reverts a custom bundle identifier |
+| 59 | normal | `Rubidium/Features/Certificates/ImportCertificateSheet.swift:169` | Import stays enabled after a mismatch warning, so a second tap imports a duplicate certificate |
+| 60 | normal | `Rubidium/Features/Settings/SigningOptionsView.swift:43` | 'Save preset' alert relies on a TextField inside an alert, which is iOS 16+ only |
+| 61 | normal | `Rubidium/Features/Signing/PrepareSignSheet.swift:84` | Replacement icon path is a transient picker copy but is persisted in saved options |
+| 62 | normal | `Rubidium/Features/Settings/EntitlementsView.swift:99` | Replacing or clearing a custom entitlements file leaks the previous copy |
+
+---
+
+## Earlier pass — 2026-09-12
 
 **Scope of this pass:** the 19 commits between `3e18c9a` ("Rebrand Crucible to Rubidium", the commit the previous pass audited) and `04e6d7a` — 113 files, ~7,300 insertions. Swift sources under `Rubidium/` were read; `.icon` bundles, `project.yml`, `Info.plist` and `RubidiumTests/` were not audited for their own defects. Everything before `3e18c9a` was covered by the 2026-09-02 pass below and was not re-read, except to re-verify that pass's five open findings.
 
