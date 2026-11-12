@@ -76,7 +76,8 @@ final class TweakInstaller {
             let asset = try await fetcher.fetch(definition)
             let tweak = try library.importCatalogAsset(from: asset.fileURL,
                                                        definitionID: definition.id,
-                                                       assetID: asset.assetID)
+                                                       assetID: asset.assetID,
+                                                       repo: definition.repo)
             dylibs.append(contentsOf: tweak.dylibURLs)
             tweakIDs.append(tweak.id)
         }

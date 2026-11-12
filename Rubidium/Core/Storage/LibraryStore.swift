@@ -54,9 +54,12 @@ struct LibraryItem: Identifiable, Equatable, Sendable {
 enum LibraryStoreError: LocalizedError {
     case notAnIPA
     case copyFailed(underlying: Error)
+    case saveFailed
 
     var errorDescription: String? {
         switch self {
+        case .saveFailed:
+            return "The file could not be added to the Library."
         case .notAnIPA:
             return "Only .ipa files can be added to the Library."
         case .copyFailed(let underlying):
@@ -353,7 +356,11 @@ final class LibraryStore: ObservableObject {
         if let row = try? stack.viewContext.fetch(request).first {
             stack.viewContext.delete(row)
         }
-        stack.saveViewContext()
+        // If the row survives, so must the file it points at.
+        guard stack.saveViewContext() else {
+            reload()
+            return
+        }
         try? FileManager.default.removeItem(at: item.fileURL)
         try? FileManager.default.removeItem(at: item.iconURL)
         reload()
@@ -419,10 +426,18 @@ final class LibraryStore: ObservableObject {
         row.originalItemID = originalItemID
         row.certificateID = certificateID
 
-        stack.saveViewContext()
+        // Nothing would list or delete the file and icon written above if the
+        // row never lands.
+        guard stack.saveViewContext() else {
+            try? FileManager.default.removeItem(at: fileURL)
+            try? FileManager.default.removeItem(
+                at: Paths.libraryIcons.appendingPathComponent("\(id.uuidString).png"))
+            reload()
+            throw LibraryStoreError.saveFailed
+        }
         reload()
 
-        guard let created = item(id: id) else { throw CertificateStoreError.saveFailed }
+        guard let created = item(id: id) else { throw LibraryStoreError.saveFailed }
         return created
     }
 

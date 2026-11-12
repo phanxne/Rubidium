@@ -87,7 +87,8 @@ struct TweaksView: View {
         .sheet(isPresented: $importing) {
             DocumentPicker(contentTypes: [.dylib, .debianPackage],
                           allowsMultipleSelection: true,
-                          tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                          tintColor: UIColor(theme.accent(for: colorScheme)),
+                          removesCopiesAfterPick: true) { urls in
                 errorMessage = nil
                 for url in urls {
                     do {

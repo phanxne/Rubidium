@@ -130,10 +130,11 @@ struct WrappingChips: View {
     }
 
     private func rows(fitting availableWidth: CGFloat) -> [[Item]] {
+        guard availableWidth > 0 else { return [uniqueItems] }
         var rows: [[Item]] = [[]]
         var remaining = availableWidth
 
-        for item in items {
+        for item in uniqueItems {
             let itemWidth = min(width(of: item), availableWidth)
             if itemWidth > remaining, !rows[rows.count - 1].isEmpty {
                 rows.append([item])
@@ -146,29 +147,40 @@ struct WrappingChips: View {
         return rows
     }
 
+    /// The width this view is actually laid out in, measured rather than
+    /// assumed: in Split View, Slide Over or a narrow column it is well under
+    /// the screen width, and rows broken for the wrong width overflow.
+    @State private var measuredWidth: CGFloat = 0
+
+    /// Repeated texts would give repeated `ForEach` ids.
+    private var uniqueItems: [Item] {
+        var seen = Set<Item>()
+        return items.filter { seen.insert($0).inserted }
+    }
+
     var body: some View {
-        GeometryReader { proxy in
-            VStack(alignment: .leading, spacing: spacing) {
-                ForEach(Array(rows(fitting: proxy.size.width).enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: spacing) {
-                        ForEach(row, id: \.self) { item in
-                            chip(item)
-                        }
+        // Sized by its own content, so the height always matches the rows
+        // broken for the measured width. Before the first measurement there
+        // is nothing to break against, so one row per chip is never wrong
+        // for long: the preference fires on the first layout pass.
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(Array(rows(fitting: measuredWidth).enumerated()), id: \.offset) { _, row in
+                HStack(spacing: spacing) {
+                    ForEach(row, id: \.self) { item in
+                        chip(item)
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        // A GeometryReader fills whatever it is given and reports nothing back,
-        // so the height it should occupy has to be worked out here.
-        .frame(height: estimatedHeight)
-    }
-
-    /// Assumes the common case of a full-width section with 32pt of margins.
-    private var estimatedHeight: CGFloat {
-        let available = UIScreen.main.bounds.width - 32
-        let lines = max(rows(fitting: available).count, 1)
-        return CGFloat(lines) * 26 + CGFloat(lines - 1) * spacing
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: WrappingChipsWidthKey.self, value: proxy.size.width)
+            }
+        )
+        .onPreferenceChange(WrappingChipsWidthKey.self) { width in
+            if abs(width - measuredWidth) > 0.5 { measuredWidth = width }
+        }
     }
 
     private func chip(_ item: Item) -> some View {
@@ -189,5 +201,12 @@ struct WrappingChips: View {
         .background(
             Capsule().fill(Color(.tertiarySystemFill))
         )
+    }
+}
+
+private struct WrappingChipsWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }

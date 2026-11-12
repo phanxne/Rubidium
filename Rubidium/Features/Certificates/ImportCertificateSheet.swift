@@ -33,9 +33,13 @@ struct ImportCertificateSheet: View {
     @State private var errorMessage: String?
     @State private var warningMessage: String?
     @State private var isImporting = false
+    /// The identity is already stored. The files stay on screen so the warning
+    /// can be read against them, but importing them again would add a second
+    /// copy of the same certificate.
+    @State private var didImport = false
 
     private var canImport: Bool {
-        identityURL != nil && profileURL != nil && !isImporting
+        identityURL != nil && profileURL != nil && !isImporting && !didImport
     }
 
     var body: some View {
@@ -88,7 +92,7 @@ struct ImportCertificateSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(didImport ? "Done" : "Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Import", action: performImport)
@@ -169,6 +173,7 @@ struct ImportCertificateSheet: View {
             if let warning = certificates.lastImportWarning {
                 // Imported, but flag the mismatch rather than dismissing silently.
                 warningMessage = warning
+                didImport = true
                 isImporting = false
             } else {
                 dismiss()

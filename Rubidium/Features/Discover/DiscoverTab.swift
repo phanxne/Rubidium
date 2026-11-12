@@ -31,6 +31,14 @@ struct DiscoverTab: View {
     @State private var isRebuildingDerived = false
     @State private var derivedRebuildIsPending = false
 
+    /// The search results for `trimmedQuery`, produced off the main thread.
+    ///
+    /// Aggregating the whole catalogue is seconds of work on a large repo, so
+    /// it cannot sit in `body`, which runs on every keystroke and on every
+    /// metadata batch. nil until the first pass for a query has landed.
+    @State private var searchResultList: [BrowseApp]?
+    @State private var searchTask: Task<Void, Never>?
+
     /// What a rail tap pushes.
     ///
     /// Rails cannot host `NavigationLink`s - see `RailAppEntry` - so the rows
@@ -124,6 +132,7 @@ struct DiscoverTab: View {
         // catalogue is whatever it was at launch, and switching a repository
         // off leaves its apps on screen until the app is killed.
         .onChange(of: sources.revision) { _ in rebuildCatalog() }
+        .onChange(of: trimmedQuery) { _ in runSearch() }
         .onAppear {
             if !hasBuilt { rebuildCatalog() }
         }
@@ -132,7 +141,10 @@ struct DiscoverTab: View {
         // and rebuilding from it would show the catalogue as it was before the
         // refresh. The same note is on RootTabView's own subscriptions.
         .onReceive(sources.$apps) { _ in
-            Task { @MainActor in rebuildCatalog() }
+            Task { @MainActor in
+                rebuildCatalog()
+                runSearch(debounce: false)
+            }
         }
         // Only the derived slices, never the whole catalogue - see
         // `rebuildDerived`.
@@ -349,10 +361,37 @@ struct DiscoverTab: View {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Re-runs the search for the current query without blocking the main
+    /// actor. A newer keystroke cancels the older pass, and a short delay
+    /// lets a burst of typing collapse into one aggregate.
+    private func runSearch(debounce: Bool = true) {
+        searchTask?.cancel()
+        let query = trimmedQuery
+        guard !query.isEmpty else {
+            searchResultList = nil
+            return
+        }
+        // Snapshotted here, on the main actor, and handed to a pure function.
+        let apps = sources.apps
+        searchTask = Task { @MainActor in
+            if debounce {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard !Task.isCancelled else { return }
+            }
+            let found = await Task.detached(priority: .userInitiated) {
+                SourceStore.aggregate(apps, searchText: query)
+            }.value
+            guard !Task.isCancelled else { return }
+            searchResultList = found
+        }
+    }
+
     private var searchResults: some View {
-        let results = sources.aggregatedApps(searchText: trimmedQuery)
+        let results = searchResultList ?? []
         return Group {
-            if results.isEmpty {
+            if searchResultList == nil {
+                Color.clear
+            } else if results.isEmpty {
                 VStack(spacing: 0) {
                     EmptyStateView(icon: "magnifyingglass",
                                    title: "No matches",

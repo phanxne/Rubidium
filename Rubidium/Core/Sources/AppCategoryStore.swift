@@ -157,23 +157,30 @@ final class AppCategoryStore: ObservableObject {
         Task {
             defer { for identifier in identifiers { inFlight.remove(identifier) } }
 
-            guard let found = try? await lookup.metadata(forBundleIdentifiers: identifiers) else {
-                // A 403, a timeout, or no network says nothing about whether
-                // these apps exist - see `resolveOne`. Left unrecorded so the
-                // next screen that needs them tries again.
-                return
-            }
+            // Each chunk is recorded as it arrives, so a failure part-way
+            // through a large catalogue keeps what the earlier chunks found
+            // instead of throwing the whole batch away.
+            let found = try? await lookup.metadata(
+                forBundleIdentifiers: identifiers,
+                onChunk: { [weak self] chunk, results in
+                    guard let self else { return }
+                    for (identifier, metadata) in results {
+                        self.resolvedStorage[identifier] = metadata
+                    }
+                    // Absent from a chunk's response means Apple has no listing
+                    // under that identifier. That is an answer, and it will not
+                    // change. Identifiers in chunks that never ran are not
+                    // recorded, so the next screen that needs them tries again.
+                    for identifier in chunk where results[identifier] == nil {
+                        self.permanentMisses.insert(identifier)
+                    }
+                    self.noteChanged()
+                })
 
-            for (identifier, metadata) in found {
-                resolvedStorage[identifier] = metadata
-            }
-            // Absent from the response means Apple has no listing under that
-            // identifier. That is an answer, and it will not change.
-            for identifier in identifiers where found[identifier] == nil {
-                permanentMisses.insert(identifier)
-            }
+            // A 403, a timeout, or no network says nothing about whether the
+            // remaining apps exist - see `resolveOne`.
+            guard let found else { return }
 
-            noteChanged()
             for identifier in found.keys {
                 ensureResolvingChart(bundleIdentifier: identifier)
             }

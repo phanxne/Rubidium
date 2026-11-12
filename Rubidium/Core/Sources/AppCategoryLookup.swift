@@ -161,6 +161,20 @@ actor AppCategoryLookup {
         return formatter
     }()
 
+    /// The lookup API sends `2024-05-10T07:00:00Z` with no fractional seconds,
+    /// which a formatter configured with `.withFractionalSeconds` rejects, so
+    /// the release date was nil for every entry. The fractional form is kept
+    /// as a fallback for responses that do carry it.
+    private static let plainDateFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    static func parseReleaseDate(_ raw: String) -> Date? {
+        plainDateFormatter.date(from: raw) ?? dateFormatter.date(from: raw)
+    }
+
     /// Looks up one bundle identifier. Callers are expected to serialize
     /// their own concurrency (see AppCategoryStore) - this only guarantees
     /// requests it personally issues are spaced out, not that only one caller
@@ -199,8 +213,16 @@ actor AppCategoryLookup {
     /// placeholder, so the result is keyed by identifier and a missing key
     /// means the same thing `notFound` means from the single lookup: a real
     /// answer, not a failure.
+    ///
+    /// `onChunk` is called as each chunk of up to `batchSize` identifiers
+    /// completes, with the identifiers asked for and what came back. A later
+    /// chunk failing (a 403, going offline) throws and loses the return value,
+    /// but everything delivered through `onChunk` before that is kept by the
+    /// caller.
     func metadata(forBundleIdentifiers identifiers: [String],
-                  batchSize: Int = 100) async throws -> [String: AppStoreMetadata] {
+                  batchSize: Int = 100,
+                  onChunk: (([String], [String: AppStoreMetadata]) async -> Void)? = nil)
+        async throws -> [String: AppStoreMetadata] {
         var resolved: [String: AppStoreMetadata] = [:]
 
         for start in stride(from: 0, to: identifiers.count, by: batchSize) {
@@ -228,11 +250,14 @@ actor AppCategoryLookup {
             }
 
             let decoded = try JSONDecoder().decode(LookupResult.self, from: data)
+            var found: [String: AppStoreMetadata] = [:]
             for entry in decoded.results {
                 guard let identifier = entry.bundleId,
                       let metadata = Self.makeMetadata(from: entry) else { continue }
+                found[identifier] = metadata
                 resolved[identifier] = metadata
             }
+            await onChunk?(chunk, found)
         }
 
         return resolved
@@ -249,7 +274,7 @@ actor AppCategoryLookup {
 
         var releaseDate: Date?
         if let raw = entry.currentVersionReleaseDate {
-            releaseDate = dateFormatter.date(from: raw)
+            releaseDate = parseReleaseDate(raw)
         }
 
         return AppStoreMetadata(

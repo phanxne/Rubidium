@@ -343,7 +343,7 @@ final class LocalHTTPSServerTests: XCTestCase {
         XCTAssertFalse(server.delivery.started)
 
         let page = try await URLSession(configuration: .ephemeral)
-            .data(from: URL(string: "http://127.0.0.1:\(port)/install")!)
+            .data(from: URL(string: "http://127.0.0.1:\(port)\(served.installPagePath)")!)
         XCTAssertEqual((page.1 as? HTTPURLResponse)?.statusCode, 200)
         XCTAssertEqual((page.1 as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type"), "text/html")
         XCTAssertEqual(String(decoding: page.0, as: UTF8.self), "<html>redirect</html>")

@@ -37,20 +37,12 @@ struct AddSourceSheet: View {
                     }
                 }
 
-                if let clipboard = clipboardSuggestion {
+                if hasClipboardText {
                     Section {
                         Button {
-                            urlText = clipboard
+                            if let clipboard = clipboardSuggestion { urlText = clipboard }
                         } label: {
-                            HStack {
-                                Label("Paste from clipboard", systemImage: "doc.on.clipboard")
-                                Spacer()
-                                Text(clipboard)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
+                            Label("Paste from clipboard", systemImage: "doc.on.clipboard")
                         }
                     }
                 }
@@ -74,12 +66,19 @@ struct AddSourceSheet: View {
         }
     }
 
-    /// Offers the clipboard only when it plausibly holds a repository URL.
+    /// Whether the pasteboard holds text. `hasStrings` does not read the
+    /// contents, so it does not raise the paste banner or prompt; the text
+    /// itself is read only when the user taps the button.
+    private var hasClipboardText: Bool {
+        UIPasteboard.general.hasStrings
+    }
+
+    /// The clipboard text, if it plausibly holds a repository URL. Read on
+    /// demand from the button action only.
     private var clipboardSuggestion: String? {
         guard let text = UIPasteboard.general.string?
             .trimmingCharacters(in: .whitespacesAndNewlines),
               !text.isEmpty,
-              text != urlText,
               text.count < 300,
               text.lowercased().hasPrefix("http") || text.lowercased().hasPrefix("altstore://")
         else { return nil }

@@ -123,6 +123,23 @@ enum SigningError: LocalizedError {
 
 // MARK: - Service
 
+/// Lets a `@Sendable` closure read a cancellation that arrives from
+/// `withTaskCancellationHandler`, which runs on a different thread from the
+/// archive callbacks that poll it.
+private final class CancellationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isSet: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return value
+    }
+
+    func set() {
+        lock.lock(); value = true; lock.unlock()
+    }
+}
+
 actor SigningService {
 
     static let shared = SigningService()
@@ -138,14 +155,46 @@ actor SigningService {
     /// so a trip during `.signing` is caught the moment that call returns,
     /// before the result is packaged or handed back. Late, but never a lie
     /// about having interrupted it.
+    ///
+    /// Cancelling the calling task counts as a trip too, so callers that only
+    /// cancel their `Task` (the install queue, a background-task expiry) stop
+    /// the run the same way as one that passes `isCancelled`.
     func sign(_ request: SigningRequest,
               onLogLine: (@Sendable (String) -> Void)? = nil,
               isCancelled: (@Sendable () -> Bool)? = nil,
               progress: @escaping @Sendable (SignProgress) -> Void) async throws -> SigningResult {
 
+        let flag = CancellationFlag()
+        let tripped: @Sendable () -> Bool = { flag.isSet || isCancelled?() == true }
+
+        return try await withTaskCancellationHandler {
+            try await runPipeline(request, onLogLine: onLogLine, isCancelled: tripped, progress: progress)
+        } onCancel: {
+            flag.set()
+        }
+    }
+
+    private func runPipeline(_ request: SigningRequest,
+                             onLogLine: (@Sendable (String) -> Void)?,
+                             isCancelled: (@Sendable () -> Bool)?,
+                             progress: @escaping @Sendable (SignProgress) -> Void) async throws -> SigningResult {
+
         let started = Date()
         let scratch = Paths.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
+
+        // Undo what a run that did not finish leaves behind: a half-written
+        // output IPA, and an install-marker slot reserved for an app that was
+        // never produced.
+        var completed = false
+        var outputStarted = false
+        var reservedMarkerID: String?
+        defer {
+            if !completed {
+                if outputStarted { try? FileManager.default.removeItem(at: request.outputIPA) }
+                if let id = reservedMarkerID { DetectionMarker.release(id) }
+            }
+        }
 
         func checkCancellation() throws {
             if isCancelled?() == true { throw SigningError.cancelled }
@@ -239,6 +288,14 @@ actor SigningService {
         let mutator = IPAMutator(appDirectory: appDirectory,
                                  options: request.options,
                                  elleKit: request.elleKit)
+        // apply() reserves a marker slot for real runs. Note whether this run
+        // is the one that creates it, so a failure later on can give it back.
+        if !request.options.dryRun,
+           let markerID = mutator.resolvedBundleIdentifier(originalBundleID: originalBundleID)
+                ?? originalBundleID,
+           DetectionMarker.assignedSlot(for: markerID) == nil {
+            reservedMarkerID = markerID
+        }
         let mutations = try mutator.apply()
         for record in mutations {
             onLogLine?("• \(record.summary)")
@@ -281,6 +338,7 @@ actor SigningService {
         if request.options.dryRun {
             onLogLine?("Dry run - stopping before signing. No output was produced.")
             report(.finished, 1, "Dry run complete")
+            completed = true
             return SigningResult(outputIPA: nil,
                                  bundles: bundles,
                                  mutations: mutations,
@@ -323,6 +381,7 @@ actor SigningService {
         report(.packaging, 0, "Building IPA")
 
         try? FileManager.default.removeItem(at: request.outputIPA)
+        outputStarted = true
         try FileManager.default.createDirectory(
             at: request.outputIPA.deletingLastPathComponent(),
             withIntermediateDirectories: true)
@@ -347,6 +406,7 @@ actor SigningService {
 
         report(.finished, 1, "Done")
 
+        completed = true
         return SigningResult(outputIPA: request.outputIPA,
                              bundles: bundles,
                              mutations: mutations,

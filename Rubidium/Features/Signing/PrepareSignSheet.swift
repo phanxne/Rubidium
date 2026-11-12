@@ -44,6 +44,9 @@ struct PrepareSignSheet: View {
     @State private var startSigning = false
     @State private var pickingIcon = false
     @State private var installJob: InstallJob?
+    /// A sign-and-install run is in flight. `installJob` is only set once the
+    /// whole run returns, so nothing else covers the form while it signs.
+    @State private var isStarting = false
     /// Whether `prefill` has already run.
     ///
     /// It used to key off `selectedCertificate == nil`, which is only a proxy
@@ -81,7 +84,8 @@ struct PrepareSignSheet: View {
             .sheet(isPresented: $pickingIcon) {
                 DocumentPicker(contentTypes: [.png, .image],
                                tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
-                    options.replacementIconPath = urls.first?.path
+                    guard let url = urls.first else { return }
+                    options.replacementIconPath = storeReplacementIcon(url)
                 }
             }
             .fullScreenCover(isPresented: $startSigning) {
@@ -202,8 +206,7 @@ struct PrepareSignSheet: View {
     private var signingSection: some View {
         Section {
             NavigationLink {
-                SigningCertificatePicker(selection: $selectedCertificate,
-                                         onSelect: prefillBundleIdentifier)
+                SigningCertificatePicker(selection: $selectedCertificate)
             } label: {
                 HStack {
                     Text("Certificate")
@@ -267,7 +270,7 @@ struct PrepareSignSheet: View {
             FadingBlur()
                 .overlay(alignment: .bottom) {
                     SheetActionButton(title: "Start Signing",
-                                      isEnabled: selectedCertificate != nil,
+                                      isEnabled: selectedCertificate != nil && !isStarting,
                                       action: start)
                         .padding(.horizontal, 16)
                         .offset(y: -40)
@@ -289,7 +292,7 @@ struct PrepareSignSheet: View {
     }
 
     private func start() {
-        guard selectedCertificate != nil else { return }
+        guard selectedCertificate != nil, !isStarting else { return }
         beginWork()
     }
 
@@ -307,12 +310,32 @@ struct PrepareSignSheet: View {
                                      installed: installed,
                                      tweaks: tweaks)
 
+        isStarting = true
         Task { @MainActor in
+            defer { isStarting = false }
             installJob = await installer.signAndInstall(item: item,
                                                         certificate: certificate,
                                                         options: resolvedOptions,
                                                         sourceName: item.sourceName,
                                                         context: context)
+        }
+    }
+
+    /// The picker hands back a temporary copy that the system may clear, but
+    /// the path is saved with "Remember for this app" and reused by later
+    /// re-signs. Keep a copy in app storage and use that instead.
+    private func storeReplacementIcon(_ url: URL) -> String {
+        let fm = FileManager.default
+        let directory = Paths.options.appendingPathComponent("Icons", isDirectory: true)
+        let destination = directory.appendingPathComponent("\(UUID().uuidString).png")
+        do {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            let needsScope = url.startAccessingSecurityScopedResource()
+            defer { if needsScope { url.stopAccessingSecurityScopedResource() } }
+            try fm.copyItem(at: url, to: destination)
+            return destination.path
+        } catch {
+            return url.path
         }
     }
 

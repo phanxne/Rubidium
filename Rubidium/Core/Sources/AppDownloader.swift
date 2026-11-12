@@ -197,11 +197,32 @@ final class AppDownloader: ObservableObject {
                 && $0.sourceName == sourceName
         }
 
+        // A job in `jobs` is a transfer the session is running right now
+        // (terminal jobs were swept above), so it must not be started twice.
+        let isRunning = previous.contains { $0.state == .downloading }
+
         // An interrupted transfer of this same listing is resumed rather than
         // started over - `BackgroundDownloadSession.start` picks the resume
-        // data up if it is there.
-        let existing = records.first { record in
-            previous.contains { $0.id == record.id }
+        // data up if it is there. Looked up in `records`, not via `jobs`:
+        // a failed transfer ends its job but keeps the record for its resume
+        // data, so going through `jobs` never found it, created a second
+        // record, and left the old one to auto-resume and import a duplicate
+        // on the next launch.
+        let sameListing: (DownloadRecord) -> Bool = {
+            $0.bundleIdentifier == app.bundleIdentifier
+                && $0.appName == app.name
+                && $0.sourceName == sourceName
+        }
+        var existing = records.first { sameListing($0) && $0.downloadURL == version.downloadURL }
+        if !isRunning {
+            // Leftovers of this listing that cannot be resumed into this
+            // request (a different build's URL) are dropped, not orphaned.
+            for stale in records where sameListing(stale) && stale.id != existing?.id {
+                discard(stale.id)
+            }
+        }
+        if existing == nil, isRunning {
+            existing = records.first { record in previous.contains { $0.id == record.id } }
         }
         jobs.removeAll { job in previous.contains { $0.id == job.id } }
 
@@ -218,7 +239,12 @@ final class AppDownloader: ObservableObject {
         }
 
         jobs.append(job(from: record, state: .downloading))
-        session.start(record)
+        // A second `start` for the same record would run two tasks over one
+        // directory and one download.ipa; the running one just gets a new
+        // waiter below.
+        if !isRunning || existing == nil {
+            session.start(record)
+        }
 
         return await withCheckedContinuation { continuation in
             // Superseded, not dropped. Two Get buttons can point at the same

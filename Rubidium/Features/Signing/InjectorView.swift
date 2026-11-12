@@ -65,7 +65,8 @@ struct InjectorView: View {
         .sheet(isPresented: $importing) {
             DocumentPicker(contentTypes: [.dylib, .debianPackage],
                            allowsMultipleSelection: true,
-                           tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                           tintColor: UIColor(theme.accent(for: colorScheme)),
+                           removesCopiesAfterPick: true) { urls in
                 importing = false
                 importFiles(urls)
             }
@@ -264,7 +265,8 @@ struct InjectorView: View {
                 let asset = try await TweakFetcher.shared.fetch(definition)
                 let tweak = try tweaks.importCatalogAsset(from: asset.fileURL,
                                                           definitionID: definition.id,
-                                                          assetID: asset.assetID)
+                                                          assetID: asset.assetID,
+                                                          repo: definition.repo)
                 if !options.injectedTweakIDs.contains(tweak.id) {
                     // Appended rather than inserted: the catalog's own
                     // `injectOrder` only orders a whole resolved set, and the

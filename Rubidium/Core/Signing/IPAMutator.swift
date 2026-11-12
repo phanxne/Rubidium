@@ -246,7 +246,10 @@ struct IPAMutator {
         // DetectionMarker.
         if let original = plist["CFBundleIdentifier"] as? String {
             let finalID = resolvedBundleIdentifier(originalBundleID: original) ?? original
-            let marker = DetectionMarker.scheme(for: finalID)
+            // A dry run produces no app, so it must not reserve a slot.
+            let marker = options.dryRun
+                ? DetectionMarker.previewScheme(for: finalID)
+                : DetectionMarker.scheme(for: finalID)
             var types = plist["CFBundleURLTypes"] as? [[String: Any]] ?? []
             types.append(["CFBundleURLName": "app.rubidium.marker",
                           "CFBundleURLSchemes": [marker]])

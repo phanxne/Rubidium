@@ -31,6 +31,20 @@ final class InstallKeepAlive {
     private let engine = AVAudioEngine()
     private var isRunning = false
 
+    /// Attached once. Attaching a fresh node on every start would pile nodes
+    /// onto the shared engine, since `stop()` leaves the graph in place.
+    private lazy var silence: AVAudioSourceNode = {
+        let node = AVAudioSourceNode { _, _, _, audioBufferList -> OSStatus in
+            for buffer in UnsafeMutableAudioBufferListPointer(audioBufferList) {
+                memset(buffer.mData, 0, Int(buffer.mDataByteSize))
+            }
+            return noErr
+        }
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: nil)
+        return node
+    }()
+
     private init() {}
 
     func start() {
@@ -41,20 +55,16 @@ final class InstallKeepAlive {
             try session.setCategory(.playback, options: [.mixWithOthers])
             try session.setActive(true)
 
-            let silence = AVAudioSourceNode { _, _, _, audioBufferList -> OSStatus in
-                for buffer in UnsafeMutableAudioBufferListPointer(audioBufferList) {
-                    memset(buffer.mData, 0, Int(buffer.mDataByteSize))
-                }
-                return noErr
-            }
-            engine.attach(silence)
-            engine.connect(silence, to: engine.mainMixerNode, format: nil)
+            _ = silence
             try engine.start()
             isRunning = true
         } catch {
             // Not fatal: the install can still work inside the background
             // task's window. It is the long ones that lose.
             isRunning = false
+            // Do not leave the session active and on `.playback` after a failed start.
+            engine.stop()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 

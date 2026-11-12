@@ -43,6 +43,8 @@ struct LibraryTab: View {
     @State private var searchText = ""
     @State private var scope: Scope = .all
     @State private var importing = false
+    /// True from the tap on Install until the install job exists; see `installSigned`.
+    @State private var isStartingInstall = false
     @State private var errorMessage: String?
     @State private var pendingSign: LibraryItem?
     @State private var shareURL: URL?
@@ -74,7 +76,8 @@ struct LibraryTab: View {
             // resolving to a type our filter doesn't match.
             .sheet(isPresented: $importing) {
                 DocumentPicker(contentTypes: [.ipa, .data],
-                              tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                              tintColor: UIColor(theme.accent(for: colorScheme)),
+                              removesCopiesAfterPick: true) { urls in
                     handleImport(urls)
                 }
             }
@@ -260,7 +263,14 @@ struct LibraryTab: View {
                                      library: library,
                                      installed: installed,
                                      tweaks: tweaks)
+        // The sheet only exists once install() returns, and the server is
+        // claimed after several suspension points inside it, so a second tap
+        // in that window would start a second job and tear down the first
+        // job's listener.
+        guard !isStartingInstall else { return }
+        isStartingInstall = true
         Task { @MainActor in
+            defer { isStartingInstall = false }
             activeInstallJob = await installer.install(item, context: context)
         }
     }

@@ -153,7 +153,9 @@ final class TLSIdentityStore: ObservableObject {
         do {
             identity = try await self.identity(forHost: host)
         } catch {
-            trustState = .untrusted(error.localizedDescription)
+            // Not being able to build the identity says nothing about whether
+            // the device trusts the root.
+            trustState = .inconclusive(error.localizedDescription)
             return
         }
 
@@ -174,11 +176,20 @@ final class TLSIdentityStore: ObservableObject {
                 trustState = .inconclusive(error.localizedDescription)
             }
         } catch {
-            trustState = .untrusted(error.localizedDescription)
+            // The server failing to start (port range busy, listener timeout) is
+            // not a trust failure either; only the probe's TLS errors are.
+            trustState = .inconclusive(error.localizedDescription)
         }
     }
 
     private let defaults: UserDefaults
+
+    /// Per-host leaf identities already built. `SecPKCS12Import` puts the key and
+    /// certificate it imports into the app's keychain and iOS offers no
+    /// memory-only import, so every parse leaves items behind. Reusing one leaf
+    /// per host keeps repeated installs and trust checks from piling them up.
+    private var leafCache: [String: (identity: TLSIdentity, madeAt: Date)] = [:]
+    private static let leafCacheLifetime: TimeInterval = 6 * 60 * 60
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -228,21 +239,35 @@ final class TLSIdentityStore: ObservableObject {
     // MARK: Provisioning
 
     private func loadOrCreateRoot() throws -> LocalCA.Root {
-        if let certificate = try? KeychainStore.readRaw(service: Self.rootCertificateService,
-                                                        account: Self.keychainAccount),
-           let key = try? KeychainStore.readRaw(service: Self.rootKeyService,
-                                                account: Self.keychainAccount),
-           let certificatePEM = String(data: certificate, encoding: .utf8),
-           let keyPEM = String(data: key, encoding: .utf8) {
+        // Only a missing item means "no root yet". Any other failure - the device
+        // being locked (the items are WhenUnlockedThisDeviceOnly), a damaged item,
+        // an unexpected status - says nothing about whether a root exists, and
+        // replacing it would orphan the one the person already trusted.
+        func read(_ service: String) throws -> Data? {
+            do {
+                return try KeychainStore.readRaw(service: service, account: Self.keychainAccount)
+            } catch KeychainError.itemNotFound {
+                return nil
+            }
+        }
+        let certificate = try read(Self.rootCertificateService)
+        let key = try read(Self.rootKeyService)
+        if let certificate, let key {
+            guard let certificatePEM = String(data: certificate, encoding: .utf8),
+                  let keyPEM = String(data: key, encoding: .utf8)
+            else { throw KeychainError.dataCorrupted }
             return LocalCA.Root(certificatePEM: certificatePEM, keyPEM: keyPEM)
         }
 
         let root = try LocalCA.makeRoot()
-        try KeychainStore.storeRaw(data: Data(root.certificatePEM.utf8),
-                                   service: Self.rootCertificateService,
-                                   account: Self.keychainAccount)
+        // Key first, certificate last: the certificate is what the load above
+        // checks, so a write that dies in between leaves a pair that is simply
+        // rebuilt, never a certificate whose key belongs to a different root.
         try KeychainStore.storeRaw(data: Data(root.keyPEM.utf8),
                                    service: Self.rootKeyService,
+                                   account: Self.keychainAccount)
+        try KeychainStore.storeRaw(data: Data(root.certificatePEM.utf8),
+                                   service: Self.rootCertificateService,
                                    account: Self.keychainAccount)
         return root
     }
@@ -317,8 +342,18 @@ final class TLSIdentityStore: ObservableObject {
         if host == LocalCA.hostname || host == "127.0.0.1" || host == "::1" {
             return try loadIdentity()
         }
+        if let cached = cachedLeaf(for: host) { return cached }
         let root = try loadOrCreateRoot()
-        return try Self.makeLeafIdentity(root: root, host: host)
+        let identity = try Self.makeLeafIdentity(root: root, host: host)
+        leafCache[host] = (identity, Date())
+        return identity
+    }
+
+    private func cachedLeaf(for host: String) -> TLSIdentity? {
+        guard let entry = leafCache[host],
+              -entry.madeAt.timeIntervalSinceNow < Self.leafCacheLifetime
+        else { return nil }
+        return entry.identity
     }
 
     /// The same, with the key generation and PKCS#12 work done off the main
@@ -328,10 +363,13 @@ final class TLSIdentityStore: ObservableObject {
         if host == LocalCA.hostname || host == "127.0.0.1" || host == "::1" {
             return try loadIdentity()
         }
+        if let cached = cachedLeaf(for: host) { return cached }
         let root = try loadOrCreateRoot()
-        return try await Task.detached(priority: .userInitiated) {
+        let identity = try await Task.detached(priority: .userInitiated) {
             try Self.makeLeafIdentity(root: root, host: host)
         }.value
+        leafCache[host] = (identity, Date())
+        return identity
     }
 
     private nonisolated static func makeLeafIdentity(root: LocalCA.Root, host: String) throws -> TLSIdentity {

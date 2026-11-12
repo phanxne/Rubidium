@@ -144,6 +144,14 @@ enum CertificateImporter {
         case errSecAuthFailed, errSecPkcs12VerifyFailure:
             throw CertificateImportError.wrongPassword
         default:
+            // A bare DER key also fails to open as a p12, so a failure alone
+            // does not say this is not one. The structure does: if it is a PFX
+            // that Security.framework cannot decode (newer PBES2/AES or SHA-256
+            // MAC exports, or a damaged file), report that instead of letting
+            // it pass as a key whose password was never checked.
+            if looksLikePKCS12(data) {
+                throw CertificateImportError.malformed(status)
+            }
             return nil
         }
 
@@ -168,6 +176,27 @@ enum CertificateImporter {
         return ImportedIdentity(format: .pkcs12,
                                 keyData: data,
                                 certificateDERs: [SecCertificateCopyData(certificate) as Data])
+    }
+
+    /// True when `data` starts like a PKCS#12 `PFX`: a SEQUENCE whose first
+    /// element is the INTEGER 3 and whose second is a SEQUENCE. Private key
+    /// encodings begin with version 0 or 1, so they do not match.
+    static func looksLikePKCS12(_ data: Data) -> Bool {
+        let bytes = [UInt8](data.prefix(16))
+        guard bytes.count >= 3, bytes[0] == 0x30 else { return false }
+
+        var index = 1
+        let lengthByte = bytes[index]
+        index += 1
+        if lengthByte == 0x80 {
+            // BER indefinite length, which some exporters use for PFX.
+        } else if lengthByte & 0x80 != 0 {
+            index += Int(lengthByte & 0x7F)
+        }
+
+        guard bytes.count >= index + 4 else { return false }
+        return bytes[index] == 0x02 && bytes[index + 1] == 0x01
+            && bytes[index + 2] == 0x03 && bytes[index + 3] == 0x30
     }
 
     // MARK: PEM

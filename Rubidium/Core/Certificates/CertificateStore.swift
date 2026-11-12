@@ -207,7 +207,14 @@ final class CertificateStore: ObservableObject {
         row.entitlementsJSON = encodeEntitlementKeys(profile.interestingEntitlementKeys)
         row.isDefault = certificates.isEmpty
 
-        stack.saveViewContext()
+        // A failed save leaves nothing recorded, so the secret and the profile
+        // written above would be orphaned: nothing would ever list or delete them.
+        guard stack.saveViewContext() else {
+            KeychainStore.delete(account: account)
+            try? FileManager.default.removeItem(at: storedProfileURL)
+            reload()
+            throw CertificateStoreError.saveFailed
+        }
         reload()
 
 
@@ -236,7 +243,11 @@ final class CertificateStore: ObservableObject {
         if let row = try? stack.viewContext.fetch(request).first {
             stack.viewContext.delete(row)
         }
-        stack.saveViewContext()
+        // If the row survives, so must the secret and profile it points at.
+        guard stack.saveViewContext() else {
+            reload()
+            return
+        }
 
         KeychainStore.delete(account: certificate.keychainAccount)
         try? FileManager.default.removeItem(at: certificate.profileURL)

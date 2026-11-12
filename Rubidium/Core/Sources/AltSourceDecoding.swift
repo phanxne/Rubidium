@@ -87,7 +87,13 @@ extension KeyedDecodingContainer where Key == AnyKey {
     /// `size` is normally a number but is a string in some sources.
     func int64(_ key: String) -> Int64? {
         if let value = try? decode(Int64.self, forKey: AnyKey(key)) { return value }
-        if let value = try? decode(Double.self, forKey: AnyKey(key)) { return Int64(value) }
+        if let value = try? decode(Double.self, forKey: AnyKey(key)) {
+            // `Int64(Double)` traps outside the representable range, and a
+            // trap is not something `Failable` can catch: one `1e30` in a
+            // repository would take the whole app down on every launch.
+            guard value.isFinite, abs(value) < 9.2e18 else { return nil }
+            return Int64(value)
+        }
         if let value = try? decode(String.self, forKey: AnyKey(key)) { return Int64(value) }
         return nil
     }

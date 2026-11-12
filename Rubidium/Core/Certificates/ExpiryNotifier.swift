@@ -77,6 +77,12 @@ final class ExpiryNotifier: ObservableObject {
 
     private let center: ExpiryNotificationScheduling
 
+    /// The run in flight, and the arguments of the newest request made while
+    /// it runs. Runs interleave at every await, so overlapping calls would
+    /// zero and re-count each other and a stale run could finish last.
+    private var rescheduleInFlight = false
+    private var pendingRequest: (certificates: [StoredCertificate], apps: [InstalledApp])?
+
     init(center: ExpiryNotificationScheduling = UNUserNotificationCenter.current()) {
         self.center = center
     }
@@ -107,11 +113,27 @@ final class ExpiryNotifier: ObservableObject {
     /// and replacing the set outright is the only way to be sure a reminder for
     /// a certificate that has since been replaced, deleted or rolled over does
     /// not survive.
+    ///
+    /// Calls are serialised: one made while another is running is coalesced
+    /// into a single follow-up run with the newest arguments.
     func reschedule(certificates: [StoredCertificate], apps: [InstalledApp]) async {
+        pendingRequest = (certificates, apps)
+        guard !rescheduleInFlight else { return }
+        rescheduleInFlight = true
+        defer { rescheduleInFlight = false }
+
+        while let request = pendingRequest {
+            pendingRequest = nil
+            await performReschedule(certificates: request.certificates, apps: request.apps)
+        }
+    }
+
+    private func performReschedule(certificates: [StoredCertificate], apps: [InstalledApp]) async {
         await refreshPermission()
 
         let ours = await center.pendingIdentifiers().filter { $0.hasPrefix(Self.identifierPrefix) }
         center.removePending(identifiers: ours)
+        var scheduled = 0
         scheduledCount = 0
 
         guard permission == .granted else { return }
@@ -142,10 +164,14 @@ final class ExpiryNotifier: ObservableObject {
                     trigger: UNTimeIntervalNotificationTrigger(
                         timeInterval: fireDate.timeIntervalSinceNow, repeats: false))
 
-                try? await center.add(request)
-                scheduledCount += 1
+                // Counted only once the system accepted it, so the figure is
+                // what is actually pending.
+                if (try? await center.add(request)) != nil {
+                    scheduled += 1
+                }
             }
         }
+        scheduledCount = scheduled
     }
 
     /// Drops every reminder this class owns, leaving anything else alone.

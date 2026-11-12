@@ -93,15 +93,32 @@ enum ManifestBuilder {
                                    version: String,
                                    ipaURL: URL) -> URL? {
         let base = endpoint.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "?"))
-        let service = base
-            + "?bundleid=\(bundleIdentifier)&name=\(name)&version=\(version)"
-            + "&fetchurl=\(ipaURL.absoluteString)"
+        // The once-encoded service URL is assembled piece by piece so each value
+        // is escaped exactly one time. Encoding the finished string would leave
+        // `&`, `=`, `+` and `?` alone (`.urlQueryAllowed` allows them), so a
+        // title like "Tom & Jerry" would split into a second query parameter on
+        // the service's side; escaping values first and then encoding the whole
+        // string would escape their `%` a second time, and the service would
+        // read "Tom%20%26%20Jerry" as the title.
+        guard let encodedBase = base.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let encodedIPA = ipaURL.absoluteString
+                  .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
+        else { return nil }
 
-        guard let once = service.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let twice = once.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+        let once = encodedBase
+            + "?bundleid=\(queryValue(bundleIdentifier))&name=\(queryValue(name))&version=\(queryValue(version))"
+            + "&fetchurl=\(encodedIPA)"
+
+        guard let twice = once.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
         else { return nil }
 
         return URL(string: "itms-services://?action=download-manifest&url=\(twice)")
+    }
+
+    private static func queryValue(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 
     /// The page the Safari view loads: nothing but a redirect to the install link.

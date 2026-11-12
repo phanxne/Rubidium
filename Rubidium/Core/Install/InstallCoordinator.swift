@@ -191,7 +191,10 @@ final class InstallCoordinator: ObservableObject {
     private var servingJobID: UUID?
     /// The install record written at handoff, still waiting to be corroborated
     /// or withdrawn. See `reportDelivery(to:)`.
-    private var pendingRecord: (store: InstalledStore, id: UUID)?
+    /// `previous` is what the row held before this attempt overwrote it, when the
+    /// app was already recorded; a failed attempt puts that back rather than
+    /// deleting an app that is still on the device.
+    private var pendingRecord: (store: InstalledStore, id: UUID, previous: InstalledApp?)?
     private var foregroundObserver: AnyCancellable?
 
     init() {
@@ -228,7 +231,13 @@ final class InstallCoordinator: ObservableObject {
         }
 
         if let deadline = graceDeadline {
-            if Date() >= deadline { stopServing() }
+            if Date() >= deadline {
+                // The countdown's own tail never ran - suspension froze it, and
+                // stopping the server cancels it - so do what that tail does:
+                // say what iOS did, resolve the pending record, then tear down.
+                let owner = servingJobID.flatMap { id in jobs.first { $0.id == id } }
+                finishGracePeriod(job: owner)
+            }
             return
         }
 
@@ -277,6 +286,16 @@ final class InstallCoordinator: ObservableObject {
         stopServing()
         job.log("Replaced the previous install, which was no longer transferring.")
         return true
+    }
+
+    /// Re-checks the claim immediately before the server is started, with no
+    /// await in between. The claim made at the top of an install is stale by the
+    /// time signing finishes, and `LocalHTTPSServer.start()` begins by stopping
+    /// whatever another install had running.
+    private func reclaimServer(for job: InstallJob) throws {
+        if claimServer(for: job) { return }
+        if case .failed(let message) = job.stage { throw SigningFailure(message: message) }
+        throw SigningFailure(message: "Another install is still in progress.")
     }
 
     func dismiss(_ job: InstallJob) {
@@ -366,6 +385,13 @@ final class InstallCoordinator: ObservableObject {
                                                      certificateID: certificate.id,
                                                      sourceName: sourceName ?? item.sourceName)
 
+        // With no Library record nothing can ever clean this file up, so this
+        // call owns it: removed on every failure below, and after the grace
+        // period on success.
+        let discardUnrecorded = {
+            if signedItem == nil { try? FileManager.default.removeItem(at: outputIPA) }
+        }
+
         // ------------------------------------------------------------------
         // Serve
         // ------------------------------------------------------------------
@@ -377,6 +403,7 @@ final class InstallCoordinator: ObservableObject {
                         + "can be built."
             job.log(message)
             job.set(stage: .failed(message))
+            discardUnrecorded()
             return job
         }
 
@@ -400,6 +427,7 @@ final class InstallCoordinator: ObservableObject {
                 job.set(stage: .failed(message))
                 endBackgroundAssertion()
                 stopServing()
+                discardUnrecorded()
                 return job
             }
 
@@ -410,26 +438,32 @@ final class InstallCoordinator: ObservableObject {
             // The handoff is the last thing this app can *observe*, but not
             // the last thing it can learn: the row goes in unconfirmed, and
             // what iOS does with the payload decides whether it stays.
+            let previousRow = installed.app(withBundleIdentifier: bundleIdentifier)
             let recordID = installed.record(bundleIdentifier: bundleIdentifier,
                                             displayName: title,
                                             version: version,
                                             sourceName: sourceName ?? item.sourceName,
                                             certificateID: certificate.id,
                                             libraryItemID: item.id)
-            pendingRecord = (installed, recordID)
+            pendingRecord = (installed, recordID, previousRow)
 
             startGracePeriod(job: job)
 
-            if options.deleteSignedAfterInstall, let signedItem {
-                // Deleted after the grace period, not now - the installer is
-                // still reading the file.
-                scheduleSignedCleanup(signedItem, in: library)
+            if let signedItem {
+                if options.deleteSignedAfterInstall {
+                    // Deleted after the grace period, not now - the installer is
+                    // still reading the file.
+                    scheduleSignedCleanup(signedItem, in: library)
+                }
+            } else {
+                scheduleFileCleanup(outputIPA)
             }
         } catch {
             job.log("FAILED: \(error.localizedDescription)")
             job.set(stage: .failed(error.localizedDescription))
             endBackgroundAssertion()
             stopServing()
+            discardUnrecorded()
         }
 
         return job
@@ -675,13 +709,14 @@ final class InstallCoordinator: ObservableObject {
             job.set(fraction: 1, detail: "Confirm the prompt on your home screen")
 
 
+            let previousRow = context.installed.app(withBundleIdentifier: bundleIdentifier)
             let recordID = context.installed.record(bundleIdentifier: bundleIdentifier,
                                                     displayName: item.displayName,
                                                     version: version,
                                                     sourceName: item.sourceName,
                                                     certificateID: item.certificateID,
                                                     libraryItemID: item.originalItemID)
-            pendingRecord = (context.installed, recordID)
+            pendingRecord = (context.installed, recordID, previousRow)
 
             startGracePeriod(job: job)
 
@@ -728,6 +763,10 @@ final class InstallCoordinator: ObservableObject {
             // Start with a placeholder manifest to learn the port, then fill in
             // the real one. The manifest must contain absolute URLs including the
             // port, which is only assigned once the listener is ready.
+            // Claimed again here: the awaits above, and the signing before this
+            // call, were long enough for another install to have started
+            // serving, and `start` cancels whatever is listening.
+            try reclaimServer(for: job)
             let port = try await server.start(identity: identity,
                                               payload: endpoints.payload(serving: ipa))
             isServing = true
@@ -763,14 +802,17 @@ final class InstallCoordinator: ObservableObject {
             let address = LocalAddress.forInstall()
             let ipaName = "\(id).ipa"
 
+            try reclaimServer(for: job)
             let port = try await server.start(
                 identity: nil,
                 payload: ServedPayload(manifest: Data(), ipaURL: ipa, ipaName: ipaName))
             isServing = true
             servingJobID = job.id
 
+            var payload = ServedPayload(manifest: Data(), ipaURL: ipa, ipaName: ipaName)
+
             guard let ipaURL = URL(string: "http://\(address):\(port)/\(ipaName)"),
-                  let pageURL = URL(string: "http://\(address):\(port)/install"),
+                  let pageURL = URL(string: "http://\(address):\(port)\(payload.installPagePath)"),
                   let installURL = ManifestBuilder.externalInstallURL(
                       endpoint: endpoint,
                       bundleIdentifier: bundleIdentifier,
@@ -781,7 +823,6 @@ final class InstallCoordinator: ObservableObject {
                 throw LocalServerError.noPortAssigned
             }
 
-            var payload = ServedPayload(manifest: Data(), ipaURL: ipa, ipaName: ipaName)
             payload.installPage = ManifestBuilder.installPage(redirectingTo: installURL)
             server.updatePayload(payload)
 
@@ -851,14 +892,18 @@ final class InstallCoordinator: ObservableObject {
             // time" would kill the transfer it exists to rescue.
             guard !Task.isCancelled else { return }
 
-            job?.set(grace: 0)
-            self?.reportDelivery(to: job)
-            self?.graceDeadline = nil
-            self?.servingJobID = nil
-            self?.server.stop()
-            self?.isServing = false
-            self?.endBackgroundAssertion()
+            self?.finishGracePeriod(job: job)
         }
+    }
+
+    /// The end of a grace period, however it is reached: the countdown running
+    /// out, or the app coming back after the deadline passed while suspended.
+    /// Reports before it stops, because `stopServing` cancels the countdown and
+    /// would otherwise take the report with it.
+    private func finishGracePeriod(job: InstallJob?) {
+        job?.set(grace: 0)
+        reportDelivery(to: job)
+        stopServing()
     }
 
     /// Extends the grace period, for when a large payload is still transferring.
@@ -925,7 +970,7 @@ final class InstallCoordinator: ObservableObject {
             job?.set(stage: .failed(message))
             // Positive evidence of a non-install, so the row goes rather than
             // sitting in the Installed list as something that is on the device.
-            if let record { record.store.withdraw(id: record.id) }
+            if let record { Self.undoRecord(record) }
             Self.logLoopbackCheck(to: job)
             return
         }
@@ -942,6 +987,24 @@ final class InstallCoordinator: ObservableObject {
         // confirmed, or confirmed too late. The row stays, unconfirmed - iOS
         // may yet have taken it, and this app cannot see the home screen.
         job?.set(fraction: 1, detail: "The install prompt was not confirmed in time.")
+    }
+
+    /// Takes back a row written for an install that never began. A row the
+    /// attempt created is deleted; one it overwrote - an update or re-sign of an
+    /// app already on the device - gets its previous values back, because the
+    /// app is still installed and deleting the row would hide it.
+    private static func undoRecord(_ record: (store: InstalledStore, id: UUID, previous: InstalledApp?)) {
+        guard let previous = record.previous else {
+            record.store.withdraw(id: record.id)
+            return
+        }
+        record.store.record(bundleIdentifier: previous.bundleIdentifier,
+                            displayName: previous.displayName,
+                            version: previous.version,
+                            sourceName: previous.sourceName,
+                            certificateID: previous.certificateID,
+                            libraryItemID: previous.libraryItemID)
+        if previous.isConfirmed { record.store.confirm(id: record.id) }
     }
 
     /// Appends what this device can and cannot reach of itself, so a failed
@@ -982,6 +1045,15 @@ final class InstallCoordinator: ObservableObject {
         server.stop()
         isServing = false
         endBackgroundAssertion()
+    }
+
+    /// Removes a file no Library record points at, once the installer is done
+    /// reading it.
+    private func scheduleFileCleanup(_ url: URL) {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(Self.serverGraceSeconds + 5) * 1_000_000_000)
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     private func scheduleSignedCleanup(_ item: LibraryItem, in library: LibraryStore) {

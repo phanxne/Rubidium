@@ -400,6 +400,11 @@ final class SourceStore: ObservableObject {
 
     /// Refreshes one repository. `force` bypasses the TTL.
     func refresh(_ source: StoredSource, force: Bool = false) async {
+        lastError = nil
+        await performRefresh(source, force: force)
+    }
+
+    private func performRefresh(_ source: StoredSource, force: Bool) async {
         if !force,
            source.parserGeneration == Self.parserGeneration,
            let last = source.lastRefreshed,
@@ -409,11 +414,10 @@ final class SourceStore: ObservableObject {
 
         refreshingSourceIDs.insert(source.id)
         defer { refreshingSourceIDs.remove(source.id) }
-        // Cleared at the start of the attempt: left in place, a failed
-        // refresh's alert re-presented on the next body pass even after a
-        // later refresh of the same or another source had already succeeded,
-        // since the alert's own binding only clears it when dismissed.
-        lastError = nil
+        // Not cleared here: `refreshAll` runs sources one after another, and
+        // clearing per source wiped an earlier source's failure before the
+        // user could see it. `refresh` clears for a single-source refresh and
+        // `refreshAll` once before its loop.
 
         let request = CDSource.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", source.id as CVarArg)
@@ -431,6 +435,11 @@ final class SourceStore: ObservableObject {
                                                   etag: isStale ? nil : row.etag,
                                                   lastModified: isStale ? nil : row.lastModified)
 
+            // `delete(_:)` is synchronous on the main actor and can run while
+            // the fetch above is suspended. Writing to the deleted row would
+            // resurrect children pointing at it.
+            guard !row.isDeleted, row.managedObjectContext != nil else { return }
+
             if fetched.isModified {
                 apply(fetched, to: row, in: stack.viewContext)
             } else {
@@ -445,8 +454,12 @@ final class SourceStore: ObservableObject {
     }
 
     func refreshAll(force: Bool = false) async {
+        // Cleared once per pass, not per source (see `refresh`). Left in place
+        // a failed refresh's alert re-presented on the next body pass even
+        // after a later refresh had succeeded.
+        lastError = nil
         for source in sources {
-            await refresh(source, force: force)
+            await performRefresh(source, force: force)
         }
     }
 
@@ -527,6 +540,11 @@ final class SourceStore: ObservableObject {
             context.delete(existing)
         }
 
+        // Many listings in one repository can share a bundle identifier and
+        // name (separate mods of the same app), so the id also carries the
+        // occurrence index of that pair. Stable across refreshes as long as
+        // the repository keeps listing them in the same order.
+        var occurrences: [String: Int] = [:]
         for app in source.apps {
             let appRow = CDStoreApp(context: context)
             // Deterministic rather than random: this row is deleted and
@@ -539,9 +557,13 @@ final class SourceStore: ObservableObject {
             // Same (repository, bundle identifier, listing name) always
             // yields the same id; a listing that is genuinely new or renamed
             // still gets a fresh one, which is the correct outcome.
+            let pairKey = "\(app.bundleIdentifier)\u{0}\(app.name)"
+            let occurrence = occurrences[pairKey, default: 0]
+            occurrences[pairKey] = occurrence + 1
             appRow.id = Self.deterministicID(sourceID: row.id,
                                              bundleIdentifier: app.bundleIdentifier,
-                                             name: app.name)
+                                             name: app.name,
+                                             occurrence: occurrence)
             appRow.bundleIdentifier = app.bundleIdentifier
             appRow.name = app.name
             appRow.developerName = app.developerName
@@ -647,8 +669,9 @@ final class SourceStore: ObservableObject {
     /// recreated on every refresh. Derived from a SHA-256 of the three
     /// fields rather than `UUID()`, and stamped as version 5 (name-based) so
     /// nothing downstream mistakes it for a randomly generated v4 id.
-    private static func deterministicID(sourceID: UUID, bundleIdentifier: String, name: String) -> UUID {
-        let key = "\(sourceID.uuidString)\u{0}\(bundleIdentifier)\u{0}\(name)"
+    private static func deterministicID(sourceID: UUID, bundleIdentifier: String, name: String,
+                                        occurrence: Int = 0) -> UUID {
+        let key = "\(sourceID.uuidString)\u{0}\(bundleIdentifier)\u{0}\(name)\u{0}\(occurrence)"
         let digest = SHA256.hash(data: Data(key.utf8))
         var bytes = Array(digest.prefix(16))
         bytes[6] = (bytes[6] & 0x0F) | 0x50 // version 5

@@ -214,6 +214,18 @@ final class BackgroundStager {
             options.bundleIdentifier = app.bundleIdentifier
             options.randomizeBundleIdentifier = false
 
+            // Already signed with this certificate and these options by an earlier
+            // run: the original is kept and the installed row keeps its old
+            // certificate until the user installs, so without this every run
+            // would sign the same apps again.
+            if let existing = stores.library.reusableSignature(
+                    of: item.id,
+                    certificateID: certificate.id,
+                    optionsChangedAt: stores.options.lastChanged),
+               existing.bundleIdentifier == app.bundleIdentifier {
+                continue
+            }
+
             let result = await stores.installer.sign(item: item,
                                                      certificate: certificate,
                                                      options: options,

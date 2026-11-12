@@ -284,11 +284,6 @@ final class InstallQueue: ObservableObject {
 
         guard !Task.isCancelled else { return }
 
-        guard hasRoomFor(item) else {
-            fail(entry, "Not enough free space to sign this app.")
-            return
-        }
-
         var options = context.options.options(forBundleIdentifier: entry.bundleIdentifier)
         // Keep the identifier stable, or iOS installs a second copy alongside
         // the existing app instead of replacing it.
@@ -304,12 +299,24 @@ final class InstallQueue: ObservableObject {
         // last moved: the background stager or an earlier run of this queue
         // did the work, and doing it again costs minutes to produce the same
         // file.
+        //
+        // A resign or update must keep the installed identifier so iOS
+        // replaces the app; a copy signed earlier under a randomized or custom
+        // identifier would install alongside it, so it is not reusable here.
         if let existing = context.install.library.reusableSignature(
                 of: item.id,
                 certificateID: certificate.id,
-                optionsChangedAt: context.options.lastChanged) {
+                optionsChangedAt: context.options.lastChanged),
+           existing.bundleIdentifier == options.bundleIdentifier || !requiresStableIdentifier(entry.origin) {
 
             setStaged(entry, signedItemID: existing.id, detail: "Already signed and ready")
+            return
+        }
+
+        // Only the path that writes a new file needs room for it; reusing a
+        // signature costs no disk, so it must not be refused for lack of space.
+        guard hasRoomFor(item) else {
+            fail(entry, "Not enough free space to sign this app.")
             return
         }
 
@@ -320,11 +327,21 @@ final class InstallQueue: ObservableObject {
                                                   options: options,
                                                   sourceName: item.sourceName,
                                                   context: context.install)
+        // Signing does not observe cancellation, so the run may have been
+        // cancelled while it was parked here; cancel() already recorded that.
+        guard !Task.isCancelled else { return }
         switch result {
         case .failure(let error):
             fail(entry, error.message)
         case .success(let signed):
             setStaged(entry, signedItemID: signed.id)
+        }
+    }
+
+    private func requiresStableIdentifier(_ origin: QueuedInstall.Origin) -> Bool {
+        switch origin {
+        case .resign, .update: return true
+        case .build, .original: return false
         }
     }
 
@@ -386,6 +403,15 @@ final class InstallQueue: ObservableObject {
         // completion - so "installed" here means the payload finished being
         // served, not that the user tapped Install.
         await waitForServer(context.installer)
+        guard !Task.isCancelled else { return }
+
+        // The wait spans the whole grace period, and the coordinator can fail
+        // the job at its end ("iOS never asked for the install"). Report what
+        // it recorded rather than assuming the handoff succeeded.
+        if case .failed(let message) = job.stage {
+            fail(entry, message)
+            return
+        }
         set(entry, .done, detail: "Handed to iOS")
     }
 
@@ -468,7 +494,8 @@ final class InstallQueue: ObservableObject {
     // MARK: Entry state
 
     private func set(_ entry: QueuedInstall, _ state: QueuedInstall.State, detail: String = "") {
-        guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }),
+              !entries[index].state.isTerminal else { return }
         entries[index].state = state
         if !detail.isEmpty { entries[index].detail = detail }
     }
@@ -476,7 +503,8 @@ final class InstallQueue: ObservableObject {
     private func setStaged(_ entry: QueuedInstall,
                            signedItemID: UUID,
                            detail: String = "Signed and ready to install") {
-        guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }),
+              !entries[index].state.isTerminal else { return }
         entries[index].stagedItemID = signedItemID
         entries[index].state = .staged
         entries[index].detail = detail

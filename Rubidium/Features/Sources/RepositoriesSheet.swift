@@ -43,6 +43,14 @@ struct RepositoriesSheet: View {
                     Button("Done") { dismiss() }
                         .tint(.primary)
                 }
+                // Reorder handles only appear in edit mode. Reordering a
+                // filtered subset cannot map back, so Edit is offered only
+                // when unfiltered and there is something to reorder.
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    if query.isEmpty && sources.sources.count > 1 {
+                        EditButton()
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button { addingSource = true } label: {
                         Image(systemName: "plus")

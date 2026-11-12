@@ -155,7 +155,11 @@ struct AppDetailView: View {
         .sheet(isPresented: $isPickingVariant) {
             ModPickerSheet(bundleIdentifier: app.bundleIdentifier,
                            preferred: browseApp) { listing, chosen in
-                selectedVersion = chosen
+                // The page stays bound to this listing, so a build that belongs
+                // to another listing must not become the page's version: the
+                // header, What's New and Install Modified would pair it with
+                // this listing's app and source.
+                if listing.rowID == browseApp.rowID { selectedVersion = chosen }
                 download(app: listing.app, version: chosen, sourceName: listing.sourceName)
             }
         }

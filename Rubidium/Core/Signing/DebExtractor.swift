@@ -78,11 +78,20 @@ enum DebExtractor {
 
         var dylibs: [URL] = []
         var plists: [URL] = []
-        if let enumerator = FileManager.default.enumerator(at: root,
-                                                           includingPropertiesForKeys: nil) {
+        if let enumerator = FileManager.default.enumerator(
+            at: root, includingPropertiesForKeys: [.isSymbolicLinkKey]) {
             for case let url as URL in enumerator {
                 switch url.pathExtension.lowercased() {
-                case "dylib": dylibs.append(url)
+                case "dylib":
+                    // An alias such as libsubstrate.dylib -> libellekit.dylib
+                    // points into the scratch directory, which is deleted
+                    // after import, so copying the link would leave it
+                    // dangling. The real file is listed on its own; keeping
+                    // only regular files also avoids injecting it twice.
+                    if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+                        continue
+                    }
+                    dylibs.append(url)
                 case "plist" where url.deletingLastPathComponent().lastPathComponent
                                     == "DynamicLibraries":
                     plists.append(url)
@@ -193,12 +202,14 @@ enum Tar {
             let rawName = string(0, 100)
             let prefix = string(345, 155)
             let mode = Int(string(100, 8), radix: 8) ?? 0o644
-            let size = Int(string(124, 12), radix: 8) ?? 0
+            guard let size = parseSize(header.subdata(in: (header.startIndex + 124)..<(header.startIndex + 136))) else { break }
             let typeFlag = header[header.startIndex + 156]
             let linkName = string(157, 100)
 
             let padded = size + (blockSize - size % blockSize) % blockSize
-            guard offset + size <= data.endIndex else { break }
+            // `size` is already known to be non-negative; compare against the
+            // remaining length so a huge value cannot overflow the addition.
+            guard size <= data.endIndex - offset else { break }
             let body = data.subdata(in: offset..<(offset + size))
             offset += padded
 
@@ -223,15 +234,21 @@ enum Tar {
                 // Symlinks are recreated only when they stay inside the payload.
                 let resolved = destination.deletingLastPathComponent()
                     .appendingPathComponent(linkName).standardizedFileURL
-                guard resolved.path.hasPrefix(root.standardizedFileURL.path) else { continue }
+                guard isInside(resolved, root: root) else { continue }
                 try? fm.createDirectory(at: destination.deletingLastPathComponent(),
                                         withIntermediateDirectories: true)
+                guard isInside(destination.deletingLastPathComponent().resolvingSymlinksInPath(),
+                               root: root.resolvingSymlinksInPath()) else { continue }
                 try? fm.removeItem(at: destination)
                 try? fm.createSymbolicLink(at: destination, withDestinationURL: resolved)
 
             case UInt8(ascii: "0"), 0:
                 try fm.createDirectory(at: destination.deletingLastPathComponent(),
                                        withIntermediateDirectories: true)
+                // An earlier symlink entry may have turned a parent directory
+                // into a link; the lexical check above cannot see that.
+                guard isInside(destination.deletingLastPathComponent().resolvingSymlinksInPath(),
+                               root: root.resolvingSymlinksInPath()) else { continue }
                 try body.write(to: destination, options: .atomic)
                 try? fm.setAttributes([.posixPermissions: NSNumber(value: mode)],
                                       ofItemAtPath: destination.path)
@@ -273,17 +290,46 @@ enum Tar {
             while name.hasPrefix("./") { name.removeFirst(2) }
 
             let sizeLower = header.startIndex + 124
-            let sizeSlice = header.subdata(in: sizeLower..<(sizeLower + 12))
-            let sizeText = String(decoding: sizeSlice.prefix { $0 != 0 }, as: UTF8.self)
-                .trimmingCharacters(in: .whitespaces)
-            let size = Int(sizeText, radix: 8) ?? 0
+            guard let size = parseSize(header.subdata(in: sizeLower..<(sizeLower + 12))) else { break }
 
-            guard offset + size <= data.endIndex else { break }
+            guard size <= data.endIndex - offset else { break }
             if name == target { return data.subdata(in: offset..<(offset + size)) }
 
             offset += size + (blockSize - size % blockSize) % blockSize
         }
         return nil
+    }
+
+    /// Reads a header size field: NUL/space padded octal, or the GNU base-256
+    /// form (top bit of the first byte set). Returns nil for anything that is
+    /// not a plain non-negative number, so a crafted header ends the read
+    /// instead of producing an invalid range or moving the cursor backwards.
+    private static func parseSize(_ field: Data) -> Int? {
+        guard let first = field.first else { return nil }
+
+        if first & 0x80 != 0 {
+            guard first & 0x40 == 0 else { return nil }          // negative
+            var value = Int(first & 0x3F)
+            for byte in field.dropFirst() {
+                guard value <= (Int.max >> 8) else { return nil }
+                value = (value << 8) | Int(byte)
+            }
+            return value
+        }
+
+        let text = String(decoding: field.prefix { $0 != 0 }, as: UTF8.self)
+            .trimmingCharacters(in: .whitespaces)
+        if text.isEmpty { return 0 }
+        guard text.allSatisfy({ $0 >= "0" && $0 <= "7" }) else { return nil }
+        return Int(text, radix: 8)
+    }
+
+    /// Whether `url` is `root` or below it, compared on whole path components
+    /// so a sibling such as "<root>2" does not pass.
+    private static func isInside(_ url: URL, root: URL) -> Bool {
+        let base = root.standardizedFileURL.path
+        let path = url.standardizedFileURL.path
+        return path == base || path.hasPrefix(base.hasSuffix("/") ? base : base + "/")
     }
 
     /// Rejects entries that would escape the extraction directory - the tar

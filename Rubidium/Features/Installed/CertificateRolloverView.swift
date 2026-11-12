@@ -189,7 +189,7 @@ struct CertificateRolloverView: View {
     /// `navigationDestination` is iOS 16; this is its iOS 15 equivalent.
     private var queueLink: some View {
         NavigationLink(isActive: $showingQueue) {
-            InstallQueueView(autoStart: true)
+            InstallQueueView(autoStart: true, preferredCertificateID: certificate?.id)
         } label: {
             EmptyView()
         }

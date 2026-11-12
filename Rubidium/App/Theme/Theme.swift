@@ -173,7 +173,10 @@ final class ThemeManager: ObservableObject {
 
     /// nil means the custom colour is in use.
     @Published var accentPresetID: String? {
-        didSet { defaults.set(accentPresetID, forKey: Key.accentID) }
+        // Stored as a sentinel rather than removed: a missing key means a
+        // first run, which resolves to the default preset, so persisting nil
+        // as "no key" made a custom colour revert on every relaunch.
+        didSet { defaults.set(accentPresetID ?? Self.customSentinel, forKey: Key.accentID) }
     }
 
     @Published var customAccentHex: String {
@@ -189,14 +192,18 @@ final class ThemeManager: ObservableObject {
         didSet { defaults.set(usesDynamicAccent, forKey: Key.dynamicAccent) }
     }
 
+    private static let customSentinel = "custom"
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.colorSchemePreference = ColorSchemePreference(
             rawValue: defaults.string(forKey: Key.scheme) ?? "") ?? .dark
-        self.accentPresetID = defaults.object(forKey: Key.accentID) as? String
-            ?? AccentPreset.rubidium.id
+        let storedID = defaults.object(forKey: Key.accentID) as? String
+        self.accentPresetID = storedID == Self.customSentinel
+            ? nil
+            : (storedID ?? AccentPreset.rubidium.id)
         self.customAccentHex = defaults.string(forKey: Key.customAccent) ?? AccentPreset.rubidium.hex
         self.usesDynamicAccent = defaults.bool(forKey: Key.dynamicAccent)
     }

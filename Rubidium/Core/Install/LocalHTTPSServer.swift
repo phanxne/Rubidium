@@ -74,7 +74,13 @@ struct ServedPayload {
     var ipaPath: String { "/\(ipaName)" }
     var displayImagePath: String { "/\(Self.displayImageName)" }
     var fullSizeImagePath: String { "/\(Self.fullSizeImageName)" }
-    var installPagePath: String { "/install" }
+    /// Derived from the IPA name, which is a per-install UUID, so the page that
+    /// carries the install link cannot be found by requesting a fixed path from
+    /// another device on the network.
+    var installPagePath: String {
+        let stem = (ipaName as NSString).deletingPathExtension
+        return "/install-\(stem)"
+    }
 }
 
 // MARK: - Server
@@ -169,8 +175,35 @@ final class LocalHTTPSServer {
         var peers: [String] = []
         var connectionFailures: [String] = []
         var bytesSent: Int64 = 0
-        /// A response that reached the end of the IPA has been sent in full.
+        /// Every byte of the IPA has gone out, whether in one response or several
+        /// ranges. A tail read on its own (a zip directory, a resume) reaches the
+        /// end of the file without having sent what comes before it, so reaching
+        /// the end is not the test; covering `0..<total` is.
         var payloadCompleted = false
+        /// Merged, sorted byte ranges of the IPA already sent.
+        private var servedRanges: [Range<Int64>] = []
+
+        mutating func recordServed(_ range: Range<Int64>, total: Int64) {
+            guard !range.isEmpty else { return }
+            var merged: [Range<Int64>] = []
+            var current = range
+            for existing in servedRanges {
+                if existing.upperBound < current.lowerBound {
+                    merged.append(existing)
+                } else if current.upperBound < existing.lowerBound {
+                    merged.append(current)
+                    current = existing
+                } else {
+                    current = min(existing.lowerBound, current.lowerBound)
+                        ..< max(existing.upperBound, current.upperBound)
+                }
+            }
+            merged.append(current)
+            servedRanges = merged
+            if merged.count == 1, merged[0].lowerBound == 0, merged[0].upperBound >= total {
+                payloadCompleted = true
+            }
+        }
         /// When a chunk of the IPA last went out.
         var lastByteAt: Date?
 
@@ -467,6 +500,14 @@ final class LocalHTTPSServer {
                  on: connection)
 
         case payload.installPagePath:
+            // The page is only needed once, plus a retry or two if Safari reloads
+            // it. Past that it is gone, so it cannot be read at leisure later in
+            // the grace window.
+            guard delivery.pageRequests < 3 || request.method == "HEAD" else {
+                send(status: 404, reason: "Not Found", body: Data(),
+                     contentType: "text/plain", on: connection)
+                return
+            }
             note { $0.pageRequests += 1 }
             send(status: 200, reason: "OK",
                  body: request.method == "HEAD" ? Data() : payload.installPage,
@@ -605,7 +646,8 @@ final class LocalHTTPSServer {
             }
             self?.streamChunk(handle: handle,
                               remaining: length,
-                              reachesEnd: end == totalSize - 1,
+                              offset: start,
+                              total: totalSize,
                               keepAlive: keepAlive,
                               connection: connection)
         })
@@ -617,11 +659,11 @@ final class LocalHTTPSServer {
     /// stack, so memory use stays flat regardless of file size.
     private func streamChunk(handle: FileHandle,
                              remaining: Int64,
-                             reachesEnd: Bool,
+                             offset: Int64,
+                             total: Int64,
                              keepAlive: Bool,
                              connection: NWConnection) {
         guard remaining > 0 else {
-            if reachesEnd { note { $0.payloadCompleted = true } }
             try? handle.close()
             if keepAlive {
                 // Content-Length framed the body, so nothing marks its end on the
@@ -654,10 +696,12 @@ final class LocalHTTPSServer {
             self?.note {
                 $0.bytesSent += Int64(chunk.count)
                 $0.lastByteAt = Date()
+                $0.recordServed(offset..<(offset + Int64(chunk.count)), total: total)
             }
             self?.streamChunk(handle: handle,
                               remaining: remaining - Int64(chunk.count),
-                              reachesEnd: reachesEnd,
+                              offset: offset + Int64(chunk.count),
+                              total: total,
                               keepAlive: keepAlive,
                               connection: connection)
         })

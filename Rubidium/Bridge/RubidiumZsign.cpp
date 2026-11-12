@@ -222,6 +222,89 @@ bool makeDirectories(const std::string &path) {
     return true;
 }
 
+/// True when `path` resolves (following every symlink) to `realRoot` itself or
+/// something below it. `realRoot` must already be a realpath. A path that does
+/// not resolve (dangling link, missing component) is treated as outside.
+bool resolvesInside(const std::string &realRoot, const std::string &path) {
+    char resolved[PATH_MAX];
+    if (!realpath(path.c_str(), resolved)) return false;
+    std::string real(resolved);
+    if (real == realRoot) return true;
+    std::string prefix = realRoot;
+    if (prefix.empty() || prefix.back() != '/') prefix += '/';
+    return real.compare(0, prefix.size(), prefix) == 0;
+}
+
+/// Creates `relative` under `destination` one component at a time, checking
+/// after each step that the real location is still inside `realRoot`. The
+/// plain makeDirectories() follows symlinks through stat(), so an archive that
+/// plants a link and then names entries beneath it would otherwise steer the
+/// extraction outside the destination. mkdir only ever runs on a prefix that
+/// has already been verified, so nothing is created outside either.
+bool makeDirectoriesWithin(const std::string &destination,
+                           const std::string &realRoot,
+                           const std::string &relative) {
+    std::string accumulated = destination;
+    size_t i = 0;
+    while (i < relative.size()) {
+        size_t slash = relative.find('/', i);
+        std::string component = (slash == std::string::npos)
+            ? relative.substr(i)
+            : relative.substr(i, slash - i);
+
+        if (!component.empty()) {
+            accumulated += "/" + component;
+            struct stat st;
+            if (stat(accumulated.c_str(), &st) != 0) {
+                if (mkdir(accumulated.c_str(), 0755) != 0 && errno != EEXIST) return false;
+            }
+            if (!resolvesInside(realRoot, accumulated)) return false;
+            if (stat(accumulated.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return false;
+        }
+
+        if (slash == std::string::npos) break;
+        i = slash + 1;
+    }
+    return true;
+}
+
+/// A symlink entry's payload is acceptable only if it is relative and, read
+/// lexically from the link's own directory, never climbs out of the
+/// destination. `entryName` is the link's path relative to the destination.
+bool isSafeLinkTarget(const std::string &entryName, const std::string &linkTarget) {
+    if (linkTarget.empty() || linkTarget[0] == '/') return false;
+    if (linkTarget.find('\0') != std::string::npos) return false;
+
+    int depth = 0;   // Directories between the destination and the link's parent.
+    {
+        size_t start = 0;
+        for (;;) {
+            size_t slash = entryName.find('/', start);
+            if (slash == std::string::npos) break;
+            if (slash > start) ++depth;
+            start = slash + 1;
+        }
+    }
+
+    size_t start = 0;
+    while (start <= linkTarget.size()) {
+        size_t slash = linkTarget.find('/', start);
+        std::string component = (slash == std::string::npos)
+            ? linkTarget.substr(start)
+            : linkTarget.substr(start, slash - start);
+
+        if (component == "..") {
+            if (--depth < 0) return false;
+        } else if (!component.empty() && component != ".") {
+            ++depth;
+        }
+
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    return true;
+}
+
 std::string parentDirectory(const std::string &path) {
     size_t slash = path.find_last_of('/');
     return slash == std::string::npos ? std::string() : path.substr(0, slash);
@@ -411,6 +494,15 @@ extern "C" int rubidium_unzip(const char *archivePath,
         return CRZErrorCreateDirectory;
     }
 
+    // Every write below is checked against the destination's real location, so
+    // a symlink planted by an earlier entry cannot redirect a later one.
+    char realDestinationBuffer[PATH_MAX];
+    if (!realpath(destination.c_str(), realDestinationBuffer)) {
+        unzClose(archive);
+        return CRZErrorCreateDirectory;
+    }
+    const std::string realDestination(realDestinationBuffer);
+
     int status = unzGoToFirstFile(archive);
     if (status != UNZ_OK) {
         unzClose(archive);
@@ -445,11 +537,15 @@ extern "C" int rubidium_unzip(const char *archivePath,
         mode_t mode = modeFromExternalAttributes(info.external_fa);
 
         if (isDirectory) {
-            if (!makeDirectories(target)) { result = CRZErrorCreateDirectory; break; }
+            if (!makeDirectoriesWithin(destination, realDestination, name)) {
+                result = CRZErrorCreateDirectory;
+                break;
+            }
             if (mode & 0777) chmod(target.c_str(), mode & 0777);
         } else {
-            std::string parent = parentDirectory(target);
-            if (!parent.empty() && !makeDirectories(parent)) {
+            std::string relativeParent = parentDirectory(name);
+            if (!relativeParent.empty() &&
+                !makeDirectoriesWithin(destination, realDestination, relativeParent)) {
                 result = CRZErrorCreateDirectory;
                 break;
             }
@@ -468,14 +564,33 @@ extern "C" int rubidium_unzip(const char *archivePath,
                     linkTarget.append(buffer.data(), static_cast<size_t>(n));
                 }
                 if (result == CRZOk) {
-                    unlink(target.c_str());
-                    if (!linkTarget.empty() && symlink(linkTarget.c_str(), target.c_str()) != 0) {
-                        result = CRZErrorWriteFile;
+                    if (!isSafeLinkTarget(name, linkTarget)) {
+                        result = CRZErrorUnsafeEntryPath;
+                    } else {
+                        unlink(target.c_str());
+                        if (symlink(linkTarget.c_str(), target.c_str()) != 0) {
+                            result = CRZErrorWriteFile;
+                        } else {
+                            // The lexical check cannot see links created
+                            // earlier in the archive; a link that already
+                            // resolves outside is removed rather than kept.
+                            struct stat linked;
+                            if (stat(target.c_str(), &linked) == 0 &&
+                                !resolvesInside(realDestination, target)) {
+                                unlink(target.c_str());
+                                result = CRZErrorUnsafeEntryPath;
+                            }
+                        }
                     }
                 }
             } else {
-                FILE *out = fopen(target.c_str(), "wb");
+                // Remove whatever is there first (a planted symlink included),
+                // then create exclusively without following a link.
+                unlink(target.c_str());
+                int fd = open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+                FILE *out = (fd >= 0) ? fdopen(fd, "wb") : nullptr;
                 if (!out) {
+                    if (fd >= 0) close(fd);
                     unzCloseCurrentFile(archive);
                     result = CRZErrorWriteFile;
                     break;

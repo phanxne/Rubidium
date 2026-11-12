@@ -28,6 +28,7 @@ struct EntitlementsSection: View {
     @Binding var customPath: String?
 
     @EnvironmentObject private var certificates: CertificateStore
+    @EnvironmentObject private var optionsStore: SigningOptionsStore
     @EnvironmentObject private var theme: ThemeManager
     @Environment(\.colorScheme) private var colorScheme
 
@@ -96,7 +97,9 @@ struct EntitlementsSection: View {
                 errorMessage = nil
                 guard let url = urls.first else { return }
                 do {
+                    let previous = customPath
                     customPath = try copyIntoStorage(url).path
+                    if let previous { discardIfUnreferenced(previous) }
                 } catch {
                     errorMessage = error.localizedDescription
                 }
@@ -126,11 +129,31 @@ struct EntitlementsSection: View {
     }
 
     private func remove(_ path: String) {
-        let url = URL(fileURLWithPath: path)
-        if url.path.hasPrefix(Paths.entitlements.path) {
-            try? FileManager.default.removeItem(at: url)
-        }
         customPath = nil
+        discardIfUnreferenced(path)
+    }
+
+    /// Deletes a stored copy once nothing saved points at it.
+    ///
+    /// Every pick writes a fresh UUID-named file, so a replaced or cleared one
+    /// would otherwise sit in Application Support forever. The file may still
+    /// be named by a preset, a per-app override or the defaults, which hold
+    /// their own copy of the path, so it is only removed when none of them do.
+    /// The check waits a moment because the screen that owns the binding
+    /// writes its change to the store a beat after this one sets it; looking
+    /// straight away would still see the path being replaced.
+    private func discardIfUnreferenced(_ path: String) {
+        let directory = Paths.entitlements.path
+        guard path.hasPrefix(directory) else { return }
+        let store = optionsStore
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let saved = [store.defaults]
+                + store.presets.map(\.options)
+                + Array(store.overrides.values)
+            guard !saved.contains(where: { $0.customEntitlementsPath == path }) else { return }
+            try? FileManager.default.removeItem(atPath: path)
+        }
     }
 }
 

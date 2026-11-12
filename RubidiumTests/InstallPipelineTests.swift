@@ -238,6 +238,23 @@ final class SemiLocalInstallTests: XCTestCase {
         XCTAssertTrue(fetched.contains("fetchurl=http://192.168.1.5:5000/abc.ipa"))
     }
 
+    /// A title with a query delimiter in it must reach the service as that
+    /// title, not as a second parameter and not still percent-escaped.
+    func testExternalInstallURLKeepsAnAmpersandInsideTheTitle() throws {
+        let ipa = try XCTUnwrap(URL(string: "http://192.168.1.5:5000/abc.ipa"))
+        let endpoint = try XCTUnwrap(URL(string: "https://manifest.example.test/genPlist"))
+        let url = try XCTUnwrap(ManifestBuilder.externalInstallURL(
+            endpoint: endpoint, bundleIdentifier: "com.example.app", name: "Tom & Jerry = 100%",
+            version: "1.2", ipaURL: ipa))
+
+        // iOS undoes one layer, then the service parses the query it was sent.
+        let outer = try XCTUnwrap(URLComponents(string: url.absoluteString))
+        let fetched = try XCTUnwrap(outer.queryItems?.first { $0.name == "url" }?.value)
+        let service = try XCTUnwrap(URLComponents(string: fetched))
+        XCTAssertEqual(service.queryItems?.map(\.name), ["bundleid", "name", "version", "fetchurl"])
+        XCTAssertEqual(service.queryItems?.first { $0.name == "name" }?.value, "Tom & Jerry = 100%")
+    }
+
     func testAnEndpointMustBeAnHTTPSAddressWithAHost() {
         XCTAssertNotNil(InstallMethod.endpoint(from: "https://manifest.example.test/genPlist"))
         XCTAssertNotNil(InstallMethod.endpoint(from: "  https://manifest.example.test/genPlist \n"))

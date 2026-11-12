@@ -40,7 +40,28 @@ final class SigningOptionsStore: ObservableObject {
     private var presetsURL: URL   { Paths.options.appendingPathComponent("presets.json") }
     private var overridesURL: URL { Paths.options.appendingPathComponent("overrides.json") }
 
-    init() { reload() }
+    private var replacementObserver: NSObjectProtocol?
+
+    init() {
+        reload()
+
+        // A catalog tweak that arrives as a newer build gets a new ID. Without
+        // following that, every saved option set keeps pointing at the old ID
+        // and a sign quietly drops the tweak.
+        replacementObserver = NotificationCenter.default.addObserver(
+            forName: TweakStore.didReplaceTweakNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let old = note.userInfo?[TweakStore.oldIDKey] as? UUID,
+                  let new = note.userInfo?[TweakStore.newIDKey] as? UUID else { return }
+            Task { @MainActor in self?.replaceTweak(old: old, with: new) }
+        }
+    }
+
+    deinit {
+        if let replacementObserver { NotificationCenter.default.removeObserver(replacementObserver) }
+    }
 
     // MARK: Reading
 
@@ -151,6 +172,31 @@ final class SigningOptionsStore: ObservableObject {
         var presetsChanged = false
         for index in presets.indices where presets[index].options.injectedTweakIDs.contains(id) {
             presets[index].options.injectedTweakIDs.removeAll { $0 == id }
+            presetsChanged = true
+        }
+        if presetsChanged { write(presets, to: presetsURL) }
+    }
+
+    /// Points every stored option set at a tweak's newer build.
+    func replaceTweak(old: UUID, with new: UUID) {
+        func swap(_ ids: inout [UUID]) -> Bool {
+            guard ids.contains(old) else { return false }
+            var seen = Set<UUID>()
+            ids = ids.map { $0 == old ? new : $0 }.filter { seen.insert($0).inserted }
+            return true
+        }
+
+        if swap(&defaults.injectedTweakIDs) { write(defaults, to: defaultsURL) }
+
+        var overridesChanged = false
+        for (bundleID, var options) in overrides where swap(&options.injectedTweakIDs) {
+            overrides[bundleID] = options
+            overridesChanged = true
+        }
+        if overridesChanged { write(overrides, to: overridesURL) }
+
+        var presetsChanged = false
+        for index in presets.indices where swap(&presets[index].options.injectedTweakIDs) {
             presetsChanged = true
         }
         if presetsChanged { write(presets, to: presetsURL) }

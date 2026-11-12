@@ -14,6 +14,11 @@ struct DiscoverSearchView: View {
     @EnvironmentObject private var sources: SourceStore
 
     @State private var searchText = ""
+    /// Results for the current query, or nil until the first aggregate lands.
+    /// Computed off the main actor: aggregating a large catalogue on every
+    /// body pass stalled typing.
+    @State private var resultList: [BrowseApp]?
+    @State private var searchTask: Task<Void, Never>?
     /// Recent queries, newest first. WWDC26 "Design intuitive search
     /// experiences": a Search Tab should offer something before the first
     /// keystroke, let recents be deleted one by one, and clear them all.
@@ -64,6 +69,38 @@ struct DiscoverSearchView: View {
             .onSubmit(of: .search) { remember(searchText) }
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
+            .onChange(of: query) { _ in runSearch() }
+            // Hopped: `@Published` fires on `willSet`, so `sources.apps` still
+            // holds the previous array inside this closure.
+            .onReceive(sources.$apps) { _ in
+                Task { @MainActor in
+                    if !query.isEmpty { runSearch(debounce: false) }
+                }
+            }
+        }
+    }
+
+    /// Re-runs the search without blocking the main actor. A newer keystroke
+    /// cancels the older pass, and a short delay lets a burst of typing
+    /// collapse into one aggregate.
+    private func runSearch(debounce: Bool = true) {
+        searchTask?.cancel()
+        let term = query
+        guard !term.isEmpty else {
+            resultList = nil
+            return
+        }
+        let apps = sources.apps
+        searchTask = Task { @MainActor in
+            if debounce {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard !Task.isCancelled else { return }
+            }
+            let found = await Task.detached(priority: .userInitiated) {
+                SourceStore.aggregate(apps, searchText: term)
+            }.value
+            guard !Task.isCancelled else { return }
+            resultList = found
         }
     }
 
@@ -95,12 +132,11 @@ struct DiscoverSearchView: View {
     }
 
     @ViewBuilder private var results: some View {
-        let found = sources.aggregatedApps(searchText: query)
-        if found.isEmpty {
+        if let found = resultList, found.isEmpty {
             EmptyStateView(icon: "magnifyingglass",
                            title: "No matches",
                            message: "Nothing matches \"\(query)\".")
-        } else {
+        } else if let found = resultList {
             List {
                 ForEach(found) { item in
                     ZStack {
@@ -113,6 +149,8 @@ struct DiscoverSearchView: View {
                 }
             }
             .listStyle(.plain)
+        } else {
+            Color.clear
         }
     }
 }

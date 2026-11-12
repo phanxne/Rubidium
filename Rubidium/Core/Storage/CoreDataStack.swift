@@ -87,13 +87,21 @@ final class CoreDataStack {
         return context
     }
 
-    func saveViewContext() {
-        guard viewContext.hasChanges else { return }
+    /// Saves the view context and reports whether it worked.
+    ///
+    /// A failed save is rolled back, so the caller must know: files and
+    /// Keychain items written before the save are then orphaned, and ones
+    /// removed after it would leave a restored row with nothing behind it.
+    @discardableResult
+    func saveViewContext() -> Bool {
+        guard viewContext.hasChanges else { return true }
         do {
             try viewContext.save()
+            return true
         } catch {
             viewContext.rollback()
             assertionFailure("Core Data save failed: \(error)")
+            return false
         }
     }
 

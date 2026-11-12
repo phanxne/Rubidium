@@ -27,6 +27,14 @@ struct DocumentPicker: UIViewControllerRepresentable {
     let contentTypes: [UTType]
     var allowsMultipleSelection = false
     var tintColor: UIColor?
+    /// Deletes the picked copies once `onPick` returns.
+    ///
+    /// `asCopy` writes a full copy of the file into the app's tmp, and nothing
+    /// else ever clears it, so every imported IPA would leave a second
+    /// multi-GB file behind. Only valid for callers that finish with the URL
+    /// synchronously (importing copies it into app storage); a caller that
+    /// keeps the path for later must leave this off.
+    var removesCopiesAfterPick = false
     let onPick: ([URL]) -> Void
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
@@ -42,18 +50,28 @@ struct DocumentPicker: UIViewControllerRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onPick: onPick)
+        Coordinator(onPick: onPick, removesCopies: removesCopiesAfterPick)
     }
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         let onPick: ([URL]) -> Void
 
-        init(onPick: @escaping ([URL]) -> Void) {
+        let removesCopies: Bool
+
+        init(onPick: @escaping ([URL]) -> Void, removesCopies: Bool = false) {
             self.onPick = onPick
+            self.removesCopies = removesCopies
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
             onPick(urls)
+            guard removesCopies else { return }
+            // Only ever our own scratch copies; never a security-scoped URL
+            // that points at the user's file.
+            let tmp = FileManager.default.temporaryDirectory.standardizedFileURL.path
+            for url in urls where url.standardizedFileURL.path.hasPrefix(tmp) {
+                try? FileManager.default.removeItem(at: url)
+            }
         }
     }
 }

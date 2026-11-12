@@ -84,9 +84,20 @@ final class TweakCatalogStore: ObservableObject {
         lastError = nil
 
         do {
-            let result = try await fetcher.fetch(url: catalogURL,
+            var result = try await fetcher.fetch(url: catalogURL,
                                                  etag: etag,
                                                  lastModified: lastModified)
+            // A 304 only means "you already have it". With no catalog in hand
+            // (cache purged, undecodable, or a failed write) that would leave
+            // the store empty until upstream changes, so drop the validators
+            // and ask for the full body once.
+            if !result.isModified, catalog == nil {
+                etag = nil
+                lastModified = nil
+                result = try await fetcher.fetch(url: catalogURL,
+                                                 etag: nil,
+                                                 lastModified: nil)
+            }
             lastFetch = Date()
 
             guard result.isModified else {
@@ -118,7 +129,11 @@ final class TweakCatalogStore: ObservableObject {
            cached.schemaVersion <= TweakCatalog.supportedSchemaVersion {
             catalog = cached
         }
-        if let data = try? Data(contentsOf: validatorsFile),
+        // Validators describe the cached catalog, so they are only meaningful
+        // when that catalog loaded. Otherwise the next request would be
+        // conditional on a body we do not have.
+        if catalog != nil,
+           let data = try? Data(contentsOf: validatorsFile),
            let validators = try? JSONDecoder().decode(CachedValidators.self, from: data) {
             etag = validators.etag
             lastModified = validators.lastModified
@@ -127,8 +142,13 @@ final class TweakCatalogStore: ObservableObject {
     }
 
     private func persist(_ catalog: TweakCatalog) {
-        if let data = try? Self.encoder.encode(catalog) {
-            try? data.write(to: catalogFile, options: .atomic)
+        // Only record the validators when the catalog body reached disk;
+        // otherwise a later launch would send If-None-Match for a file it
+        // does not have.
+        guard let data = try? Self.encoder.encode(catalog),
+              (try? data.write(to: catalogFile, options: .atomic)) != nil else {
+            try? FileManager.default.removeItem(at: validatorsFile)
+            return
         }
         persistValidators()
     }

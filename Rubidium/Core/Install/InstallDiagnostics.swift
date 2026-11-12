@@ -89,7 +89,7 @@ final class InstallDiagnostics: ObservableObject {
                 title: "TLS certificate",
                 outcome: .failed(
                     detail: error.localizedDescription,
-                    advice: "Import a .p12 in Settings › Installation.")))
+                    advice: "The on-device certificate could not be created or read. Check that the device is unlocked and try again.")))
             appendSkipped(["Hostname", "DNS resolution", "Local server", "TLS handshake"],
                           reason: "No certificate to test.")
             return
@@ -100,7 +100,7 @@ final class InstallDiagnostics: ObservableObject {
             append(DiagnosticCheck(
                 title: "Hostname",
                 outcome: .failed(detail: "No hostname configured.",
-                                 advice: "Enter the domain your certificate was issued for.")))
+                                 advice: "Connect to a network, or the install server cannot name this device.")))
             appendSkipped(["DNS resolution", "Local server", "TLS handshake"],
                           reason: "No hostname to test.")
             return
@@ -113,7 +113,15 @@ final class InstallDiagnostics: ObservableObject {
                                    outcome: .passed(detail: "\(hostname) is an address - no lookup needed.")))
         } else { do {
             let resolution = try await DNSResolver.resolveAsync(hostname: hostname)
-            if resolution.resolvesToLoopback {
+            // A `.local` name resolves to this device's network address, never to
+            // loopback, so that is what counts as correct for it. Only other names
+            // (localhost) have to land on loopback.
+            let isLocalName = hostname.lowercased().hasSuffix(".local")
+            let networkAddress = isLocalName ? LocalAddress.networkAddress() : nil
+            let resolvesHere = isLocalName
+                ? networkAddress.map { resolution.addresses.contains($0) } ?? false
+                : resolution.resolvesToLoopback
+            if resolvesHere {
                 append(DiagnosticCheck(
                     title: "DNS resolution",
                     outcome: .passed(
@@ -124,8 +132,12 @@ final class InstallDiagnostics: ObservableObject {
                     outcome: .failed(
                         detail: "\(hostname) resolves to "
                               + "\(resolution.nonLoopbackAddresses.joined(separator: ", ")), "
-                              + "not 127.0.0.1.",
-                        advice: "Point the domain's A record at 127.0.0.1. If it already is, "
+                              + (isLocalName ? "not this device (\(networkAddress ?? "no network address"))."
+                                             : "not 127.0.0.1."),
+                        advice: isLocalName
+                            ? "The device's .local name is not answering with its own address. "
+                              + "Check that Wi-Fi is connected and that the network allows mDNS."
+                            : "Point the domain's A record at 127.0.0.1. If it already is, "
                               + "your router or DNS provider is rewriting the answer - that is "
                               + "DNS rebinding protection, and it has to be disabled or worked "
                               + "around before the install path can work.")))

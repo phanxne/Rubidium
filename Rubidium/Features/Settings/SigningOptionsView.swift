@@ -40,16 +40,9 @@ struct SigningOptionsView: View {
         // partially-valid state here, and a defaults screen that silently
         // discards changes on a back-swipe is worse than one that saves eagerly.
         .onChange(of: draft) { store.setDefaults($0) }
-        .alert("Save preset", isPresented: $namingPreset) {
-            TextField("Name", text: $presetName)
-            Button("Save") {
-                store.savePreset(name: presetName, options: draft)
-                presetName = ""
-            }
-            Button("Cancel", role: .cancel) { presetName = "" }
-        } message: {
-            Text("Saves the settings above under a name you can apply to any app later.")
-        }
+        .modifier(PresetNamePrompt(isPresented: $namingPreset, name: $presetName) { name in
+            store.savePreset(name: name, options: draft)
+        })
     }
 
     // MARK: Presets
@@ -221,6 +214,60 @@ struct AppSigningOptionsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) { EditButton() }
+        }
+    }
+}
+
+
+// MARK: - Preset name prompt
+
+/// Asks for a preset name. A text field inside an alert only exists on iOS 16
+/// and later; on iOS 15 the alert would show just its buttons and every preset
+/// would be saved as "Untitled", so a small sheet carries the field instead.
+private struct PresetNamePrompt: ViewModifier {
+
+    @Binding var isPresented: Bool
+    @Binding var name: String
+    let save: (String) -> Void
+
+    func body(content: Content) -> some View {
+        if #available(iOS 16, *) {
+            content.alert("Save preset", isPresented: $isPresented) {
+                TextField("Name", text: $name)
+                Button("Save") {
+                    save(name)
+                    name = ""
+                }
+                Button("Cancel", role: .cancel) { name = "" }
+            } message: {
+                Text("Saves the settings above under a name you can apply to any app later.")
+            }
+        } else {
+            content.sheet(isPresented: $isPresented, onDismiss: { name = "" }) {
+                NavigationView {
+                    Form {
+                        Section {
+                            TextField("Name", text: $name)
+                        } footer: {
+                            Text("Saves the settings above under a name you can apply to any app later.")
+                        }
+                    }
+                    .navigationTitle("Save preset")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { isPresented = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save") {
+                                save(name)
+                                isPresented = false
+                            }
+                            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                    }
+                }
+            }
         }
     }
 }

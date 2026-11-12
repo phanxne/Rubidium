@@ -153,6 +153,7 @@ final class InstalledStore: ObservableObject {
         request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
 
         guard let row = try? stack.viewContext.fetch(request).first else { return }
+        DetectionMarker.release(row.bundleIdentifier)
         stack.viewContext.delete(row)
         stack.saveViewContext()
         reload()
@@ -176,6 +177,7 @@ final class InstalledStore: ObservableObject {
                     row.version = version; changed = true
                 }
             } else if now.timeIntervalSince(row.installedAt) > grace {
+                DetectionMarker.release(row.bundleIdentifier)
                 stack.viewContext.delete(row)
                 changed = true
             }
@@ -217,6 +219,7 @@ final class InstalledStore: ObservableObject {
         request.predicate = NSPredicate(format: "id == %@", app.id as CVarArg)
 
         if let row = try? stack.viewContext.fetch(request).first {
+            DetectionMarker.release(row.bundleIdentifier)
             stack.viewContext.delete(row)
         }
         stack.saveViewContext()

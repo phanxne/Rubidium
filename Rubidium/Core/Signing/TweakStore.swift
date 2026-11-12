@@ -43,6 +43,10 @@ struct Tweak: Identifiable, Codable, Equatable, Sendable {
     /// decodes.
     var catalogTweakID: String? = nil
     var catalogAssetID: Int? = nil
+    /// The GitHub repo the catalog asset came from. A catalog slug is only
+    /// unique within one catalog entry, so two entries can share a slug while
+    /// pointing at different repos; the repo keeps their builds apart.
+    var catalogRepo: String? = nil
 
     var directory: URL {
         Paths.tweaks.appendingPathComponent(id.uuidString, isDirectory: true)
@@ -142,17 +146,37 @@ final class TweakStore: ObservableObject {
         return tweak
     }
 
+    /// Posted on the main actor when a catalog build replaces an older one, so
+    /// stores that persist tweak IDs (signing defaults, per-app overrides,
+    /// presets) can migrate the dead ID to the new one instead of leaving a
+    /// reference that silently resolves to nothing at sign time. userInfo
+    /// carries `oldIDKey` and `newIDKey`, both UUIDs.
+    static let didReplaceTweakNotification = Notification.Name("TweakStoreDidReplaceTweak")
+    static let oldIDKey = "oldID"
+    static let newIDKey = "newID"
+
     /// Imports a tweak downloaded from the hosted catalog, tagging it with its
     /// origin so a later install of the same asset reuses it. If an entry for
     /// the same catalog tweak already exists, the old one (any build) is
-    /// replaced so only the freshest asset for that slug is kept.
+    /// replaced so only the freshest asset for that slug is kept. A slug is
+    /// only unique within a catalog entry, so when `repo` is given, only builds
+    /// from that same repo count as the same tweak.
     @discardableResult
     func importCatalogAsset(from url: URL,
                             definitionID: String,
-                            assetID: Int) throws -> Tweak {
+                            assetID: Int,
+                            repo: String? = nil) throws -> Tweak {
+        // Same slug, and the same repo when both sides know it. Entries
+        // imported before the repo was recorded match on the slug alone.
+        func sameTweak(_ tweak: Tweak) -> Bool {
+            guard tweak.catalogTweakID == definitionID else { return false }
+            if let repo, let known = tweak.catalogRepo { return known == repo }
+            return true
+        }
+
         // Exact same asset already present: reuse as-is.
         if let existing = tweaks.first(where: {
-            $0.catalogTweakID == definitionID && $0.catalogAssetID == assetID && $0.isPresent
+            sameTweak($0) && $0.catalogAssetID == assetID && $0.isPresent
         }) {
             return existing
         }
@@ -160,19 +184,25 @@ final class TweakStore: ObservableObject {
         var imported = try importTweak(from: url)
         imported.catalogTweakID = definitionID
         imported.catalogAssetID = assetID
+        imported.catalogRepo = repo
 
-        // Drop any older build of the same catalog slug, then record the tags.
-        let staleIDs = tweaks
-            .filter { $0.catalogTweakID == definitionID && $0.id != imported.id }
-            .map(\.id)
-        for staleID in staleIDs {
-            if let stale = tweak(id: staleID) { delete(stale) }
-        }
+        // Drop any older build of the same catalog tweak, then record the tags.
+        let stale = tweaks.filter { sameTweak($0) && $0.id != imported.id }
+        for old in stale { delete(old) }
 
         if let index = tweaks.firstIndex(where: { $0.id == imported.id }) {
             tweaks[index] = imported
         }
         persist()
+
+        // Tell the option stores after the new entry is in place, so a
+        // listener resolving the new ID finds it.
+        for old in stale {
+            NotificationCenter.default.post(name: Self.didReplaceTweakNotification,
+                                            object: self,
+                                            userInfo: [Self.oldIDKey: old.id,
+                                                       Self.newIDKey: imported.id])
+        }
         return imported
     }
 

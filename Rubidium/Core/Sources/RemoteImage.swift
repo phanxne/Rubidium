@@ -56,7 +56,7 @@ actor ImageCache {
         let fileURL = Paths.imageCache.appendingPathComponent(key)
 
         if let data = try? Data(contentsOf: fileURL), let image = UIImage(data: data) {
-            memory.setObject(image, forKey: key as NSString, cost: data.count)
+            memory.setObject(image, forKey: key as NSString, cost: Self.decodedCost(of: image))
             return image
         }
 
@@ -66,8 +66,16 @@ actor ImageCache {
               let image = UIImage(data: data) else { return nil }
 
         try? data.write(to: fileURL, options: .atomic)
-        memory.setObject(image, forKey: key as NSString, cost: data.count)
+        memory.setObject(image, forKey: key as NSString, cost: Self.decodedCost(of: image))
         return image
+    }
+
+    /// Decoded bitmap size, which is what the cache actually holds. The
+    /// encoded byte count is often 10-50x smaller and left the byte limit
+    /// unable to bound memory.
+    private static func decodedCost(of image: UIImage) -> Int {
+        let pixels = image.size.width * image.scale * image.size.height * image.scale
+        return Int(min(pixels * 4, Double(Int.max / 2)))
     }
 
     func clearDisk() {
@@ -92,7 +100,6 @@ struct RemoteImage<Placeholder: View>: View {
     @ViewBuilder var placeholder: () -> Placeholder
 
     @State private var image: UIImage?
-    @State private var isLoading = false
 
     var body: some View {
         Group {
@@ -116,9 +123,11 @@ struct RemoteImage<Placeholder: View>: View {
     }
 
     private func load() async {
-        guard let url, !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false }
+        // No in-flight guard: `.task(id: url)` already gives exactly one load
+        // per url and cancels the previous one. A Bool guard made the new
+        // task bail while the cancelled old load was still suspended in the
+        // cache, so the new url's image never loaded.
+        guard let url else { return }
 
         let loaded = await ImageCache.shared.image(for: url)
         if !Task.isCancelled {

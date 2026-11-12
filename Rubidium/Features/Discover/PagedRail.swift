@@ -65,38 +65,46 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
 
     @ViewBuilder var row: (Item) -> RowContent
 
-    /// Held rather than computed.
-    ///
-    /// This used to be a computed property, which re-strided and re-sliced the
-    /// whole item array on every body evaluation - and on a catalogue of any
-    /// size that is what made the rail hitch after each release.
-    @State private var columns: [[Item]] = []
+    // The rows hosted by the pre-iOS 17 rail live in a `UIHostingController`
+    // that is not part of this view's hierarchy, so nothing is inherited
+    // across it: not the environment objects the rows read (`AppGetButton`,
+    // `ModPickerSheet`), and not the accent. Reading a missing environment
+    // object is a fatal error, so they are taken here and handed back in.
+    @EnvironmentObject private var theme: ThemeManager
+    @EnvironmentObject private var preferences: Preferences
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var downloader: AppDownloader
+    @EnvironmentObject private var sources: SourceStore
+    @EnvironmentObject private var installChoices: InstallChoiceStore
+    @EnvironmentObject private var categories: AppCategoryStore
+    @Environment(\.themeAccent) private var themeAccent
+    @Environment(\.colorScheme) private var colorScheme
 
-    private func rebuildColumns() {
-        columns = stride(from: 0, to: items.count, by: rowsPerColumn).map {
+    /// Derived from `items` on every pass rather than held.
+    ///
+    /// Columns used to be cached in `@State` and rebuilt when the list of ids
+    /// changed. Ids are stable across a repository refresh, so a listing whose
+    /// version or download URL changed kept its id, the cache kept the old
+    /// copy, and Get downloaded a build the repo had already replaced. Rails
+    /// are handed fixed-size windows onto the feed (`prefix(15)`, `prefix(9)`),
+    /// so re-slicing here is a handful of array copies, not the whole
+    /// catalogue.
+    private func makeColumns() -> [[Item]] {
+        stride(from: 0, to: items.count, by: rowsPerColumn).map {
             Array(items[$0..<min($0 + rowsPerColumn, items.count)])
         }
     }
 
     var body: some View {
-        Group {
+        let columns = makeColumns()
+        return Group {
             if #available(iOS 17.0, *) {
-                nativeRail
+                nativeRail(columns)
             } else {
-                legacyRail
+                legacyRail(columns)
             }
         }
         .frame(height: railHeight)
-        .onAppear(perform: rebuildColumns)
-        // Keyed on which apps these are, not how many.
-        //
-        // The catalogue re-sorts underneath a rail as App Store metadata
-        // arrives, and every rail is handed a fixed-size window onto it -
-        // `prefix(15)`, `prefix(9)`. So the membership of that window changes
-        // while its count does not, and watching the count meant a rail kept
-        // whatever it was first given: this view's `@State` survives the
-        // parent's re-render, so nothing else was going to rebuild it.
-        .onChange(of: items.map(\.id)) { _ in rebuildColumns() }
     }
 
     /// One column of stacked rows, with the App Store's hairline between them.
@@ -125,7 +133,7 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
     /// `ScrollView` nested in another, UIKit arbitrates the two axes below the
     /// gesture layer exactly as it does everywhere else on the platform.
     @available(iOS 17.0, *)
-    private var nativeRail: some View {
+    private func nativeRail(_ columns: [[Item]]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: columnSpacing) {
                 ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
@@ -143,13 +151,13 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
 
     /// Below iOS 17 there is no `viewAligned`, so the paging is a `UIScrollView`
     /// - see the note at the top of this file.
-    private var legacyRail: some View {
+    private func legacyRail(_ columns: [[Item]]) -> some View {
         GeometryReader { proxy in
             let columnWidth = max(proxy.size.width - horizontalPadding * 2 - peek, 1)
 
             PagingScrollView(pageStride: columnWidth + columnSpacing,
                              contentInset: horizontalPadding,
-                             contentWidth: contentWidth(columnWidth: columnWidth),
+                             contentWidth: contentWidth(columns: columns, columnWidth: columnWidth),
                              height: railHeight) {
                 HStack(alignment: .top, spacing: columnSpacing) {
                     ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
@@ -158,11 +166,21 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
                     }
                 }
                 .frame(height: railHeight, alignment: .top)
+                .environmentObject(theme)
+                .environmentObject(preferences)
+                .environmentObject(library)
+                .environmentObject(downloader)
+                .environmentObject(sources)
+                .environmentObject(installChoices)
+                .environmentObject(categories)
+                .environment(\.themeAccent, themeAccent)
+                .environment(\.colorScheme, colorScheme)
+                .tint(themeAccent)
             }
         }
     }
 
-    private func contentWidth(columnWidth: CGFloat) -> CGFloat {
+    private func contentWidth(columns: [[Item]], columnWidth: CGFloat) -> CGFloat {
         guard !columns.isEmpty else { return 0 }
         return CGFloat(columns.count) * columnWidth
             + CGFloat(columns.count - 1) * columnSpacing

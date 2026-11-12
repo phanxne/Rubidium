@@ -147,7 +147,7 @@ enum LocalCA {
             "PayloadUUID": "0B7E2A44-91C3-4F0D-8E6A-2C5B7D9F3E18",
             "PayloadDisplayName": rootName,
             "PayloadDescription": "Lets Rubidium install apps from this device over HTTPS. "
-                                + "It only ever signs a certificate for localhost.",
+                                + "It only ever signs a certificate for this device's own address and name.",
             "PayloadOrganization": "Rubidium",
             "PayloadContent": [certificatePayload]
         ]

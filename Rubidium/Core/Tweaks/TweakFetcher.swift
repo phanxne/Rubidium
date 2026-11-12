@@ -19,6 +19,7 @@ enum TweakFetchError: LocalizedError {
     case noMatchingAsset(pattern: String)
     case invalidPattern(String)
     case emptyDownload
+    case invalidCatalogValue(field: String, value: String)
 
     var errorDescription: String? {
         switch self {
@@ -32,6 +33,8 @@ enum TweakFetchError: LocalizedError {
             return "The catalog's asset pattern is invalid: \(pattern)."
         case .emptyDownload:
             return "The tweak asset downloaded as an empty file."
+        case .invalidCatalogValue(let field, let value):
+            return "The catalog's \(field) is invalid: \(value)."
         }
     }
 }
@@ -94,6 +97,15 @@ actor TweakFetcher {
     /// Resolves the latest release, picks the matching asset, and returns it -
     /// from the on-disk cache when the same asset id was fetched before.
     func fetch(_ definition: TweakDefinition) async throws -> FetchedTweakAsset {
+        // Both values come from the unsigned remote catalog: the id becomes a
+        // cache file name and the repo becomes a URL path, so reject anything
+        // that could escape either.
+        guard Self.isValidDefinitionID(definition.id) else {
+            throw TweakFetchError.invalidCatalogValue(field: "tweak id", value: definition.id)
+        }
+        guard Self.isValidRepo(definition.repo) else {
+            throw TweakFetchError.invalidCatalogValue(field: "repository", value: definition.repo)
+        }
         let release = try await latestRelease(repo: definition.repo)
         let asset = try Self.selectAsset(from: release.assets, pattern: definition.assetPattern)
 
@@ -117,6 +129,23 @@ actor TweakFetcher {
                                  releaseTag: release.tagName)
     }
 
+    // MARK: Catalog value validation (pure, unit-tested)
+
+    private static func matches(_ value: String, pattern: String) -> Bool {
+        value.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    /// A single safe file-name component: no separators, no "." or "..".
+    static func isValidDefinitionID(_ id: String) -> Bool {
+        matches(id, pattern: "^[A-Za-z0-9._-]+$") && id != "." && id != ".."
+    }
+
+    /// "owner/name" with GitHub's allowed characters and no dot-only segments.
+    static func isValidRepo(_ repo: String) -> Bool {
+        guard matches(repo, pattern: "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") else { return false }
+        return !repo.split(separator: "/").contains { $0 == "." || $0 == ".." }
+    }
+
     // MARK: Asset selection (pure, unit-tested)
 
     /// First asset whose name matches the pattern. Case-insensitive; anchored
@@ -138,7 +167,10 @@ actor TweakFetcher {
     // MARK: Networking
 
     private func latestRelease(repo: String) async throws -> Release {
-        let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!
+        guard Self.isValidRepo(repo),
+              let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else {
+            throw TweakFetchError.invalidCatalogValue(field: "repository", value: repo)
+        }
         var request = URLRequest(url: url)
         request.setValue("Rubidium", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
