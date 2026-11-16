@@ -99,7 +99,7 @@ struct AppDetailView: View {
                         header
                         actionDetails
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                     // The icon sits clear of the back chevron rather than
                     // under it. Halving this tucked the two together and made
                     // the page read as one crowded block from the first pixel.
@@ -309,7 +309,7 @@ struct AppDetailView: View {
     /// inside that column, not opposite the icon.
     private var header: some View {
         HStack(alignment: .top, spacing: 16) {
-            RemoteAppIconView(url: appMetadata.iconURL(for: app), size: 110)
+            RemoteAppIconView(url: appMetadata.iconURL(for: app), size: 118)
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(appMetadata.displayName(for: app))
@@ -321,14 +321,16 @@ struct AppDetailView: View {
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        // One line, as the App Store keeps it: a two-line name
+                        // plus a two-line subtitle and the pill is taller than
+                        // the icon, and the pill then rode up over the text.
+                        .lineLimit(1)
                         .padding(.top, 3)
                         .id(subtitle)
                         .transition(.opacity)
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 4)
 
                 HStack(spacing: 10) {
                     headerTrailingControl
@@ -342,7 +344,7 @@ struct AppDetailView: View {
                     }
                 }
             }
-            .frame(height: 110, alignment: .topLeading)
+            .frame(height: 118, alignment: .topLeading)
         }
     }
 
@@ -486,7 +488,7 @@ struct AppDetailView: View {
         // left two-thirds of the screen with a wedge of dead space beside it,
         // while still looking internally even.
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     @ViewBuilder private func column(for stat: Stat) -> some View {
@@ -686,7 +688,7 @@ struct AppDetailView: View {
                 .font(.caption.weight(.medium))
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     /// Whether two blocks of repo prose say the same thing.
@@ -776,7 +778,7 @@ struct AppDetailView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     private static let relativeDateStyle: Date.RelativeFormatStyle = {
@@ -800,7 +802,7 @@ struct AppDetailView: View {
             sectionTitle("Permissions")
             WrappingChips(items: permissionChips)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     /// Privacy permissions first - those are what the app will actually ask
@@ -856,7 +858,7 @@ struct AppDetailView: View {
             .buttonStyle(.bordered)
             .disabled(isInstallingModified || version == nil)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     private func installModified() {
@@ -939,7 +941,7 @@ struct AppDetailView: View {
             .font(.callout)
 
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
     }
 
     /// The requirement of the build Get would actually install, rather than

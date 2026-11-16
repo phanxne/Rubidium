@@ -8,8 +8,10 @@ import SwiftUI
 struct ScreenshotCarousel: View {
 
     let screenshots: [Screenshot]
-    var height: CGFloat = 480
-    var cornerRadius: CGFloat = 26
+    /// The App Store's product-page shots on a 414pt iPhone: about 242pt wide
+    /// for a modern portrait screenshot, with a 22pt continuous corner.
+    var height: CGFloat = 520
+    var cornerRadius: CGFloat = 22
 
     @State private var selected: Screenshot?
 
@@ -35,7 +37,7 @@ struct ScreenshotCarousel: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
         }
         .fullScreenCover(item: $selected) { screenshot in
             ScreenshotViewer(screenshots: screenshots, initial: screenshot)
