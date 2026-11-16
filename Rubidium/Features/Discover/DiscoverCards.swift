@@ -13,33 +13,30 @@ import SwiftUI
 
 // MARK: - Section header
 
-/// A section title whose chevron is the link.
-///
-/// The App Store puts a trailing "See All" on the same line; this puts a
-/// chevron immediately after the title instead, so the target of the tap is
-/// the thing it is named after rather than a separate control at the far edge
-/// of the screen.
+/// A section title whose chevron is the link, as the App Store draws it on
+/// iOS 27: the title and a secondary chevron right after it, the pair being
+/// the tap target. No rule above it and no trailing "See All".
 struct DiscoverSectionHeader<Destination: View>: View {
 
     let title: String
     @ViewBuilder var destination: () -> Destination
 
     var body: some View {
-        VStack(spacing: 8) {
-            Divider()
-            HStack(alignment: .firstTextBaseline) {
+        NavigationLink(destination: destination) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(title)
                     .font(.title2.bold())
                     .foregroundStyle(.primary)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                NavigationLink(destination: destination) {
-                    Text("See All")
-                        .font(.body)
-                }
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 16)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
     }
 }
 
@@ -53,7 +50,7 @@ struct DiscoverPlainHeader: View {
         Text(title)
             .font(.title2.bold())
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
     }
 }
 
@@ -254,19 +251,27 @@ struct FeaturedAppCard: View {
                             .lineLimit(1)
                         Text(category)
                             .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.75))
+                            .foregroundStyle(.white.opacity(0.7))
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     AppGetButton(browseApp: browseApp,
-                                 solidFill: Color.black.opacity(0.35))
+                                 solidFill: Color.white.opacity(0.25))
                 }
-                .padding(12)
-                .background(.ultraThinMaterial)
+                .padding(.horizontal, 16)
+                .padding(.top, 28)
+                .padding(.bottom, 16)
+                // The App Store lets the art run to the card's edge and
+                // darkens only its foot for the text, rather than cutting a
+                // frosted strip across it.
+                .background(
+                    LinearGradient(colors: [tint.darker.opacity(0), tint.darker.opacity(0.9)],
+                                   startPoint: .top, endPoint: .bottom)
+                )
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 220)
+        .frame(height: 240)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .modifier(IconTint(iconURL: iconURL,
                            fallbackKey: app.bundleIdentifier,
@@ -332,7 +337,7 @@ struct RailAppRow: View {
                     .lineLimit(1)
                 if let detail {
                     Text(detail)
-                        .font(.footnote)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -390,44 +395,6 @@ struct RailAppEntry: View {
 /// Opens one category. Colour is derived from the name so a category keeps the
 /// same tile colour between launches without a hand-maintained table; the
 /// symbol is mapped explicitly, because a hashed glyph would be nonsense.
-struct CategoryTile: View {
-
-    let name: String
-    let count: Int
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: CategorySymbol.name(for: name))
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Text("\(count) app\(count == 1 ? "" : "s")")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 64)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [DiscoverTint.color(for: name),
-                                    DiscoverTint.color(for: name).opacity(0.6)],
-                           startPoint: .topLeading,
-                           endPoint: .bottomTrailing)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
-
 /// Maps a category name to a symbol.
 ///
 /// Covers both vocabularies deliberately: Apple's own genre names, which

@@ -258,11 +258,13 @@ struct AppStoreGetStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.subheadline, design: .default).weight(.bold))
-            .textCase(.uppercase)
+            // Measured off the App Store on iOS 27: title-case, 17pt
+            // semibold, a 74 x 32pt capsule.
+            .font(.body.weight(.semibold))
             .foregroundStyle(fill == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.white))
-            .padding(.horizontal, 18)
-            .frame(minWidth: 72, minHeight: 30)
+            .lineLimit(1)
+            .padding(.horizontal, 16)
+            .frame(minWidth: 74, minHeight: 32)
             .background(Capsule().fill(fill ?? Color(.tertiarySystemFill)))
             .opacity(configuration.isPressed ? 0.6 : 1)
             .contentShape(Capsule())

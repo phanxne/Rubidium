@@ -53,7 +53,7 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
     /// the rail scrolls at all. A sliver is enough to say so; more than that
     /// is width taken off every card on the page to say it twice.
     var peek: CGFloat = 8
-    var horizontalPadding: CGFloat = 16
+    var horizontalPadding: CGFloat = 20
     var columnSpacing: CGFloat = 14
     var rowSpacing: CGFloat = 14
     /// How tall one row is. Fixed rather than measured, because the rail has

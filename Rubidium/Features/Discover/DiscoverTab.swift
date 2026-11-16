@@ -111,9 +111,10 @@ struct DiscoverTab: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    repositoriesButton
+                    if !usesPageHeader { repositoriesButton }
                 }
             }
+            .modifier(HiddenNavigationBar(isHidden: usesPageHeader))
             .modifier(InTabSearch(text: $searchText))
             .sheet(isPresented: $showingRepositories) { RepositoriesSheet() }
             .refreshable {
@@ -167,6 +168,38 @@ struct DiscoverTab: View {
         .opacity(0)
     }
 
+    /// The App Store's page header on iOS 26 and later: the large title and
+    /// a round button share one row and scroll away with the content, rather
+    /// than the button sitting on a navigation bar row above the title.
+    /// Earlier releases keep the system bar, which also carries their search
+    /// field.
+    private var usesPageHeader: Bool {
+        guard #available(iOS 26.0, *) else { return false }
+        // Not keyed to the feed's size: the feed is empty for the first
+        // seconds after launch, and switching layouts when it fills made the
+        // title jump.
+        return !sources.sources.isEmpty
+    }
+
+    private var pageHeader: some View {
+        HStack(alignment: .center) {
+            Text("Discover")
+                .font(.largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            Button { showingRepositories = true } label: {
+                Image(systemName: "globe.desk")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 30, height: 30)
+            }
+            .modifier(RoundGlassButton())
+            .tint(.primary)
+            .accessibilityLabel("Repositories")
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+    }
+
     /// Repositories, one tap from the front page, in the navigation bar where
     /// the App Store keeps its account button.
     private var repositoriesButton: some View {
@@ -185,9 +218,11 @@ struct DiscoverTab: View {
             // rather than "more than nothing": a three-row paged rail holding
             // two apps, or a two-row category strip holding one tile, reads as
             // a rendering bug on a small repository.
+            if usesPageHeader { pageHeader }
             LazyVStack(alignment: .leading, spacing: 30) {
                 // One card is a whole section here, unlike the three-row
                 // rails below - so this gates on "any" rather than "enough".
+                if feed.categories.count >= 4 { categoryChips }
                 if !feed.hero.isEmpty { featuredSection }
                 if feed.essentials.count >= 3 { essentialsSection }
                 if feed.recent.count >= 3 { recentSection }
@@ -195,9 +230,8 @@ struct DiscoverTab: View {
                 if feed.healthFitness.count >= 3 { healthSection }
                 if feed.social.count >= 3 { socialSection }
                 ForEach(feed.unlocked) { bucket in unlockedSection(bucket) }
-                if feed.categories.count >= 4 { categoriesSection }
             }
-            .padding(.top, 12)
+            .padding(.top, usesPageHeader ? 16 : 12)
             // The tab bar floats over the content, so the last row needs room
             // to clear it rather than sliding underneath.
             .padding(.bottom, 90)
@@ -216,7 +250,7 @@ struct DiscoverTab: View {
         PagedRail(items: feed.hero,
                   rowsPerColumn: 1,
                   peek: 8,
-                  rowHeight: 220) { item in
+                  rowHeight: 240) { item in
             FeaturedAppCard(browseApp: item,
                             title: categories.displayName(for: item.app),
                             category: categories.category(for: item.app),
@@ -281,31 +315,41 @@ struct DiscoverTab: View {
         }
     }
 
-    private var categoriesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            DiscoverPlainHeader(title: "Browse by Category")
-
-            // Two rows deep and scrolling sideways rather than a full-width
-            // grid: the grid pushed every section above it off the screen on a
-            // catalogue with twenty-odd categories, and this is the last
-            // section rather than a destination in its own right.
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHGrid(rows: [GridItem(.fixed(64), spacing: 10),
-                                 GridItem(.fixed(64), spacing: 10)],
-                          spacing: 10) {
-                    ForEach(feed.categories) { bucket in
-                        NavigationLink {
-                            CategoryAppsView(title: bucket.name, apps: bucket.apps)
-                        } label: {
-                            CategoryTile(name: bucket.name, count: bucket.apps.count)
-                                .frame(width: 210)
+    /// The App Store's category chips under the title: one capsule per
+    /// category, a symbol and a name, scrolling sideways.
+    private var categoryChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                // Largest first, as the App Store leads with its busiest
+                // categories rather than the alphabet.
+                // "Other" is what an app falls into when nothing placed it, so
+                // it is not a category anyone browses to.
+                ForEach(feed.categories
+                            .filter { $0.name != "Other" }
+                            .sorted { $0.apps.count > $1.apps.count }) { bucket in
+                    NavigationLink {
+                        CategoryAppsView(title: bucket.name, apps: bucket.apps)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: CategorySymbol.name(for: bucket.name))
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(DiscoverTint.color(for: bucket.name,
+                                                                    saturation: 0.7,
+                                                                    brightness: 0.95))
+                            Text(bucket.name)
+                                .font(.body)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
                         }
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .background(Capsule().fill(Color(.secondarySystemFill)))
+                        .contentShape(Capsule())
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 16)
             }
-            .frame(height: 138)
+            .padding(.horizontal, 20)
         }
     }
 
@@ -338,6 +382,11 @@ struct DiscoverTab: View {
     /// What a repository with a dozen apps gets instead of a front page.
     private var smallCatalogueList: some View {
         List {
+            if usesPageHeader {
+                pageHeader
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+                    .listRowSeparator(.hidden)
+            }
             ForEach(feed.all) { item in
                 ZStack {
                     NavigationLink(destination: AppDetailView(browseApp: item)) { EmptyView() }
@@ -556,6 +605,35 @@ private struct InTabSearch: ViewModifier {
             content
         } else {
             content.systemSearch(text: $text)
+        }
+    }
+}
+
+/// Hides the navigation bar where the page draws its own header.
+private struct HiddenNavigationBar: ViewModifier {
+    let isHidden: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.toolbar(isHidden ? .hidden : .visible, for: .navigationBar)
+        } else {
+            content
+        }
+    }
+}
+
+/// The App Store's round account button: Liquid Glass on iOS 26, a filled
+/// circle before it.
+private struct RoundGlassButton: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+        } else {
+            content
+                .buttonStyle(.plain)
+                .padding(5)
+                .background(Circle().fill(Color(.secondarySystemFill)))
         }
     }
 }
