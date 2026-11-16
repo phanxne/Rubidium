@@ -195,10 +195,11 @@ struct FeaturedAppCard: View {
     /// `AppCategoryStore.displayName(for:)`.
     var title: String
     var category: String
-    /// The App Store's own artwork where one is known - see
-    /// `AppCategoryStore.iconURL(for:)`. Not defaulted to `browseApp.app.iconURL`
-    /// internally so the resolution logic lives in exactly one place.
+    /// See `AppCategoryStore.iconURL(for:)`.
     var iconURL: URL?
+    /// Artwork for the card - the app's first screenshot, cropped from the top
+    /// as the App Store crops its own art. nil draws the icon on its colour.
+    var artURL: URL?
     var onOpen: () -> Void
 
     private var app: AltApp { browseApp.app }
@@ -206,69 +207,67 @@ struct FeaturedAppCard: View {
     @State private var tint: Color
 
     init(browseApp: BrowseApp, title: String, category: String,
-         iconURL: URL? = nil, onOpen: @escaping () -> Void) {
+         iconURL: URL? = nil, artURL: URL? = nil, onOpen: @escaping () -> Void) {
         self.browseApp = browseApp
         self.title = title
         self.category = category
         self.iconURL = iconURL
+        self.artURL = artURL
         self.onOpen = onOpen
-        // A hash of the identifier, only until the artwork resolves: stable
-        // and distinct, but with no relationship to the icon sitting on it.
-        // `IconTint` below replaces it with a sample of the real thing.
         _tint = State(initialValue: DiscoverTint.color(for: browseApp.app.bundleIdentifier,
                                                        saturation: 0.62, brightness: 0.78))
     }
 
-    /// The tap-to-open lives on the background-and-icon layer alone, not on
-    /// the whole card. `AppGetButton` sits in the corner as a sibling overlay
-    /// rather than sharing a container with a `.onTapGesture`, the same
-    /// problem `RailAppEntry` exists to avoid below: a plain tap gesture on
-    /// an ancestor still fires alongside a `Button` inside it; Get would have
-    /// opened the detail page on every download.
-    /// The featured card: the icon once as the art, and a frosted bar along the
-    /// bottom carrying the name, the category and Get - each shown once.
-    /// The tap-to-open sits on the artwork alone; Get is a sibling overlay so
-    /// the two never share a gesture - see `RailAppEntry`.
+    /// Measured off the App Store's Apps tab on iOS 27: art to the card's
+    /// edge, its foot fading into the art's own colour, and on that a 40pt
+    /// icon, the name, a second line and a translucent Get. The tap-to-open
+    /// sits on the art and the text; Get is a sibling, so the two never share
+    /// a gesture - see `RailAppEntry`.
     var body: some View {
-        ZStack {
-            cardBackground
-        }
-        .overlay {
-            // Laid out as art-then-bar rather than offsets, so the icon is
-            // centred in exactly the space the bar leaves.
-            VStack(spacing: 0) {
-                RemoteAppIconView(url: iconURL, size: 84)
-                    .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onOpen)
+        ZStack(alignment: .bottom) {
+            art
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onOpen)
 
-                HStack(spacing: 12) {
+            HStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    RemoteAppIconView(url: iconURL, size: 40)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title)
-                            .font(.headline)
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                         Text(category)
-                            .font(.subheadline)
+                            .font(.footnote)
                             .foregroundStyle(.white.opacity(0.7))
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
-                    AppGetButton(browseApp: browseApp,
-                                 solidFill: Color.white.opacity(0.25))
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 28)
-                .padding(.bottom, 16)
-                // The App Store lets the art run to the card's edge and
-                // darkens only its foot for the text, rather than cutting a
-                // frosted strip across it.
-                .background(
-                    LinearGradient(colors: [tint.darker.opacity(0), tint.darker.opacity(0.9)],
-                                   startPoint: .top, endPoint: .bottom)
-                )
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onOpen)
+
+                AppGetButton(browseApp: browseApp,
+                             solidFill: Color.white.opacity(0.25))
             }
+            .padding(.horizontal, 14)
+            .padding(.top, 40)
+            .padding(.bottom, 14)
+            // The App Store's progressive blur: the art blurs and takes on its
+            // own colour toward the foot, so the text reads on any artwork.
+            .background(
+                ZStack {
+                    Rectangle()
+                        .fill(.regularMaterial)
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
+                                                     .init(color: .black, location: 0.45)],
+                                             startPoint: .top, endPoint: .bottom))
+                    LinearGradient(stops: [.init(color: tint.darker.opacity(0), location: 0),
+                                           .init(color: tint.darker.opacity(0.85), location: 0.55)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+            )
+            .environment(\.colorScheme, .dark)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 240)
@@ -278,9 +277,57 @@ struct FeaturedAppCard: View {
                            tint: $tint))
     }
 
-    private var cardBackground: some View {
-        LinearGradient(colors: [tint, tint.darker],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    @ViewBuilder private var art: some View {
+        ZStack {
+            LinearGradient(colors: [tint, tint.darker],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            if let artURL {
+                // In an overlay so the image's own size never sizes the card:
+                // a portrait screenshot filled to the card's width is far
+                // taller than it, and as a ZStack child it grew the card and
+                // pushed the bar out of the clip.
+                Color.clear
+                    .overlay(alignment: .top) {
+                        RemoteImage(url: artURL, contentMode: .fill) { Color.clear }
+                    }
+                    .clipped()
+            } else {
+                RemoteAppIconView(url: iconURL, size: 96)
+                    .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
+                    .padding(.bottom, 50)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The App Store's lead-in over a featured card: an accent eyebrow, a title,
+/// and a secondary line, all left-aligned above the art.
+struct FeaturedHeadline: View {
+
+    let eyebrow: String
+    let title: String
+    var subtitle: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(eyebrow)
+                .font(.caption.weight(.semibold))
+                .textCase(.uppercase)
+                .foregroundStyle(.tint)
+                .padding(.bottom, 3)
+            Text(title)
+                .font(.title2)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -334,7 +381,7 @@ struct RailAppRow: View {
                 Text(title)
                     .font(.body)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 if let detail {
                     Text(detail)
                         .font(.subheadline)
@@ -438,5 +485,27 @@ enum CategorySymbol {
 
     static func name(for category: String) -> String {
         symbols[category] ?? "square.grid.2x2.fill"
+    }
+}
+
+/// The App Store's category chips carry colour glyphs, not tinted symbols.
+/// These are the matching emoji, which render with the same depth and colour.
+enum CategoryGlyph {
+
+    private static let glyphs: [String: String] = [
+        "Books": "📚", "Business": "💼", "Developer Tools": "🛠️",
+        "Education": "🎓", "Entertainment": "🍿", "Finance": "💰",
+        "Food & Drink": "🍔", "Games": "🎮", "Graphics & Design": "🎨",
+        "Health & Fitness": "🏃", "Kids": "🧸", "Lifestyle": "🪑",
+        "Magazines & Newspapers": "📰", "Medical": "🩺", "Music": "🎶",
+        "Navigation": "🧭", "News": "🗞️", "Photo & Video": "📷",
+        "Productivity": "📝", "Reference": "📖", "Shopping": "🛍️",
+        "Social Networking": "💬", "Sports": "⚽️", "Travel": "✈️",
+        "Utilities": "🧰", "Weather": "⛅️", "Stickers": "😀",
+        "Tweaked": "🪄"
+    ]
+
+    static func glyph(for category: String) -> String {
+        glyphs[category] ?? "🗂️"
     }
 }

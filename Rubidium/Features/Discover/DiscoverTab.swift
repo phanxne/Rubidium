@@ -239,10 +239,8 @@ struct DiscoverTab: View {
         }
     }
 
-    /// Headerless on purpose: the card carries the app's name, category and
-    /// Get, so a "Highly Rated" line above it labelled the rail rather than
-    /// telling anyone anything, and cost the feed a title's height at the
-    /// very top of the screen.
+    /// The App Store's featured pager: each page is a headline over its card,
+    /// and the two swipe together.
     private var featuredSection: some View {
         // A narrow peek, because this rail's whole job is one card at a time:
         // it should run the full width the safe area allows and show just
@@ -250,13 +248,45 @@ struct DiscoverTab: View {
         PagedRail(items: feed.hero,
                   rowsPerColumn: 1,
                   peek: 8,
-                  rowHeight: 240) { item in
-            FeaturedAppCard(browseApp: item,
-                            title: categories.displayName(for: item.app),
-                            category: categories.category(for: item.app),
-                            iconURL: categories.iconURL(for: item.app),
-                            onOpen: { pushedApp = item })
+                  rowHeight: 316) { item in
+            VStack(alignment: .leading, spacing: 10) {
+                FeaturedHeadline(eyebrow: featureEyebrow(for: item),
+                                 title: categories.displayName(for: item.app),
+                                 subtitle: featureSubtitle(for: item))
+                    .contentShape(Rectangle())
+                    .onTapGesture { pushedApp = item }
+                FeaturedAppCard(browseApp: item,
+                                title: categories.displayName(for: item.app),
+                                category: categories.category(for: item.app),
+                                iconURL: categories.iconURL(for: item.app),
+                                artURL: featureArt(for: item),
+                                onOpen: { pushedApp = item })
+            }
         }
+    }
+
+    /// The App Store's eyebrow is editorial; the closest honest equivalent
+    /// here is what is new about the listing.
+    private func featureEyebrow(for item: BrowseApp) -> String {
+        if let date = item.app.latestVersion?.date,
+           Date().timeIntervalSince(date) < 14 * 24 * 3600 {
+            return "Just Updated"
+        }
+        return "Featured"
+    }
+
+    private func featureSubtitle(for item: BrowseApp) -> String? {
+        if let subtitle = item.app.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !subtitle.isEmpty {
+            return subtitle
+        }
+        return categories.metadata(for: item.app.bundleIdentifier)?.artistName
+            ?? item.app.developerName
+    }
+
+    private func featureArt(for item: BrowseApp) -> URL? {
+        item.app.screenshots.iphone.first?.url
+            ?? categories.metadata(for: item.app.bundleIdentifier)?.screenshotURLs.first
     }
 
     private var essentialsSection: some View {
@@ -331,11 +361,8 @@ struct DiscoverTab: View {
                         CategoryAppsView(title: bucket.name, apps: bucket.apps)
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: CategorySymbol.name(for: bucket.name))
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(DiscoverTint.color(for: bucket.name,
-                                                                    saturation: 0.7,
-                                                                    brightness: 0.95))
+                            Text(CategoryGlyph.glyph(for: bucket.name))
+                                .font(.body)
                             Text(bucket.name)
                                 .font(.body)
                                 .foregroundStyle(.primary)
