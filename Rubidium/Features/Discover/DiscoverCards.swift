@@ -197,9 +197,6 @@ struct FeaturedAppCard: View {
     var category: String
     /// See `AppCategoryStore.iconURL(for:)`.
     var iconURL: URL?
-    /// Artwork for the card - the app's first screenshot, cropped from the top
-    /// as the App Store crops its own art. nil draws the icon on its colour.
-    var artURL: URL?
     var onOpen: () -> Void
 
     private var app: AltApp { browseApp.app }
@@ -207,20 +204,20 @@ struct FeaturedAppCard: View {
     @State private var tint: Color
 
     init(browseApp: BrowseApp, title: String, category: String,
-         iconURL: URL? = nil, artURL: URL? = nil, onOpen: @escaping () -> Void) {
+         iconURL: URL? = nil, onOpen: @escaping () -> Void) {
         self.browseApp = browseApp
         self.title = title
         self.category = category
         self.iconURL = iconURL
-        self.artURL = artURL
         self.onOpen = onOpen
         _tint = State(initialValue: DiscoverTint.color(for: browseApp.app.bundleIdentifier,
                                                        saturation: 0.62, brightness: 0.78))
     }
 
     /// Measured off the App Store's Apps tab on iOS 27: art to the card's
-    /// edge, its foot fading into the art's own colour, and on that a 40pt
-    /// icon, the name, a second line and a translucent Get. The tap-to-open
+    /// edge, its foot fading into the art's own colour, and on that the name,
+    /// a second line and a translucent Get. The icon is the art, so the bar
+    /// does not show it a second time. The tap-to-open
     /// sits on the art and the text; Get is a sibling, so the two never share
     /// a gesture - see `RailAppEntry`.
     var body: some View {
@@ -231,7 +228,6 @@ struct FeaturedAppCard: View {
 
             HStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    RemoteAppIconView(url: iconURL, size: 40)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(title)
                             .font(.subheadline.weight(.semibold))
@@ -281,21 +277,22 @@ struct FeaturedAppCard: View {
         ZStack {
             LinearGradient(colors: [tint, tint.darker],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let artURL {
-                // In an overlay so the image's own size never sizes the card:
-                // a portrait screenshot filled to the card's width is far
-                // taller than it, and as a ZStack child it grew the card and
-                // pushed the bar out of the clip.
+            // The icon's own colours, blown up and blurred, as the card's
+            // art: every listing has an icon, and it always belongs to the
+            // app, unlike a screenshot cropped to fit a landscape card.
+            if iconURL != nil {
                 Color.clear
-                    .overlay(alignment: .top) {
-                        RemoteImage(url: artURL, contentMode: .fill) { Color.clear }
+                    .overlay {
+                        RemoteImage(url: iconURL, contentMode: .fill) { Color.clear }
+                            .scaleEffect(1.6)
+                            .blur(radius: 40)
+                            .saturation(1.3)
                     }
                     .clipped()
-            } else {
-                RemoteAppIconView(url: iconURL, size: 96)
-                    .shadow(color: .black.opacity(0.3), radius: 14, y: 8)
-                    .padding(.bottom, 50)
             }
+            RemoteAppIconView(url: iconURL, size: 96)
+                .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
+                .padding(.bottom, 50)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -259,7 +259,6 @@ struct DiscoverTab: View {
                                 title: categories.displayName(for: item.app),
                                 category: categories.category(for: item.app),
                                 iconURL: categories.iconURL(for: item.app),
-                                artURL: featureArt(for: item),
                                 onOpen: { pushedApp = item })
             }
         }
@@ -284,10 +283,6 @@ struct DiscoverTab: View {
             ?? item.app.developerName
     }
 
-    private func featureArt(for item: BrowseApp) -> URL? {
-        item.app.screenshots.iphone.first?.url
-            ?? categories.metadata(for: item.app.bundleIdentifier)?.screenshotURLs.first
-    }
 
     private var essentialsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
