@@ -228,16 +228,12 @@ struct FeaturedAppCard: View {
 
             HStack(spacing: 10) {
                 HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Text(category)
-                            .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1)
-                    }
+                    // The headline above the card already names the app, so
+                    // the bar carries only what the headline does not.
+                    Text(category)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(1)
                     Spacer(minLength: 8)
                 }
                 .contentShape(Rectangle())
@@ -247,21 +243,15 @@ struct FeaturedAppCard: View {
                              solidFill: Color.white.opacity(0.25))
             }
             .padding(.horizontal, 14)
-            .padding(.top, 40)
+            .padding(.top, 36)
             .padding(.bottom, 14)
-            // The App Store's progressive blur: the art blurs and takes on its
-            // own colour toward the foot, so the text reads on any artwork.
+            // A plain fade into the art's own colour. A material layer here
+            // blurred past its own bounds and drew a light band along its top
+            // and the card's bottom rim.
             .background(
-                ZStack {
-                    Rectangle()
-                        .fill(.regularMaterial)
-                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0),
-                                                     .init(color: .black, location: 0.45)],
-                                             startPoint: .top, endPoint: .bottom))
-                    LinearGradient(stops: [.init(color: tint.darker.opacity(0), location: 0),
-                                           .init(color: tint.darker.opacity(0.85), location: 0.55)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
+                LinearGradient(stops: [.init(color: tint.darker.opacity(0), location: 0),
+                                       .init(color: tint.darker.opacity(0.92), location: 0.7)],
+                               startPoint: .top, endPoint: .bottom)
             )
             .environment(\.colorScheme, .dark)
         }
@@ -281,12 +271,15 @@ struct FeaturedAppCard: View {
             // art: every listing has an icon, and it always belongs to the
             // app, unlike a screenshot cropped to fit a landscape card.
             if iconURL != nil {
+                // Over the icon's sampled colour rather than on its own: blurred
+                // by itself a light icon washes out to a pale pastel.
                 Color.clear
                     .overlay {
                         RemoteImage(url: iconURL, contentMode: .fill) { Color.clear }
-                            .scaleEffect(1.6)
-                            .blur(radius: 40)
-                            .saturation(1.3)
+                            .scaleEffect(1.8)
+                            .blur(radius: 50)
+                            .saturation(1.6)
+                            .opacity(0.55)
                     }
                     .clipped()
             }
