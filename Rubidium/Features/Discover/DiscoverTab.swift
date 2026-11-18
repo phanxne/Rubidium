@@ -252,7 +252,7 @@ struct DiscoverTab: View {
                   rowsPerColumn: 1,
                   peek: 8,
                   columnSpacing: 20,
-                  rowHeight: 316) { item in
+                  rowHeight: featuredPageHeight) { item in
             VStack(alignment: .leading, spacing: 10) {
                 FeaturedHeadline(eyebrow: featureEyebrow(for: item),
                                  title: categories.displayName(for: item.app),
@@ -267,6 +267,14 @@ struct DiscoverTab: View {
             }
         }
     }
+
+    /// Headline plus card. Scaled with the text, because the rail clips to
+    /// this height: a fixed 316pt was shorter than the headline and card
+    /// together, and the rail cut the card's foot off flat through its
+    /// rounded corners.
+    @ScaledMetric(relativeTo: .title2) private var featuredHeadlineHeight: CGFloat = 92
+
+    private var featuredPageHeight: CGFloat { featuredHeadlineHeight + 10 + 240 }
 
     /// The App Store's eyebrow is editorial; the closest honest equivalent
     /// here is what is new about the listing.
