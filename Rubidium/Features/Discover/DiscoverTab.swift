@@ -258,6 +258,8 @@ struct DiscoverTab: View {
                             category: categories.category(for: item.app),
                             eyebrow: featureEyebrow(for: item),
                             subtitle: featureSubtitle(for: item),
+                            rating: categories.metadata(for: item.app.bundleIdentifier)?.averageUserRating,
+                            ratingCount: categories.metadata(for: item.app.bundleIdentifier)?.userRatingCount,
                             iconURL: categories.iconURL(for: item.app),
                             onOpen: { pushedApp = item })
         }

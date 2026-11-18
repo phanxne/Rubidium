@@ -611,7 +611,7 @@ struct AppDetailView: View {
         return "star"
     }
 
-    private static func formattedCount(_ count: Int) -> String {
+    static func formattedCount(_ count: Int) -> String {
         switch count {
         case 0..<1_000:
             return "\(count)"

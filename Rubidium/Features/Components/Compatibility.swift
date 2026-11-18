@@ -111,8 +111,8 @@ extension View {
     /// accent text. Drawn as the App Store draws it - no glass, no border - so
     /// it reads the same beside Apple's own rows. With a `solidFill` (a card
     /// with colour of its own) the capsule takes that fill and white text.
-    func getPillStyle(solidFill: Color? = nil) -> some View {
-        buttonStyle(AppStoreGetStyle(fill: solidFill))
+    func getPillStyle(solidFill: Color? = nil, solidForeground: Color? = nil) -> some View {
+        buttonStyle(AppStoreGetStyle(fill: solidFill, foreground: solidForeground))
     }
 
     /// The system search field, at the bottom on iOS 26 and under the
@@ -255,13 +255,15 @@ extension View {
 struct AppStoreGetStyle: ButtonStyle {
 
     var fill: Color?
+    /// Text colour on a solid fill; white when not given.
+    var foreground: Color? = nil
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             // Measured off the App Store on iOS 27: title-case, 17pt
             // semibold, a 74 x 32pt capsule.
             .font(.body.weight(.semibold))
-            .foregroundStyle(fill == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.white))
+            .foregroundStyle(fill == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(foreground ?? Color.white))
             .lineLimit(1)
             .padding(.horizontal, 16)
             .frame(minWidth: 74, minHeight: 32)

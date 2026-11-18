@@ -94,6 +94,7 @@ struct AppGetButton: View {
     /// colour already - a grey pill floating on a coloured card reads as
     /// disabled next to it.
     var solidFill: Color?
+    var solidForeground: Color? = nil
 
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var downloader: AppDownloader
@@ -138,7 +139,7 @@ struct AppGetButton: View {
             Button { beginGet() } label: {
                 Text("Get").fontWeight(.bold)
             }
-            .getPillStyle(solidFill: solidFill)
+            .getPillStyle(solidFill: solidFill, solidForeground: solidForeground)
         }
     }
 
@@ -198,6 +199,9 @@ struct FeaturedAppCard: View {
     /// A small label above the title: what is new about the listing.
     var eyebrow: String
     var subtitle: String?
+    /// The App Store's rating, where the app has one.
+    var rating: Double?
+    var ratingCount: Int?
     /// See `AppCategoryStore.iconURL(for:)`.
     var iconURL: URL?
     var onOpen: () -> Void
@@ -210,12 +214,15 @@ struct FeaturedAppCard: View {
 
     init(browseApp: BrowseApp, title: String, category: String,
          eyebrow: String, subtitle: String?,
+         rating: Double? = nil, ratingCount: Int? = nil,
          iconURL: URL? = nil, onOpen: @escaping () -> Void) {
         self.browseApp = browseApp
         self.title = title
         self.category = category
         self.eyebrow = eyebrow
         self.subtitle = subtitle
+        self.rating = rating
+        self.ratingCount = ratingCount
         self.iconURL = iconURL
         self.onOpen = onOpen
         _tint = State(initialValue: DiscoverTint.color(for: browseApp.app.bundleIdentifier,
@@ -240,7 +247,7 @@ struct FeaturedAppCard: View {
                     Text(eyebrow)
                         .font(.caption.weight(.bold))
                         .textCase(.uppercase)
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(tint.lighter)
                         .padding(.bottom, 6)
 
                     Text(title)
@@ -263,15 +270,34 @@ struct FeaturedAppCard: View {
 
                 Spacer(minLength: 12)
 
-                HStack(spacing: 12) {
-                    Label(category, systemImage: CategorySymbol.name(for: category))
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(1)
-                        .allowsHitTesting(false)
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let rating {
+                            HStack(spacing: 4) {
+                                Image(systemName: "star.fill")
+                                    .font(.caption2)
+                                Text(String(format: "%.1f", rating))
+                                    .font(.footnote.weight(.bold))
+                                if let ratingCount, ratingCount > 0 {
+                                    Text("· \(AppDetailView.formattedCount(ratingCount)) Ratings")
+                                        .font(.footnote)
+                                        .foregroundStyle(.white.opacity(0.7))
+                                }
+                            }
+                            .foregroundStyle(.white)
+                        }
+                        Label(category, systemImage: CategorySymbol.name(for: category))
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.75))
+                    }
+                    .lineLimit(1)
+                    .allowsHitTesting(false)
                     Spacer(minLength: 8)
+                    // Solid white with the card's own colour for the word, the
+                    // way a pill reads on a coloured surface on Apple's pages.
                     AppGetButton(browseApp: browseApp,
-                                 solidFill: Color.white.opacity(0.22))
+                                 solidFill: .white,
+                                 solidForeground: tint.mixed(withBlack: 0.45))
                 }
             }
             .padding(20)
@@ -297,6 +323,13 @@ struct FeaturedAppCard: View {
             // A soft light from the top-left corner gives the flat colour depth.
             RadialGradient(colors: [.white.opacity(0.18), .clear],
                            center: .topLeading, startRadius: 0, endRadius: 260)
+            // A glow of the icon's colour behind it lifts it off the card.
+            Circle()
+                .fill(tint.lighter.opacity(0.55))
+                .frame(width: 200, height: 200)
+                .blur(radius: 50)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                .offset(x: 50, y: -18)
             RemoteAppIconView(url: iconURL, size: 150)
                 .rotationEffect(.degrees(-12))
                 .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
