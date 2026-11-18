@@ -252,29 +252,16 @@ struct DiscoverTab: View {
                   rowsPerColumn: 1,
                   peek: 8,
                   columnSpacing: 20,
-                  rowHeight: featuredPageHeight) { item in
-            VStack(alignment: .leading, spacing: 10) {
-                FeaturedHeadline(eyebrow: featureEyebrow(for: item),
-                                 title: categories.displayName(for: item.app),
-                                 subtitle: featureSubtitle(for: item))
-                    .contentShape(Rectangle())
-                    .onTapGesture { pushedApp = item }
-                FeaturedAppCard(browseApp: item,
-                                title: categories.displayName(for: item.app),
-                                category: categories.category(for: item.app),
-                                iconURL: categories.iconURL(for: item.app),
-                                onOpen: { pushedApp = item })
-            }
+                  rowHeight: FeaturedAppCard.height) { item in
+            FeaturedAppCard(browseApp: item,
+                            title: categories.displayName(for: item.app),
+                            category: categories.category(for: item.app),
+                            eyebrow: featureEyebrow(for: item),
+                            subtitle: featureSubtitle(for: item),
+                            iconURL: categories.iconURL(for: item.app),
+                            onOpen: { pushedApp = item })
         }
     }
-
-    /// Headline plus card. Scaled with the text, because the rail clips to
-    /// this height: a fixed 316pt was shorter than the headline and card
-    /// together, and the rail cut the card's foot off flat through its
-    /// rounded corners.
-    @ScaledMetric(relativeTo: .title2) private var featuredHeadlineHeight: CGFloat = 92
-
-    private var featuredPageHeight: CGFloat { featuredHeadlineHeight + 10 + 240 }
 
     /// The App Store's eyebrow is editorial; the closest honest equivalent
     /// here is what is new about the listing.

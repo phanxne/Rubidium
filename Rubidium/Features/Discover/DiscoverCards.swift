@@ -195,133 +195,119 @@ struct FeaturedAppCard: View {
     /// `AppCategoryStore.displayName(for:)`.
     var title: String
     var category: String
+    /// A small label above the title: what is new about the listing.
+    var eyebrow: String
+    var subtitle: String?
     /// See `AppCategoryStore.iconURL(for:)`.
     var iconURL: URL?
     var onOpen: () -> Void
+
+    static let height: CGFloat = 280
 
     private var app: AltApp { browseApp.app }
 
     @State private var tint: Color
 
     init(browseApp: BrowseApp, title: String, category: String,
+         eyebrow: String, subtitle: String?,
          iconURL: URL? = nil, onOpen: @escaping () -> Void) {
         self.browseApp = browseApp
         self.title = title
         self.category = category
+        self.eyebrow = eyebrow
+        self.subtitle = subtitle
         self.iconURL = iconURL
         self.onOpen = onOpen
         _tint = State(initialValue: DiscoverTint.color(for: browseApp.app.bundleIdentifier,
                                                        saturation: 0.62, brightness: 0.78))
     }
 
-    /// Measured off the App Store's Apps tab on iOS 27: art to the card's
-    /// edge, its foot fading into the art's own colour, and on that the name,
-    /// a second line and a translucent Get. The icon is the art, so the bar
-    /// does not show it a second time. The tap-to-open
-    /// sits on the art and the text; Get is a sibling, so the two never share
-    /// a gesture - see `RailAppEntry`.
+    /// One self-contained card: the words on the leading side, the icon large
+    /// and tilted, bleeding off the trailing edge, on a gradient made from the
+    /// icon's own colour. The background is pulled toward black so white text
+    /// reads on any icon, a lime one included. The tap-to-open covers the card;
+    /// Get is a sibling, so the two never share a gesture - see `RailAppEntry`.
     var body: some View {
-        ZStack(alignment: .bottom) {
-            art
+        ZStack(alignment: .topLeading) {
+            background
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
 
-            HStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    // The headline above the card already names the app, so
-                    // the bar carries only what the headline does not.
-                    Text(category)
-                        .font(.subheadline.weight(.semibold))
+            VStack(alignment: .leading, spacing: 0) {
+                // The words keep to the leading side; the icon owns the
+                // trailing one.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(eyebrow)
+                        .font(.caption.weight(.bold))
+                        .textCase(.uppercase)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .padding(.bottom, 6)
+
+                    Text(title)
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.8))
+                            .lineLimit(2)
+                            .padding(.top, 4)
+                    }
+                }
+                .padding(.trailing, 110)
+                .allowsHitTesting(false)
+
+                Spacer(minLength: 12)
+
+                HStack(spacing: 12) {
+                    Label(category, systemImage: CategorySymbol.name(for: category))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.85))
                         .lineLimit(1)
+                        .allowsHitTesting(false)
                     Spacer(minLength: 8)
+                    AppGetButton(browseApp: browseApp,
+                                 solidFill: Color.white.opacity(0.22))
                 }
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
-
-                AppGetButton(browseApp: browseApp,
-                             solidFill: Color.white.opacity(0.25))
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 36)
-            .padding(.bottom, 14)
-            // A plain fade into the art's own colour. A material layer here
-            // blurred past its own bounds and drew a light band along its top
-            // and the card's bottom rim.
-            .background(
-                LinearGradient(stops: [.init(color: tint.darker.opacity(0), location: 0),
-                                       .init(color: tint.darker.opacity(0.92), location: 0.7)],
-                               startPoint: .top, endPoint: .bottom)
-            )
-            .environment(\.colorScheme, .dark)
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 240)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .frame(height: Self.height)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+        )
+        .environment(\.colorScheme, .dark)
         .modifier(IconTint(iconURL: iconURL,
                            fallbackKey: app.bundleIdentifier,
                            tint: $tint))
     }
 
-    @ViewBuilder private var art: some View {
+    private var background: some View {
         ZStack {
-            LinearGradient(colors: [tint, tint.darker],
+            LinearGradient(colors: [tint.mixed(withBlack: 0.15), tint.mixed(withBlack: 0.55)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            // The icon's own colours, blown up and blurred, as the card's
-            // art: every listing has an icon, and it always belongs to the
-            // app, unlike a screenshot cropped to fit a landscape card.
-            if iconURL != nil {
-                // Over the icon's sampled colour rather than on its own: blurred
-                // by itself a light icon washes out to a pale pastel.
-                Color.clear
-                    .overlay {
-                        RemoteImage(url: iconURL, contentMode: .fill) { Color.clear }
-                            .scaleEffect(1.8)
-                            .blur(radius: 50)
-                            .saturation(1.6)
-                            .opacity(0.55)
-                    }
-                    .clipped()
-            }
-            RemoteAppIconView(url: iconURL, size: 96)
-                .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
-                .padding(.bottom, 50)
+            // A soft light from the top-left corner gives the flat colour depth.
+            RadialGradient(colors: [.white.opacity(0.18), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 260)
+            RemoteAppIconView(url: iconURL, size: 150)
+                .rotationEffect(.degrees(-12))
+                .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                .offset(x: 36, y: -18)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// The App Store's lead-in over a featured card: an accent eyebrow, a title,
-/// and a secondary line, all left-aligned above the art.
-struct FeaturedHeadline: View {
-
-    let eyebrow: String
-    let title: String
-    var subtitle: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(eyebrow)
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
-                .foregroundStyle(.tint)
-                .padding(.bottom, 3)
-            Text(title)
-                .font(.title2)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-            if let subtitle {
-                Text(subtitle)
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 private extension Color {
+    func mixed(withBlack amount: Double) -> Color { self.opacity(1).blended(withWhite: -amount) }
     var lighter: Color { self.opacity(1).blended(withWhite: 0.35) }
     var darker: Color { self.opacity(1).blended(withWhite: -0.35) }
 
