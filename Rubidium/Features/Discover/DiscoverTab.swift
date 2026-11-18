@@ -245,9 +245,13 @@ struct DiscoverTab: View {
         // A narrow peek, because this rail's whole job is one card at a time:
         // it should run the full width the safe area allows and show just
         // enough of the next card to say it moves.
+        // Spacing equal to the side margin, so a card that has paged away sits
+        // exactly at the screen edge instead of leaving a sliver of itself
+        // in the margin like a chipped corner.
         PagedRail(items: feed.hero,
                   rowsPerColumn: 1,
                   peek: 8,
+                  columnSpacing: 20,
                   rowHeight: 316) { item in
             VStack(alignment: .leading, spacing: 10) {
                 FeaturedHeadline(eyebrow: featureEyebrow(for: item),
