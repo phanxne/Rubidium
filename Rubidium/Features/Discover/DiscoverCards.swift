@@ -206,7 +206,7 @@ struct FeaturedAppCard: View {
     var iconURL: URL?
     var onOpen: () -> Void
 
-    static let height: CGFloat = 280
+    static let artHeight: CGFloat = 200
 
     private var app: AltApp { browseApp.app }
 
@@ -229,103 +229,69 @@ struct FeaturedAppCard: View {
                                                        saturation: 0.62, brightness: 0.78))
     }
 
-    /// One self-contained card: the words on the leading side, the icon large
-    /// and tilted, bleeding off the trailing edge, on a gradient made from the
-    /// icon's own colour. The background is pulled toward black so white text
-    /// reads on any icon, a lime one included. The tap-to-open covers the card;
-    /// Get is a sibling, so the two never share a gesture - see `RailAppEntry`.
+    /// Apple Music and TV's shelf item: the card is artwork and nothing else,
+    /// and the words sit under it on the page in the system's own text
+    /// colours. The art is the icon, crisp, over a blurred full-bleed copy of
+    /// itself on its own colour.
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            background
+        VStack(alignment: .leading, spacing: 10) {
+            art
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.artHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .onTapGesture(perform: onOpen)
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(detailLine)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
 
-            // Three tiers, read in order: the label at the top, the name as
-            // the one dominant element at the foot of the card, then a single
-            // row of small tags that never competes with it, and Get.
-            VStack(alignment: .leading, spacing: 0) {
-                Text(eyebrow)
-                    .font(.caption2.weight(.bold).smallCaps())
-                    .foregroundStyle(.white.opacity(0.7))
-                    .allowsHitTesting(false)
-
-                Spacer(minLength: 0)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title)
-                        .font(.title.weight(.bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.72))
-                            .lineLimit(1)
-                    }
-                }
-                // Clear of the icon, which owns the top-right corner.
-                .padding(.trailing, 70)
-                .allowsHitTesting(false)
-
-                HStack(spacing: 6) {
-                    tag(CategorySymbol.name(for: category), category)
-                    if let rating {
-                        tag("star.fill", String(format: "%.1f", rating))
-                    }
-                    Spacer(minLength: 8)
-                    AppGetButton(browseApp: browseApp,
-                                 solidFill: .white,
-                                 solidForeground: tint.mixed(withBlack: 0.45))
-                }
-                .padding(.top, 14)
+                Spacer(minLength: 8)
+                AppGetButton(browseApp: browseApp)
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.height)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
-        )
-        .environment(\.colorScheme, .dark)
         .modifier(IconTint(iconURL: iconURL,
                            fallbackKey: app.bundleIdentifier,
                            tint: $tint))
     }
 
-    private func tag(_ symbol: String, _ text: String) -> some View {
-        Label(text, systemImage: symbol)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.white.opacity(0.9))
-            .lineLimit(1)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(.white.opacity(0.16)))
-            .allowsHitTesting(false)
+    /// The category, and the rating where the App Store has one.
+    private var detailLine: String {
+        guard let rating else { return category }
+        return "\(category) · ★ \(String(format: "%.1f", rating))"
     }
 
-    private var background: some View {
+    private var art: some View {
         ZStack {
-            LinearGradient(colors: [tint.mixed(withBlack: 0.15), tint.mixed(withBlack: 0.55)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            // A soft light from the top-left corner gives the flat colour depth.
-            RadialGradient(colors: [.white.opacity(0.18), .clear],
-                           center: .topLeading, startRadius: 0, endRadius: 260)
-            // A glow of the icon's colour behind it lifts it off the card.
-            Circle()
-                .fill(tint.lighter.opacity(0.55))
-                .frame(width: 200, height: 200)
-                .blur(radius: 50)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .offset(x: 60, y: -26)
-            RemoteAppIconView(url: iconURL, size: 150)
-                .rotationEffect(.degrees(-12))
-                .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .offset(x: 34, y: -8)
+            LinearGradient(colors: [tint, tint.mixed(withBlack: 0.35)],
+                           startPoint: .top, endPoint: .bottom)
+            if iconURL != nil {
+                Color.clear
+                    .overlay {
+                        RemoteImage(url: iconURL, contentMode: .fill) { Color.clear }
+                            .scaleEffect(1.8)
+                            .blur(radius: 50)
+                            .saturation(1.4)
+                            .opacity(0.6)
+                    }
+                    .clipped()
+            }
+            RemoteAppIconView(url: iconURL, size: 104)
+                .shadow(color: .black.opacity(0.3), radius: 18, y: 10)
         }
     }
 }
