@@ -511,12 +511,12 @@ struct CategoryStyle {
 
     /// The order chips take until the user changes it: the App Store's own.
     static let defaultOrder: [String] = [
-        "Games", "Entertainment", "Social Networking", "Photo & Video", "Music",
+        "Tweaked", "Games", "Entertainment", "Social Networking", "Photo & Video", "Music",
         "Health & Fitness", "Productivity", "Lifestyle", "Education", "Utilities",
         "Finance", "Shopping", "Travel", "Navigation", "News", "Sports",
         "Food & Drink", "Business", "Graphics & Design", "Developer Tools",
         "Books", "Reference", "Medical", "Weather", "Magazines & Newspapers",
-        "Kids", "Stickers", "Tweaked"
+        "Kids", "Stickers"
     ]
 
     private static let styles: [String: [Part]] = [

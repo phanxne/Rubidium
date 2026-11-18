@@ -44,8 +44,14 @@ enum AppCategorizer {
         ("Entertainment", ["streaming", "movie", "tv show", "anime", "iptv", "player"]),
         ("Utilities", ["utility", "toolbox", "unlock", "cleaner", "vpn", "file manager",
                        "unzip", "scanner", "flashlight", "launcher"]),
-        ("Tweaked", ["tweaked", "mod menu", "cracked", "premium unlocked", "iap unlocked"]),
     ]
+
+    /// Not a genre. "Tweaked" used to be the last keyword bucket here, which
+    /// filed an app under it only when nothing else matched and the App Store
+    /// did not know it - which is to say the few modded builds that changed
+    /// their bundle identifier, the least trustworthy ones. It is a view of the
+    /// catalogue now: see `DiscoverFeedBuilder`.
+    static let tweakedChip = "Tweaked"
 
     static let fallback = "Other"
 

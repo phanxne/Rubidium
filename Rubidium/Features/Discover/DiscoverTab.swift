@@ -68,6 +68,7 @@ struct DiscoverTab: View {
         var healthFitness: [BrowseApp] = []
         var social: [BrowseApp] = []
         var unlocked: [UnlockBucket] = []
+        var tweakedIDs: Set<String> = []
         var categories: [CategoryBucket] = []
     }
 
@@ -547,6 +548,7 @@ struct DiscoverTab: View {
             feed.featured = catalogue.featured
             feed.recent = catalogue.recent
             feed.unlocked = catalogue.unlocked
+            feed.tweakedIDs = catalogue.tweakedIDs
             rebuildDerived()
 
             // Seed the metadata every section below is built out of. The whole
@@ -575,6 +577,7 @@ struct DiscoverTab: View {
         // back onto the thread this exists to keep free.
         let inputs = DiscoverFeedInputs(all: feed.all,
                                         featured: feed.featured,
+                                        tweakedIDs: feed.tweakedIDs,
                                         resolved: categories.resolved,
                                         chartPositions: categories.chartPositions)
 

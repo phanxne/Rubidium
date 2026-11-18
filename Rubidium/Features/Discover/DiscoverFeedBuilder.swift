@@ -25,6 +25,9 @@ import Foundation
 struct DiscoverFeedInputs: Sendable {
     let all: [BrowseApp]
     let featured: [BrowseApp]
+    /// Canonical bundle identifiers that have at least one modified build in
+    /// any repository. See `DiscoverCatalogue.tweakedIDs`.
+    let tweakedIDs: Set<String>
     /// `AppCategoryStore.resolved` at the moment the rebuild was requested.
     let resolved: [String: AppStoreMetadata]
     /// `AppCategoryStore.chartPositions`, likewise.
@@ -47,6 +50,12 @@ struct DiscoverCatalogue: Sendable {
     var featured: [BrowseApp] = []
     var recent: [BrowseApp] = []
     var unlocked: [DiscoverTab.UnlockBucket] = []
+    /// Apps that have a tweaked build, by canonical bundle identifier.
+    ///
+    /// Read off every listing, not the one that won the dedupe: a modified
+    /// build usually shares its bundle identifier with the stock app, so the
+    /// listing the catalogue keeps for it can be any of them.
+    var tweakedIDs: Set<String> = []
 }
 
 enum DiscoverFeedBuilder {
@@ -62,6 +71,9 @@ enum DiscoverFeedBuilder {
         catalogue.featured = SourceStore.featured(from: catalogue.all, featuredIDs: featuredIDs)
         catalogue.recent = Array(catalogue.all.prefix(9))
         catalogue.unlocked = unlockBuckets(from: catalogue.all)
+        catalogue.tweakedIDs = Set(apps.lazy
+            .filter { ModUnlock.isModified($0.app) }
+            .map { SourceStore.canonicalIdentifier($0.app.bundleIdentifier) })
         return catalogue
     }
 
@@ -165,12 +177,45 @@ enum DiscoverFeedBuilder {
                 ?? AppCategorizer.guess(app.app)
             buckets[name, default: []].append(app)
         }
-        return buckets.keys.sorted { lhs, rhs in
+        var result = buckets.keys.sorted { lhs, rhs in
             // "Other" is where everything unrecognised lands, so it is the
             // least useful tile and belongs last regardless of alphabet.
             if lhs == AppCategorizer.fallback { return false }
             if rhs == AppCategorizer.fallback { return true }
             return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
         }.map { DiscoverTab.CategoryBucket(name: $0, apps: buckets[$0] ?? []) }
+
+        let tweaked = tweakedApps(inputs)
+        if !tweaked.isEmpty {
+            result.append(DiscoverTab.CategoryBucket(name: AppCategorizer.tweakedChip, apps: tweaked))
+        }
+        return result
+    }
+
+    /// Apps that have a tweaked build, with the well-known ones first.
+    ///
+    /// A tweaked app is nearly always an app the App Store already has: the
+    /// build is the stock app's bundle identifier with something changed. So
+    /// this is the stock apps that have tweaks, led by how many people rate
+    /// them - the ones someone is looking for - and not the builds that
+    /// changed their identifier to something the App Store has never heard of,
+    /// which are few, mostly old, and the least trustworthy of the lot.
+    ///
+    /// When App Store data is off, or has not arrived yet, there is nothing to
+    /// tell the two apart, so every app with a tweaked build is listed.
+    private static func tweakedApps(_ inputs: DiscoverFeedInputs) -> [BrowseApp] {
+        let known = !inputs.resolved.isEmpty
+        return inputs.all
+            .filter { app in
+                let id = SourceStore.canonicalIdentifier(app.app.bundleIdentifier)
+                guard inputs.tweakedIDs.contains(id) else { return false }
+                return !known || inputs.resolved[app.app.bundleIdentifier] != nil
+            }
+            .sorted {
+                let a = inputs.resolved[$0.app.bundleIdentifier]?.userRatingCount ?? 0
+                let b = inputs.resolved[$1.app.bundleIdentifier]?.userRatingCount ?? 0
+                return a != b ? a > b
+                    : $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending
+            }
     }
 }
