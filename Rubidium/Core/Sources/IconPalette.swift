@@ -20,6 +20,7 @@ actor IconPalette {
 
     private var cache: [URL: Color] = [:]
     private var inFlight: [URL: Task<Color?, Never>] = [:]
+    private var meshCache: [URL: [Color]] = [:]
 
     private init() {}
 
@@ -59,6 +60,71 @@ actor IconPalette {
     /// it is allowed to speak for it. Below that the icon is not really a
     /// coloured icon and its average is the honest answer - grey for Finch,
     /// near-black for Threads, off-white for Notion.
+    /// Nine colours for a 3x3 mesh gradient: the average of each ninth of the
+    /// icon, row by row from the top-left, saturation lifted a little so the
+    /// mesh reads as colour rather than as a blur of it.
+    func meshColors(for url: URL?) async -> [Color]? {
+        guard let url else { return nil }
+        if let cached = meshCache[url] { return cached }
+        guard let image = await ImageCache.shared.image(for: url),
+              let colors = Self.gridColors(of: image) else { return nil }
+        meshCache[url] = colors
+        return colors
+    }
+
+    private static func gridColors(of image: UIImage) -> [Color]? {
+        let side = 12, cell = 4
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: &pixels, width: side, height: side,
+                                      bitsPerComponent: 8, bytesPerRow: side * 4,
+                                      space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let cgImage = image.cgImage
+        else { return nil }
+        context.interpolationQuality = .medium
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+
+        var cells: [(Double, Double, Double)] = []
+        for row in 0..<3 {
+            for column in 0..<3 {
+                var r = 0.0, g = 0.0, b = 0.0, n = 0.0
+                for y in (row * cell)..<((row + 1) * cell) {
+                    for x in (column * cell)..<((column + 1) * cell) {
+                        let index = (y * side + x) * 4
+                        let alpha = Double(pixels[index + 3]) / 255
+                        guard alpha > 0.5 else { continue }
+                        r += Double(pixels[index]) / 255 / alpha
+                        g += Double(pixels[index + 1]) / 255 / alpha
+                        b += Double(pixels[index + 2]) / 255 / alpha
+                        n += 1
+                    }
+                }
+                guard n > 0 else { return nil }
+                cells.append((r / n, g / n, b / n))
+            }
+        }
+
+        // The centre ninth is usually the glyph - a black ladder, a white
+        // logo - and as a mesh colour it put a dark or bright blot right
+        // behind the icon. It takes the blend of the eight around it instead.
+        let ring = cells.enumerated().filter { $0.offset != 4 }.map(\.element)
+        cells[4] = (ring.map(\.0).reduce(0, +) / 8,
+                    ring.map(\.1).reduce(0, +) / 8,
+                    ring.map(\.2).reduce(0, +) / 8)
+
+        return cells.map { cell in
+            var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, a: CGFloat = 0
+            UIColor(red: cell.0, green: cell.1, blue: cell.2, alpha: 1)
+                .getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &a)
+            // Lifted off black and held under white, so no cell reads as a
+            // hole or a flare in the mesh.
+            return Color(hue: Double(hue),
+                         saturation: min(Double(saturation) * 1.2, 1),
+                         brightness: min(max(Double(brightness), 0.35), 0.92))
+        }
+    }
+
     private static func dominantColor(of image: UIImage) -> Color? {
         let side = 16
         let bytesPerRow = side * 4

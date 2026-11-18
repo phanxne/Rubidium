@@ -211,6 +211,8 @@ struct FeaturedAppCard: View {
     private var app: AltApp { browseApp.app }
 
     @State private var tint: Color
+    /// The icon's colours for the iOS 18 mesh, nine of them, top-left first.
+    @State private var meshColors: [Color]?
 
     init(browseApp: BrowseApp, title: String, category: String,
          eyebrow: String, subtitle: String?,
@@ -267,6 +269,10 @@ struct FeaturedAppCard: View {
         .modifier(IconTint(iconURL: iconURL,
                            fallbackKey: app.bundleIdentifier,
                            tint: $tint))
+        .task(id: iconURL) {
+            let colors = await IconPalette.shared.meshColors(for: iconURL)
+            withAnimation(.easeInOut(duration: 0.25)) { meshColors = colors }
+        }
     }
 
     /// The category, and the rating where the App Store has one.
@@ -279,7 +285,19 @@ struct FeaturedAppCard: View {
         ZStack {
             LinearGradient(colors: [tint, tint.mixed(withBlack: 0.35)],
                            startPoint: .top, endPoint: .bottom)
-            if iconURL != nil {
+            if #available(iOS 18.0, *), let meshColors, meshColors.count == 9 {
+                // A soft mesh of the icon's own colours: each ninth of the
+                // icon tints the matching ninth of the card, the centre point
+                // nudged off-centre so the blend never looks gridded.
+                MeshGradient(width: 3, height: 3,
+                             points: [[0, 0], [0.5, 0], [1, 0],
+                                      [0, 0.5], [0.58, 0.44], [1, 0.5],
+                                      [0, 1], [0.5, 1], [1, 1]],
+                             colors: meshColors,
+                             smoothsColors: true)
+                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.18)],
+                                            startPoint: .top, endPoint: .bottom))
+            } else if iconURL != nil {
                 Color.clear
                     .overlay {
                         RemoteImage(url: iconURL, contentMode: .fill) { Color.clear }
