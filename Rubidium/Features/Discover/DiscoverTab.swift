@@ -18,6 +18,7 @@ struct DiscoverTab: View {
 
     @EnvironmentObject private var sources: SourceStore
     @EnvironmentObject private var categories: AppCategoryStore
+    @EnvironmentObject private var preferences: Preferences
 
     @State private var searchText = ""
     @State private var feed = Feed()
@@ -222,7 +223,7 @@ struct DiscoverTab: View {
             LazyVStack(alignment: .leading, spacing: 30) {
                 // One card is a whole section here, unlike the three-row
                 // rails below - so this gates on "any" rather than "enough".
-                if feed.categories.count >= 4 { categoryChips }
+                if !preferences.chipCategories(feed.categories, name: \.name, count: { $0.apps.count }).isEmpty { categoryChips }
                 if !feed.hero.isEmpty { featuredSection }
                 if feed.essentials.count >= 3 { essentialsSection }
                 if feed.recent.count >= 3 { recentSection }
@@ -350,19 +351,17 @@ struct DiscoverTab: View {
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                // Largest first, as the App Store leads with its busiest
-                // categories rather than the alphabet.
-                // "Other" is what an app falls into when nothing placed it, so
-                // it is not a category anyone browses to.
-                ForEach(feed.categories
-                            .filter { $0.name != "Other" }
-                            .sorted { $0.apps.count > $1.apps.count }) { bucket in
+                // In the order set under Settings > Discover Categories, with
+                // the ones switched off there left out. "Other" is what an app
+                // falls into when nothing placed it, so it is never a chip.
+                ForEach(preferences.chipCategories(feed.categories,
+                                                   name: \.name,
+                                                   count: { $0.apps.count })) { bucket in
                     NavigationLink {
                         CategoryAppsView(title: bucket.name, apps: bucket.apps)
                     } label: {
                         HStack(spacing: 6) {
-                            Text(CategoryGlyph.glyph(for: bucket.name))
-                                .font(.body)
+                            CategoryIcon(category: bucket.name, size: 18)
                             Text(bucket.name)
                                 .font(.body)
                                 .foregroundStyle(.primary)

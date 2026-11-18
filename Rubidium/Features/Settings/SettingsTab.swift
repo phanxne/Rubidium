@@ -91,6 +91,12 @@ struct SettingsTab: View {
                     }
 
                     NavigationLink {
+                        DiscoverCategoriesView()
+                    } label: {
+                        settingsLabel("Discover Categories", "square.grid.2x2.fill", .teal)
+                    }
+
+                    NavigationLink {
                         BehaviourView()
                     } label: {
                         settingsLabel("Behaviour", "slider.horizontal.3", .gray)

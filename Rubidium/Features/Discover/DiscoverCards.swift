@@ -472,24 +472,99 @@ enum CategorySymbol {
     }
 }
 
-/// The App Store's category chips carry colour glyphs, not tinted symbols.
-/// These are the matching emoji, which render with the same depth and colour.
-enum CategoryGlyph {
+/// How a category is drawn in a chip: an SF Symbol in two colours, in the
+/// manner of the App Store's own coloured category glyphs.
+///
+/// Apple's glyphs are custom artwork, so these are the nearest SF Symbols, set
+/// in palette rendering with the same warm/cool pairings the App Store uses
+/// (red and yellow popcorn, red and blue speech bubbles, and so on).
+struct CategoryStyle {
 
-    private static let glyphs: [String: String] = [
-        "Books": "📚", "Business": "💼", "Developer Tools": "🛠️",
-        "Education": "🎓", "Entertainment": "🍿", "Finance": "💰",
-        "Food & Drink": "🍔", "Games": "🎮", "Graphics & Design": "🎨",
-        "Health & Fitness": "🏃", "Kids": "🧸", "Lifestyle": "🪑",
-        "Magazines & Newspapers": "📰", "Medical": "🩺", "Music": "🎶",
-        "Navigation": "🧭", "News": "🗞️", "Photo & Video": "📷",
-        "Productivity": "📝", "Reference": "📖", "Shopping": "🛍️",
-        "Social Networking": "💬", "Sports": "⚽️", "Travel": "✈️",
-        "Utilities": "🧰", "Weather": "⛅️", "Stickers": "😀",
-        "Tweaked": "🪄"
+    let symbol: String
+    let primary: Color
+    let secondary: Color
+
+    private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color {
+        Color(red: r / 255, green: g / 255, blue: b / 255)
+    }
+
+    private static let red    = rgb(255, 69, 58)
+    private static let orange = rgb(255, 159, 10)
+    private static let yellow = rgb(255, 214, 10)
+    private static let green  = rgb(48, 209, 88)
+    private static let teal   = rgb(64, 200, 224)
+    private static let blue   = rgb(10, 132, 255)
+    private static let purple = rgb(191, 90, 242)
+    private static let pink   = rgb(255, 55, 95)
+    private static let brown  = rgb(172, 142, 104)
+    private static let gray   = rgb(174, 174, 178)
+
+    /// The order chips take until the user changes it: the App Store's own.
+    static let defaultOrder: [String] = [
+        "Games", "Entertainment", "Social Networking", "Photo & Video", "Music",
+        "Health & Fitness", "Productivity", "Lifestyle", "Education", "Utilities",
+        "Finance", "Shopping", "Travel", "Navigation", "News", "Sports",
+        "Food & Drink", "Business", "Graphics & Design", "Developer Tools",
+        "Books", "Reference", "Medical", "Weather", "Magazines & Newspapers",
+        "Kids", "Stickers", "Tweaked"
     ]
 
-    static func glyph(for category: String) -> String {
-        glyphs[category] ?? "🗂️"
+    private static let styles: [String: CategoryStyle] = [
+        "Books":                  .init(symbol: "book.fill", primary: orange, secondary: yellow),
+        "Business":               .init(symbol: "briefcase.fill", primary: brown, secondary: orange),
+        "Developer Tools":        .init(symbol: "hammer.fill", primary: teal, secondary: blue),
+        "Education":              .init(symbol: "graduationcap.fill", primary: blue, secondary: teal),
+        "Entertainment":          .init(symbol: "popcorn.fill", primary: red, secondary: yellow),
+        "Finance":                .init(symbol: "banknote.fill", primary: green, secondary: teal),
+        "Food & Drink":           .init(symbol: "fork.knife", primary: orange, secondary: red),
+        "Games":                  .init(symbol: "gamecontroller.fill", primary: gray, secondary: red),
+        "Graphics & Design":      .init(symbol: "paintpalette.fill", primary: orange, secondary: pink),
+        "Health & Fitness":       .init(symbol: "figure.run", primary: pink, secondary: orange),
+        "Kids":                   .init(symbol: "teddybear.fill", primary: brown, secondary: orange),
+        "Lifestyle":              .init(symbol: "chair.lounge.fill", primary: red, secondary: brown),
+        "Magazines & Newspapers": .init(symbol: "newspaper.fill", primary: red, secondary: gray),
+        "Medical":                .init(symbol: "cross.case.fill", primary: red, secondary: gray),
+        "Music":                  .init(symbol: "music.quarternote.3", primary: green, secondary: blue),
+        "Navigation":             .init(symbol: "map.fill", primary: green, secondary: blue),
+        "News":                   .init(symbol: "newspaper.fill", primary: red, secondary: gray),
+        "Photo & Video":          .init(symbol: "camera.fill", primary: blue, secondary: teal),
+        "Productivity":           .init(symbol: "list.bullet.clipboard.fill", primary: orange, secondary: yellow),
+        "Reference":              .init(symbol: "text.book.closed.fill", primary: brown, secondary: orange),
+        "Shopping":               .init(symbol: "bag.fill", primary: orange, secondary: pink),
+        "Social Networking":      .init(symbol: "bubble.left.and.bubble.right.fill", primary: red, secondary: blue),
+        "Sports":                 .init(symbol: "soccerball", primary: orange, secondary: red),
+        "Stickers":               .init(symbol: "face.smiling.fill", primary: yellow, secondary: orange),
+        "Travel":                 .init(symbol: "airplane", primary: teal, secondary: blue),
+        "Utilities":              .init(symbol: "wrench.and.screwdriver.fill", primary: gray, secondary: blue),
+        "Weather":                .init(symbol: "cloud.sun.fill", primary: gray, secondary: yellow),
+        "Tweaked":                .init(symbol: "wand.and.stars", primary: purple, secondary: pink)
+    ]
+
+    static func style(for category: String) -> CategoryStyle {
+        let found = styles[category]
+            ?? CategoryStyle(symbol: "square.grid.2x2.fill", primary: gray, secondary: blue)
+        // A symbol newer than the running iOS draws nothing; fall back to the
+        // older name rather than leave a blank chip.
+        if UIImage(systemName: found.symbol) == nil {
+            return CategoryStyle(symbol: CategorySymbol.name(for: category),
+                                 primary: found.primary, secondary: found.secondary)
+        }
+        return found
+    }
+}
+
+/// A category's glyph, drawn the way the App Store draws its chip icons.
+struct CategoryIcon: View {
+
+    let category: String
+    var size: CGFloat = 20
+
+    var body: some View {
+        let style = CategoryStyle.style(for: category)
+        Image(systemName: style.symbol)
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(style.primary, style.secondary)
+            .font(.system(size: size, weight: .semibold))
+            .frame(width: size * 1.3, height: size * 1.3)
     }
 }

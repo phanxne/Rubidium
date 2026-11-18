@@ -26,6 +26,8 @@ final class Preferences: ObservableObject {
         static let backgroundStaging = "prefs.backgroundStaging"
         // Read the same way by `Haptics`, which has no `Preferences` to reach.
         static let haptics = "prefs.haptics"
+        static let categoryOrder = "prefs.discoverCategoryOrder"
+        static let hiddenCategories = "prefs.discoverHiddenCategories"
     }
 
     /// Stops every lookup against Apple's public endpoints: genres, ratings,
@@ -97,6 +99,43 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(playsHaptics, forKey: Key.haptics) }
     }
 
+    /// The order of the category chips at the top of Discover. Names not in it
+    /// follow in the default order.
+    @Published var categoryOrder: [String] {
+        didSet { defaults.set(categoryOrder, forKey: Key.categoryOrder) }
+    }
+
+    /// Categories the user has switched off in the chip row.
+    @Published var hiddenCategories: Set<String> {
+        didSet { defaults.set(Array(hiddenCategories), forKey: Key.hiddenCategories) }
+    }
+
+    /// Every category the chip row can show, in the order it will show them:
+    /// the user's order first, then whatever else exists in the default order.
+    var orderedCategories: [String] {
+        let known = CategoryStyle.defaultOrder
+        let saved = categoryOrder.filter { known.contains($0) }
+        return saved + known.filter { !saved.contains($0) }
+    }
+
+    /// The chips to show for the categories a catalogue actually has: ordered
+    /// by the user's order, empty ones dropped by the caller, hidden ones
+    /// removed here. Categories outside the known list follow by size.
+    func chipCategories<T>(_ buckets: [T], name: (T) -> String, count: (T) -> Int) -> [T] {
+        let rank = Dictionary(uniqueKeysWithValues: orderedCategories.enumerated().map { ($1, $0) })
+        return buckets
+            .filter { !hiddenCategories.contains(name($0)) && name($0) != "Other" }
+            .sorted {
+                let a = rank[name($0)] ?? Int.max, b = rank[name($1)] ?? Int.max
+                return a != b ? a < b : count($0) > count($1)
+            }
+    }
+
+    func resetCategories() {
+        categoryOrder = []
+        hiddenCategories = []
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -110,5 +149,7 @@ final class Preferences: ObservableObject {
         self.keepsOriginals = defaults.object(forKey: Key.keepsOriginals) as? Bool ?? true
         self.stagesInBackground = defaults.object(forKey: Key.backgroundStaging) as? Bool ?? true
         self.playsHaptics = defaults.object(forKey: Key.haptics) as? Bool ?? true
+        self.categoryOrder = defaults.stringArray(forKey: Key.categoryOrder) ?? []
+        self.hiddenCategories = Set(defaults.stringArray(forKey: Key.hiddenCategories) ?? [])
     }
 }
