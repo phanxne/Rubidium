@@ -240,65 +240,45 @@ struct FeaturedAppCard: View {
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
 
+            // Three tiers, read in order: the label at the top, the name as
+            // the one dominant element at the foot of the card, then a single
+            // row of small tags that never competes with it, and Get.
             VStack(alignment: .leading, spacing: 0) {
-                // The words keep to the leading side; the icon owns the
-                // trailing one.
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(eyebrow)
-                        .font(.caption.weight(.bold))
-                        .textCase(.uppercase)
-                        .foregroundStyle(tint.lighter)
-                        .padding(.bottom, 6)
+                Text(eyebrow)
+                    .font(.caption2.weight(.bold).smallCaps())
+                    .foregroundStyle(.white.opacity(0.7))
+                    .allowsHitTesting(false)
 
+                Spacer(minLength: 0)
+
+                VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.title2.weight(.bold))
+                        .font(.title.weight(.bold))
                         .foregroundStyle(.white)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                        .fixedSize(horizontal: false, vertical: true)
-
+                        .minimumScaleFactor(0.75)
                     if let subtitle {
                         Text(subtitle)
                             .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.8))
-                            .lineLimit(2)
-                            .padding(.top, 4)
+                            .foregroundStyle(.white.opacity(0.72))
+                            .lineLimit(1)
                     }
                 }
-                .padding(.trailing, 110)
+                // Clear of the icon, which owns the top-right corner.
+                .padding(.trailing, 70)
                 .allowsHitTesting(false)
 
-                Spacer(minLength: 12)
-
-                HStack(alignment: .bottom, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let rating {
-                            HStack(spacing: 4) {
-                                Image(systemName: "star.fill")
-                                    .font(.caption2)
-                                Text(String(format: "%.1f", rating))
-                                    .font(.footnote.weight(.bold))
-                                if let ratingCount, ratingCount > 0 {
-                                    Text("· \(AppDetailView.formattedCount(ratingCount)) Ratings")
-                                        .font(.footnote)
-                                        .foregroundStyle(.white.opacity(0.7))
-                                }
-                            }
-                            .foregroundStyle(.white)
-                        }
-                        Label(category, systemImage: CategorySymbol.name(for: category))
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(.white.opacity(0.75))
+                HStack(spacing: 6) {
+                    tag(CategorySymbol.name(for: category), category)
+                    if let rating {
+                        tag("star.fill", String(format: "%.1f", rating))
                     }
-                    .lineLimit(1)
-                    .allowsHitTesting(false)
                     Spacer(minLength: 8)
-                    // Solid white with the card's own colour for the word, the
-                    // way a pill reads on a coloured surface on Apple's pages.
                     AppGetButton(browseApp: browseApp,
                                  solidFill: .white,
                                  solidForeground: tint.mixed(withBlack: 0.45))
                 }
+                .padding(.top, 14)
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -316,6 +296,17 @@ struct FeaturedAppCard: View {
                            tint: $tint))
     }
 
+    private func tag(_ symbol: String, _ text: String) -> some View {
+        Label(text, systemImage: symbol)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.9))
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(.white.opacity(0.16)))
+            .allowsHitTesting(false)
+    }
+
     private var background: some View {
         ZStack {
             LinearGradient(colors: [tint.mixed(withBlack: 0.15), tint.mixed(withBlack: 0.55)],
@@ -328,13 +319,13 @@ struct FeaturedAppCard: View {
                 .fill(tint.lighter.opacity(0.55))
                 .frame(width: 200, height: 200)
                 .blur(radius: 50)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                .offset(x: 50, y: -18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .offset(x: 60, y: -26)
             RemoteAppIconView(url: iconURL, size: 150)
                 .rotationEffect(.degrees(-12))
                 .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                .offset(x: 36, y: -18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .offset(x: 34, y: -8)
         }
     }
 }
