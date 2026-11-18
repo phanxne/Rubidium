@@ -19,7 +19,7 @@ struct DiscoverCategoriesView: View {
             Section {
                 ForEach(order, id: \.self) { name in
                     HStack(spacing: 12) {
-                        CategoryIcon(category: name, size: 20)
+                        CategoryIcon(category: name, size: 20, columnWidth: 40)
                         Text(name)
                         Spacer()
                         Toggle("", isOn: visibility(of: name))

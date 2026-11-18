@@ -472,32 +472,42 @@ enum CategorySymbol {
     }
 }
 
-/// How a category is drawn in a chip: an SF Symbol in two colours, in the
-/// manner of the App Store's own coloured category glyphs.
+/// How a category is drawn in a chip: one or two SF Symbols in the colours of
+/// the App Store's own category glyph.
 ///
-/// Apple's glyphs are custom artwork, so these are the nearest SF Symbols, set
-/// in palette rendering with the same warm/cool pairings the App Store uses
-/// (red and yellow popcorn, red and blue speech bubbles, and so on).
+/// Read off the App Store's category chips on an iPhone running iOS 27, one
+/// glyph at a time. Apple's are custom artwork, so these are the nearest SF
+/// Symbols: the same subject, the same colours, drawn in palette rendering.
 struct CategoryStyle {
 
-    let symbol: String
-    let primary: Color
-    let secondary: Color
+    struct Part {
+        let symbol: String
+        let primary: Color
+        let secondary: Color?
+
+        init(_ symbol: String, _ primary: Color, _ secondary: Color? = nil) {
+            self.symbol = symbol
+            self.primary = primary
+            self.secondary = secondary
+        }
+    }
+
+    let parts: [Part]
 
     private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color {
         Color(red: r / 255, green: g / 255, blue: b / 255)
     }
 
-    private static let red    = rgb(255, 69, 58)
-    private static let orange = rgb(255, 159, 10)
-    private static let yellow = rgb(255, 214, 10)
-    private static let green  = rgb(48, 209, 88)
-    private static let teal   = rgb(64, 200, 224)
-    private static let blue   = rgb(10, 132, 255)
-    private static let purple = rgb(191, 90, 242)
-    private static let pink   = rgb(255, 55, 95)
-    private static let brown  = rgb(172, 142, 104)
-    private static let gray   = rgb(174, 174, 178)
+    private static let red     = rgb(235, 64, 82)
+    private static let blue    = rgb(52, 128, 245)
+    private static let sky     = rgb(76, 184, 246)
+    private static let green   = rgb(104, 204, 52)
+    private static let yellow  = rgb(250, 190, 40)
+    private static let orange  = rgb(240, 130, 50)
+    private static let tan     = rgb(205, 155, 96)
+    private static let purple  = rgb(110, 76, 240)
+    private static let gray    = rgb(158, 160, 166)
+    private static let lime    = rgb(140, 214, 40)
 
     /// The order chips take until the user changes it: the App Store's own.
     static let defaultOrder: [String] = [
@@ -509,47 +519,46 @@ struct CategoryStyle {
         "Kids", "Stickers", "Tweaked"
     ]
 
-    private static let styles: [String: CategoryStyle] = [
-        "Books":                  .init(symbol: "book.fill", primary: orange, secondary: yellow),
-        "Business":               .init(symbol: "briefcase.fill", primary: brown, secondary: orange),
-        "Developer Tools":        .init(symbol: "hammer.fill", primary: teal, secondary: blue),
-        "Education":              .init(symbol: "graduationcap.fill", primary: blue, secondary: teal),
-        "Entertainment":          .init(symbol: "popcorn.fill", primary: red, secondary: yellow),
-        "Finance":                .init(symbol: "banknote.fill", primary: green, secondary: teal),
-        "Food & Drink":           .init(symbol: "fork.knife", primary: orange, secondary: red),
-        "Games":                  .init(symbol: "gamecontroller.fill", primary: gray, secondary: red),
-        "Graphics & Design":      .init(symbol: "paintpalette.fill", primary: orange, secondary: pink),
-        "Health & Fitness":       .init(symbol: "figure.run", primary: pink, secondary: orange),
-        "Kids":                   .init(symbol: "teddybear.fill", primary: brown, secondary: orange),
-        "Lifestyle":              .init(symbol: "chair.lounge.fill", primary: red, secondary: brown),
-        "Magazines & Newspapers": .init(symbol: "newspaper.fill", primary: red, secondary: gray),
-        "Medical":                .init(symbol: "cross.case.fill", primary: red, secondary: gray),
-        "Music":                  .init(symbol: "music.quarternote.3", primary: green, secondary: blue),
-        "Navigation":             .init(symbol: "map.fill", primary: green, secondary: blue),
-        "News":                   .init(symbol: "newspaper.fill", primary: red, secondary: gray),
-        "Photo & Video":          .init(symbol: "camera.fill", primary: blue, secondary: teal),
-        "Productivity":           .init(symbol: "list.bullet.clipboard.fill", primary: orange, secondary: yellow),
-        "Reference":              .init(symbol: "text.book.closed.fill", primary: brown, secondary: orange),
-        "Shopping":               .init(symbol: "bag.fill", primary: orange, secondary: pink),
-        "Social Networking":      .init(symbol: "bubble.left.and.bubble.right.fill", primary: red, secondary: blue),
-        "Sports":                 .init(symbol: "soccerball", primary: orange, secondary: red),
-        "Stickers":               .init(symbol: "face.smiling.fill", primary: yellow, secondary: orange),
-        "Travel":                 .init(symbol: "airplane", primary: teal, secondary: blue),
-        "Utilities":              .init(symbol: "wrench.and.screwdriver.fill", primary: gray, secondary: blue),
-        "Weather":                .init(symbol: "cloud.sun.fill", primary: gray, secondary: yellow),
-        "Tweaked":                .init(symbol: "wand.and.stars", primary: purple, secondary: pink)
+    private static let styles: [String: [Part]] = [
+        "Books":                  [Part("books.vertical.fill", yellow, orange)],
+        "Business":               [Part("briefcase.fill", tan, tan.opacity(0.7))],
+        "Developer Tools":        [Part("wrench.and.screwdriver.fill", blue, sky)],
+        "Education":              [Part("graduationcap.fill", gray, gray.opacity(0.7))],
+        "Entertainment":          [Part("popcorn.fill", red, yellow)],
+        "Finance":                [Part("creditcard.fill", green, gray)],
+        "Food & Drink":           [Part("fork.knife", gray), Part("cup.and.saucer.fill", sky)],
+        "Games":                  [Part("gamecontroller.fill", gray, gray.opacity(0.6))],
+        "Graphics & Design":      [Part("paintpalette.fill", orange, yellow)],
+        "Health & Fitness":       [Part("figure.run", green)],
+        "Kids":                   [Part("balloon.2.fill", red, purple)],
+        "Lifestyle":              [Part("chair.lounge.fill", red, tan)],
+        "Magazines & Newspapers": [Part("magazine.fill", gray, gray.opacity(0.7))],
+        "Medical":                [Part("stethoscope", purple)],
+        "Music":                  [Part("music.quarternote.3", green, sky)],
+        "Navigation":             [Part("location.north.circle.fill", .white, blue)],
+        "News":                   [Part("newspaper.fill", gray, gray.opacity(0.7))],
+        "Photo & Video":          [Part("camera.fill", gray, gray.opacity(0.7))],
+        "Productivity":           [Part("paperplane.fill", blue)],
+        "Reference":              [Part("quote.bubble.fill", gray, gray.opacity(0.7))],
+        "Shopping":               [Part("bag.fill", green), Part("bag.fill", sky)],
+        "Social Networking":      [Part("bubble.left.and.bubble.right.fill", red, sky)],
+        "Sports":                 [Part("sportscourt.fill", lime, green)],
+        "Stickers":               [Part("face.smiling.fill", yellow, orange)],
+        "Travel":                 [Part("airplane", sky)],
+        "Utilities":              [Part("calculator.fill", gray, gray.opacity(0.7))],
+        "Weather":                [Part("cloud.sun.fill", sky, yellow)],
+        "Tweaked":                [Part("wand.and.stars", purple, red)]
     ]
 
     static func style(for category: String) -> CategoryStyle {
-        let found = styles[category]
-            ?? CategoryStyle(symbol: "square.grid.2x2.fill", primary: gray, secondary: blue)
+        let parts = styles[category] ?? [Part("square.grid.2x2.fill", gray, blue)]
         // A symbol newer than the running iOS draws nothing; fall back to the
-        // older name rather than leave a blank chip.
-        if UIImage(systemName: found.symbol) == nil {
-            return CategoryStyle(symbol: CategorySymbol.name(for: category),
-                                 primary: found.primary, secondary: found.secondary)
-        }
-        return found
+        // older generic name rather than leave a blank chip.
+        return CategoryStyle(parts: parts.map { part in
+            UIImage(systemName: part.symbol) == nil
+                ? Part(CategorySymbol.name(for: category), part.primary, part.secondary)
+                : part
+        })
     }
 }
 
@@ -558,13 +567,24 @@ struct CategoryIcon: View {
 
     let category: String
     var size: CGFloat = 20
+    /// A fixed column to left-align the glyphs in, for lists where several
+    /// glyphs of different widths stack and the names beside them must line up.
+    var columnWidth: CGFloat?
 
     var body: some View {
-        let style = CategoryStyle.style(for: category)
-        Image(systemName: style.symbol)
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(style.primary, style.secondary)
-            .font(.system(size: size, weight: .semibold))
-            .frame(width: size * 1.3, height: size * 1.3)
+        let glyphs = HStack(spacing: -size * 0.12) {
+            ForEach(Array(CategoryStyle.style(for: category).parts.enumerated()), id: \.offset) { _, part in
+                Image(systemName: part.symbol)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(part.primary, part.secondary ?? part.primary)
+                    .font(.system(size: size * (CategoryStyle.style(for: category).parts.count > 1 ? 0.8 : 1),
+                                  weight: .semibold))
+            }
+        }
+        if let columnWidth {
+            glyphs.frame(width: columnWidth, height: size * 1.3, alignment: .leading)
+        } else {
+            glyphs.frame(minWidth: size * 1.3, minHeight: size * 1.3)
+        }
     }
 }
