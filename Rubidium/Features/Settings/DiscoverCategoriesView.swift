@@ -31,11 +31,11 @@ struct DiscoverCategoriesView: View {
                     preferences.categoryOrder = order
                 }
             } footer: {
-                Text("Drag to reorder. Chips appear along the top of Discover in this order; a category with no apps in your repositories is left out whatever its switch says.")
+                Text("Until you reorder them, categories are listed busiest first. Drag to set your own order. Chips appear along the top of Discover in this order; a category with no apps in your repositories is left out whatever its switch says.")
             }
 
             Section {
-                Button("Reset to Default Order", role: .destructive) {
+                Button("Reset to Busiest First", role: .destructive) {
                     preferences.resetCategories()
                     order = preferences.orderedCategories
                 }
