@@ -95,14 +95,6 @@ enum ModUnlock: String, CaseIterable, Identifiable, Hashable {
         return nil
     }
 
-    /// Whether a listing is a modified build at all, whatever it unlocks: it
-    /// declares a tier, or says outright that it is tweaked or cracked.
-    static func isModified(_ app: AltApp) -> Bool {
-        if detect(in: app) != nil { return true }
-        let text = [app.name, app.subtitle ?? ""].joined(separator: " ").lowercased()
-        return ["tweaked", "cracked", "mod menu"].contains { text.contains($0) }
-    }
-
     /// The tier for a listing, read from its newest version's notes.
     static func detect(in app: AltApp) -> ModUnlock? {
         for version in app.versions {

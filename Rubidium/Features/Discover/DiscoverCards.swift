@@ -451,7 +451,6 @@ enum CategorySymbol {
         "Sports": "sportscourt.fill",
         "Entertainment": "play.tv.fill",
         "Utilities": "wrench.and.screwdriver.fill",
-        "Tweaked": "wand.and.stars",
         "Lifestyle": "sparkles",
         "Weather": "cloud.sun.fill",
         "Business": "briefcase.fill",
@@ -511,7 +510,7 @@ struct CategoryStyle {
 
     /// The order chips take until the user changes it: the App Store's own.
     static let defaultOrder: [String] = [
-        "Tweaked", "Games", "Entertainment", "Social Networking", "Photo & Video", "Music",
+        "Games", "Entertainment", "Social Networking", "Photo & Video", "Music",
         "Health & Fitness", "Productivity", "Lifestyle", "Education", "Utilities",
         "Finance", "Shopping", "Travel", "Navigation", "News", "Sports",
         "Food & Drink", "Business", "Graphics & Design", "Developer Tools",
@@ -546,8 +545,7 @@ struct CategoryStyle {
         "Stickers":               [Part("face.smiling.fill", yellow, orange)],
         "Travel":                 [Part("airplane", sky)],
         "Utilities":              [Part("calculator.fill", gray, gray.opacity(0.7))],
-        "Weather":                [Part("cloud.sun.fill", sky, yellow)],
-        "Tweaked":                [Part("wand.and.stars", purple, red)]
+        "Weather":                [Part("cloud.sun.fill", sky, yellow)]
     ]
 
     static func style(for category: String) -> CategoryStyle {
