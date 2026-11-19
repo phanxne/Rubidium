@@ -610,8 +610,6 @@ struct DiscoverTab: View {
             feed.healthFitness = slices.healthFitness
             feed.social = slices.social
             feed.categories = slices.categories
-            preferences.updateCategoryCounts(
-                Dictionary(uniqueKeysWithValues: slices.categories.map { ($0.name, $0.apps.count) }))
 
             isRebuildingDerived = false
             if derivedRebuildIsPending {

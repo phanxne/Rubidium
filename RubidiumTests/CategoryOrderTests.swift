@@ -2,8 +2,8 @@
 //  CategoryOrderTests.swift
 //  RubidiumTests
 //
-//  The chip row's default order is the busiest category first; a user's own
-//  order, once set, wins over it.
+//  The chip row has a fixed default order; a user's own order, once set, wins
+//  over it, and anything they have not placed follows in the default.
 //
 
 import XCTest
@@ -16,39 +16,33 @@ final class CategoryOrderTests: XCTestCase {
         Preferences(defaults: UserDefaults(suiteName: "category-order-\(UUID().uuidString)")!)
     }
 
-    func testTheBusiestCategoryComesFirstByDefault() {
-        let prefs = preferences()
-        prefs.updateCategoryCounts(["Games": 40, "Music": 900, "Finance": 12])
-        XCTAssertEqual(Array(prefs.orderedCategories.prefix(3)), ["Music", "Games", "Finance"])
+    func testTheDefaultOrderIsTheFixedOne() {
+        XCTAssertEqual(preferences().orderedCategories, CategoryStyle.defaultOrder)
     }
 
-    func testCategoriesWithNoCountFollowInTheAppStoreOrder() {
+    func testAUserOrderGoesFirstAndTheRestFollowInTheDefault() {
         let prefs = preferences()
-        prefs.updateCategoryCounts(["Finance": 5])
+        prefs.categoryOrder = ["Weather", "Games"]
         let order = prefs.orderedCategories
-        XCTAssertEqual(order.first, "Finance")
-        XCTAssertLessThan(order.firstIndex(of: "Games")!, order.firstIndex(of: "Music")!)
+        XCTAssertEqual(Array(order.prefix(2)), ["Weather", "Games"])
+        XCTAssertEqual(order.dropFirst(2).first, "Social Networking")
+        XCTAssertEqual(Set(order), Set(CategoryStyle.defaultOrder))
     }
 
-    func testAUserOrderOutranksTheCounts() {
+    func testResettingGoesBackToTheDefault() {
         let prefs = preferences()
-        prefs.updateCategoryCounts(["Games": 40, "Music": 900])
-        prefs.categoryOrder = ["Games"]
-        XCTAssertEqual(prefs.orderedCategories.first, "Games")
-        XCTAssertEqual(prefs.orderedCategories.dropFirst().first, "Music")
-    }
-
-    func testResettingGoesBackToBusiestFirst() {
-        let prefs = preferences()
-        prefs.updateCategoryCounts(["Games": 40, "Music": 900])
-        prefs.categoryOrder = ["Games"]
+        prefs.categoryOrder = ["Weather"]
+        prefs.hiddenCategories = ["Games"]
         prefs.resetCategories()
-        XCTAssertEqual(prefs.orderedCategories.first, "Music")
+        XCTAssertEqual(prefs.orderedCategories, CategoryStyle.defaultOrder)
+        XCTAssertTrue(prefs.hiddenCategories.isEmpty)
     }
 
-    func testOtherIsNeverAChip() {
+    func testChipsFollowTheOrderAndSkipHiddenAndOther() {
         let prefs = preferences()
-        prefs.updateCategoryCounts(["Other": 5_000, "Music": 1])
-        XCTAssertFalse(prefs.orderedCategories.contains("Other"))
+        prefs.hiddenCategories = ["Music"]
+        let chips = prefs.chipCategories(["Games", "Music", "Other", "Social Networking"],
+                                         name: { $0 }, count: { _ in 1 })
+        XCTAssertEqual(chips, ["Social Networking", "Games"])
     }
 }

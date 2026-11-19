@@ -461,7 +461,6 @@ enum CategorySymbol {
         "Books": "book.fill",
         "Developer Tools": "hammer.fill",
         "Magazines & Newspapers": "newspaper.fill",
-        "Stickers": "face.smiling.fill",
         "Kids": "figure.and.child.holdinghands",
         "Other": "square.grid.2x2.fill"
     ]
@@ -508,14 +507,17 @@ struct CategoryStyle {
     private static let gray    = rgb(158, 160, 166)
     private static let lime    = rgb(140, 214, 40)
 
-    /// The order chips take until the user changes it: the App Store's own.
+    /// The order chips take until the user changes it.
+    ///
+    /// Not the App Store's, and not by size: it leads with what people come to
+    /// a sideloading catalogue for - social, streaming, music, photo and video
+    /// apps, and games - then the everyday utilities, then the long tail.
     static let defaultOrder: [String] = [
-        "Games", "Entertainment", "Social Networking", "Photo & Video", "Music",
-        "Health & Fitness", "Productivity", "Lifestyle", "Education", "Utilities",
+        "Social Networking", "Entertainment", "Music", "Photo & Video", "Games",
+        "Productivity", "Utilities", "Health & Fitness", "Lifestyle", "Education",
         "Finance", "Shopping", "Travel", "Navigation", "News", "Sports",
-        "Food & Drink", "Business", "Graphics & Design", "Developer Tools",
-        "Books", "Reference", "Medical", "Weather", "Magazines & Newspapers",
-        "Kids", "Stickers"
+        "Food & Drink", "Graphics & Design", "Business", "Developer Tools",
+        "Books", "Reference", "Medical", "Weather", "Magazines & Newspapers", "Kids"
     ]
 
     private static let styles: [String: [Part]] = [
@@ -542,7 +544,6 @@ struct CategoryStyle {
         "Shopping":               [Part("bag.fill", green), Part("bag.fill", sky)],
         "Social Networking":      [Part("bubble.left.and.bubble.right.fill", red, sky)],
         "Sports":                 [Part("sportscourt.fill", lime, green)],
-        "Stickers":               [Part("face.smiling.fill", yellow, orange)],
         "Travel":                 [Part("airplane", sky)],
         "Utilities":              [Part("calculator.fill", gray, gray.opacity(0.7))],
         "Weather":                [Part("cloud.sun.fill", sky, yellow)]

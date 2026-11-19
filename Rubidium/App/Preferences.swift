@@ -28,7 +28,6 @@ final class Preferences: ObservableObject {
         static let haptics = "prefs.haptics"
         static let categoryOrder = "prefs.discoverCategoryOrder"
         static let hiddenCategories = "prefs.discoverHiddenCategories"
-        static let categoryCounts = "prefs.discoverCategoryCounts"
     }
 
     /// Stops every lookup against Apple's public endpoints: genres, ratings,
@@ -111,40 +110,12 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(Array(hiddenCategories), forKey: Key.hiddenCategories) }
     }
 
-    /// How many apps each category held the last time Discover built its feed.
-    ///
-    /// Kept so the default order - busiest category first - is known to the
-    /// settings screen too, which has no feed of its own, and on the next
-    /// launch before the feed has been rebuilt.
-    @Published private(set) var categoryCounts: [String: Int]
-
-    func updateCategoryCounts(_ counts: [String: Int]) {
-        guard counts != categoryCounts else { return }
-        categoryCounts = counts
-        defaults.set(counts, forKey: Key.categoryCounts)
-    }
-
     /// Every category the chip row can show, in the order it will show them:
-    /// the user's own order first, then the rest with the most apps first.
-    ///
-    /// Ties - and categories nothing has been counted for yet - fall back to
-    /// the App Store's order, so a catalogue that has not loaded still draws a
-    /// sensible row.
+    /// the user's own order first, then the rest in `CategoryStyle.defaultOrder`.
     var orderedCategories: [String] {
         let known = CategoryStyle.defaultOrder
-        let saved = categoryOrder.filter { name in
-            known.contains(name) || categoryCounts[name] != nil
-        }
-        let everything = Set(known).union(categoryCounts.keys).subtracting(saved)
-            .subtracting(["Other"])
-        let fallbackRank = Dictionary(uniqueKeysWithValues: known.enumerated().map { ($1, $0) })
-        let rest = everything.sorted { lhs, rhs in
-            let a = categoryCounts[lhs] ?? 0, b = categoryCounts[rhs] ?? 0
-            if a != b { return a > b }
-            let ra = fallbackRank[lhs] ?? Int.max, rb = fallbackRank[rhs] ?? Int.max
-            return ra != rb ? ra < rb : lhs < rhs
-        }
-        return saved + rest
+        let saved = categoryOrder.filter { known.contains($0) }
+        return saved + known.filter { !saved.contains($0) }
     }
 
     /// The chips to show for the categories a catalogue actually has, in
@@ -179,6 +150,5 @@ final class Preferences: ObservableObject {
         self.playsHaptics = defaults.object(forKey: Key.haptics) as? Bool ?? true
         self.categoryOrder = defaults.stringArray(forKey: Key.categoryOrder) ?? []
         self.hiddenCategories = Set(defaults.stringArray(forKey: Key.hiddenCategories) ?? [])
-        self.categoryCounts = defaults.dictionary(forKey: Key.categoryCounts) as? [String: Int] ?? [:]
     }
 }
