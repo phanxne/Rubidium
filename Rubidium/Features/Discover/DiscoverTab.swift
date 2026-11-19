@@ -39,6 +39,7 @@ struct DiscoverTab: View {
     /// metadata batch. nil until the first pass for a query has landed.
     @State private var searchResultList: [BrowseApp]?
     @State private var searchTask: Task<Void, Never>?
+    @State private var searchFilter: AppFilter?
 
     /// What a rail tap pushes.
     ///
@@ -462,11 +463,14 @@ struct DiscoverTab: View {
     }
 
     private var searchResults: some View {
-        let results = searchResultList ?? []
+        let found = searchResultList ?? []
+        let results = searchFilter.map {
+            $0.apply(to: found, context: filterContext(for: categories))
+        } ?? found
         return Group {
             if searchResultList == nil {
                 Color.clear
-            } else if results.isEmpty {
+            } else if found.isEmpty {
                 VStack(spacing: 0) {
                     EmptyStateView(icon: "magnifyingglass",
                                    title: "No matches",
@@ -474,11 +478,7 @@ struct DiscoverTab: View {
                 }
             } else {
                 List {
-                            Text("\(results.count) app\(results.count == 1 ? "" : "s")")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    FilterBar(count: results.count, selection: $searchFilter)
 
                     ForEach(results) { item in
                         ZStack {

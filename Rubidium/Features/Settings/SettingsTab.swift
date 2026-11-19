@@ -91,6 +91,12 @@ struct SettingsTab: View {
                     }
 
                     NavigationLink {
+                        FilterPresetsView()
+                    } label: {
+                        settingsLabel("Filters", "line.3.horizontal.decrease.circle.fill", .orange)
+                    }
+
+                    NavigationLink {
                         DiscoverCategoriesView()
                     } label: {
                         settingsLabel("Discover Categories", "square.grid.2x2.fill", .teal)

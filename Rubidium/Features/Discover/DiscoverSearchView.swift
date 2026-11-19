@@ -19,6 +19,8 @@ struct DiscoverSearchView: View {
     /// body pass stalled typing.
     @State private var resultList: [BrowseApp]?
     @State private var searchTask: Task<Void, Never>?
+    @State private var filter: AppFilter?
+    @EnvironmentObject private var categories: AppCategoryStore
     /// Recent queries, newest first. WWDC26 "Design intuitive search
     /// experiences": a Search Tab should offer something before the first
     /// keystroke, let recents be deleted one by one, and clear them all.
@@ -132,12 +134,16 @@ struct DiscoverSearchView: View {
     }
 
     @ViewBuilder private var results: some View {
-        if let found = resultList, found.isEmpty {
+        let list = resultList.map { found in
+            filter.map { $0.apply(to: found, context: filterContext(for: categories)) } ?? found
+        }
+        if let found = list, found.isEmpty, filter == nil {
             EmptyStateView(icon: "magnifyingglass",
                            title: "No matches",
                            message: "Nothing matches \"\(query)\".")
-        } else if let found = resultList {
+        } else if let found = list {
             List {
+                FilterBar(count: found.count, selection: $filter)
                 ForEach(found) { item in
                     ZStack {
                         NavigationLink(destination: AppDetailView(browseApp: item)

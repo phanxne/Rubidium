@@ -18,23 +18,21 @@ struct CategoryAppsView: View {
 
     @EnvironmentObject private var categories: AppCategoryStore
     @State private var searchText = ""
+    @State private var filter: AppFilter?
 
     private var results: [BrowseApp] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return apps }
-        return apps.filter {
+        let searched = query.isEmpty ? apps : apps.filter {
             $0.app.name.localizedCaseInsensitiveContains(query)
             || ($0.app.developerName ?? "").localizedCaseInsensitiveContains(query)
         }
+        guard let filter else { return searched }
+        return filter.apply(to: searched, context: filterContext(for: categories))
     }
 
     var body: some View {
         List {
-            Text("\(results.count) app\(results.count == 1 ? "" : "s")")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            FilterBar(count: results.count, selection: $filter)
 
             ForEach(results) { item in
                 ZStack {
