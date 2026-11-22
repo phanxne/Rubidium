@@ -40,6 +40,11 @@ struct DiscoverTab: View {
     @State private var searchResultList: [BrowseApp]?
     @State private var searchTask: Task<Void, Never>?
     @State private var searchFilter: AppFilter?
+    /// Whether a pull-to-refresh is in flight. Drawn by the tab itself: with
+    /// the system navigation bar hidden for the page header, the refresh
+    /// control's spinner sat in a gap above the title that nothing painted,
+    /// so a pull showed an empty black strip for as long as the refresh took.
+    @State private var isRefreshing = false
 
     /// What a rail tap pushes.
     ///
@@ -120,8 +125,18 @@ struct DiscoverTab: View {
             .modifier(InTabSearch(text: $searchText))
             .sheet(isPresented: $showingRepositories) { RepositoriesSheet() }
             .refreshable {
+                isRefreshing = true
                 await sources.refreshAll(force: true)
+                isRefreshing = false
             }
+            .overlay(alignment: .top) {
+                if isRefreshing {
+                    ProgressView()
+                        .padding(.top, 14)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: isRefreshing)
         }
         // Only on the *first* appearance. This used to rebuild unconditionally,
         // which meant every switch back to this tab re-deduped and re-sorted
