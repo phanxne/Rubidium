@@ -259,7 +259,7 @@ struct DiscoverTab: View {
 
     private var essentialsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "App Essentials") {
+            DiscoverSectionHeader(title: "App Essentials", subtitle: "The apps nearly everyone has") {
                 CategoryAppsView(title: "App Essentials", apps: feed.essentials)
             }
             rail(Array(feed.essentials.prefix(15)))
@@ -268,7 +268,7 @@ struct DiscoverTab: View {
 
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "Recently Updated") {
+            DiscoverSectionHeader(title: "Recently Updated", subtitle: "Fresh builds from your sources") {
                 CategoryAppsView(title: "Recently Updated",
                                  apps: Array(feed.all.prefix(200)))
             }
@@ -279,7 +279,7 @@ struct DiscoverTab: View {
     private var popularSection: some View {
         let ranked = feed.popular
         return VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "Popular Apps") {
+            DiscoverSectionHeader(title: "Popular Apps", subtitle: "Charting on the App Store right now") {
                 CategoryAppsView(title: "Popular Apps", apps: ranked.map(\.app))
             }
             rail(Array(ranked.prefix(15).map(\.app)))
@@ -288,7 +288,7 @@ struct DiscoverTab: View {
 
     private var healthSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "Essential Health & Fitness Apps") {
+            DiscoverSectionHeader(title: "Essential Health & Fitness Apps", subtitle: "Move more, sleep better") {
                 CategoryAppsView(title: "Health & Fitness", apps: feed.healthFitness)
             }
             rail(Array(feed.healthFitness.prefix(15)))
@@ -297,7 +297,7 @@ struct DiscoverTab: View {
 
     private var socialSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: "Essential Social Apps") {
+            DiscoverSectionHeader(title: "Essential Social Apps", subtitle: "Stay in touch") {
                 CategoryAppsView(title: "Social", apps: feed.social)
             }
             rail(Array(feed.social.prefix(15)))
@@ -306,7 +306,7 @@ struct DiscoverTab: View {
 
     private func unlockedSection(_ bucket: UnlockBucket) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            DiscoverSectionHeader(title: bucket.unlock.title) {
+            DiscoverSectionHeader(title: bucket.unlock.title, subtitle: bucket.unlock.subtitle) {
                 CategoryAppsView(title: bucket.unlock.title, apps: bucket.apps)
             }
             rail(Array(bucket.apps.prefix(15)))

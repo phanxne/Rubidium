@@ -121,8 +121,8 @@ struct InstalledTab: View {
         if installed.apps.isEmpty && deviceApps.sideloaded.isEmpty {
             EmptyStateView(icon: "iphone",
                            title: "Nothing installed yet",
-                           message: "Apps you install through Rubidium are listed here so they "
-                                  + "can be re-signed before the certificate expires.")
+                           message: "Get an app in Discover, then install it from Library. It shows up "
+                                  + "here so it can be re-signed before the certificate expires.")
         } else if filteredApps.isEmpty && !searchText.isEmpty
                     && !deviceApps.sideloaded.contains(where: {
                         $0.name.localizedCaseInsensitiveContains(searchText)

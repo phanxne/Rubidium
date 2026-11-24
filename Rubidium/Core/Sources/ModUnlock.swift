@@ -48,6 +48,19 @@ enum ModUnlock: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The line under the rail's title.
+    var subtitle: String {
+        switch self {
+        case .subscription: return "Subscriptions without the subscription"
+        case .premium:      return "Premium features, already unlocked"
+        case .pro:          return "Pro features, already unlocked"
+        case .iap:          return "In-app purchases, already unlocked"
+        case .plus:         return "Plus features, already unlocked"
+        case .gold:         return "Gold features, already unlocked"
+        case .unlocked:     return "Locked features, open"
+        }
+    }
+
     var symbolName: String {
         switch self {
         case .subscription: return "arrow.triangle.2.circlepath"

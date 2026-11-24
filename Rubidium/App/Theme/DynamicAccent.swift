@@ -171,3 +171,41 @@ extension View {
         modifier(AppAccentModifier(iconURL: iconURL))
     }
 }
+
+extension Color {
+
+    /// This colour, darkened only as far as white text on it needs.
+    ///
+    /// An accent is brought to a band that reads as *text* on the dark page,
+    /// which for a red or a blue means lighter. Used as the fill of a button
+    /// with a white label, that same lightness puts white on pale pink at
+    /// about 2:1. A fill needs the opposite correction - stay behind the
+    /// white - and moves brightness down in small steps until white clears
+    /// 4.5:1, so a colour that already holds the label is left exactly as it
+    /// was.
+    var behindWhiteText: Color {
+        let ui = UIColor(self)
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        guard ui.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            return self
+        }
+        var candidate = brightness
+        while candidate > 0.2 {
+            let luminance = Self.luminance(UIColor(hue: hue, saturation: saturation,
+                                                   brightness: candidate, alpha: 1))
+            if 1.05 / (luminance + 0.05) >= 4.5 { break }
+            candidate -= 0.03
+        }
+        return Color(hue: Double(hue), saturation: Double(saturation), brightness: Double(candidate))
+    }
+
+    private static func luminance(_ color: UIColor) -> Double {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        func linear(_ c: CGFloat) -> Double {
+            let c = Double(c)
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+}

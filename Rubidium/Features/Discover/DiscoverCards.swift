@@ -19,18 +19,29 @@ import SwiftUI
 struct DiscoverSectionHeader<Destination: View>: View {
 
     let title: String
+    /// One grey line saying what the rail is, as the App Store puts under its
+    /// own ("Play the latest and greatest").
+    var subtitle: String?
     @ViewBuilder var destination: () -> Destination
 
     var body: some View {
         NavigationLink(destination: destination) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(title)
-                    .font(.title2.bold())
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Image(systemName: "chevron.right")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(title)
+                        .font(.title2.bold())
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.secondary)
+                }
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
         }
         .buttonStyle(.plain)

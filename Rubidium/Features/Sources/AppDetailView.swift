@@ -30,6 +30,11 @@ struct AppDetailView: View {
     /// and the category, the way the App Store's own header cycles metadata.
     private let subtitleTimer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
     @State private var errorMessage: String?
+    /// Whether the header, and the Get button in it, has scrolled up under the
+    /// navigation bar - at which point the bar carries the icon and a Get of
+    /// its own, as the App Store's does.
+    @State private var headerIsUnderBar = false
+    @Environment(\.themeAccent) private var accent
 
     @State private var isInstallingModified = false
     @State private var modInstallError: String?
@@ -95,6 +100,13 @@ struct AppDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 14) {
                         header
+                            .background(
+                                GeometryReader { proxy in
+                                    let bottom = proxy.frame(in: .global).maxY
+                                    Color.clear
+                                        .onAppear { updateHeaderPosition(bottom) }
+                                        .onChange(of: bottom) { updateHeaderPosition($0) }
+                                })
                         actionDetails
                     }
                     .padding(.horizontal, 20)
@@ -143,7 +155,15 @@ struct AppDetailView: View {
         .appAccent(iconURL: appMetadata.iconURL(for: app))
         .onAppear(perform: loadSiblingContent)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .principal) {
+                if headerIsUnderBar {
+                    RemoteAppIconView(url: appMetadata.iconURL(for: app), size: 28)
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                }
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                if headerIsUnderBar { barAction }
                 // Ink rather than accent, to sit alongside the back chevron
                 // as a peer rather than reading as the page's main action.
                 ShareButton(item: shareText)
@@ -346,6 +366,34 @@ struct AppDetailView: View {
         }
     }
 
+    /// Under the bar once the header's bottom edge passes the bar's own: about
+    /// 110 pt down the screen, status bar included.
+    private func updateHeaderPosition(_ bottom: CGFloat) {
+        let under = bottom < 110
+        guard under != headerIsUnderBar else { return }
+        withAnimation(.easeInOut(duration: 0.2)) { headerIsUnderBar = under }
+    }
+
+    /// Get, small, for the navigation bar once the header's has scrolled away.
+    @ViewBuilder private var barAction: some View {
+        if let job = activeJob, job.state == .downloading {
+            GetProgressRing(fraction: job.fraction, onStop: { downloader.cancel(job) })
+                .frame(width: 28, height: 28)
+        } else {
+            Button { beginGet() } label: {
+                Text("Get")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 28)
+                    .background(Capsule().fill(version != nil ? AnyShapeStyle(accent.behindWhiteText)
+                                                              : AnyShapeStyle(Color.gray)))
+            }
+            .buttonStyle(.plain)
+            .disabled(version == nil)
+        }
+    }
+
     @ViewBuilder private var headerTrailingControl: some View {
         if let job = activeJob, job.state == .downloading {
             GetProgressRing(fraction: job.fraction, onStop: { downloader.cancel(job) })
@@ -366,7 +414,8 @@ struct AppDetailView: View {
                 .font(.headline)
                 .foregroundStyle(.white)
                 .frame(width: 74, height: 32)
-                .background(Capsule().fill(enabled ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.gray)))
+                .background(Capsule().fill(enabled ? AnyShapeStyle(accent.behindWhiteText)
+                                                  : AnyShapeStyle(Color.gray)))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

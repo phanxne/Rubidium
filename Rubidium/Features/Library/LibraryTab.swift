@@ -312,12 +312,13 @@ private struct LibraryRow: View {
             // A label, not a Button: the whole row already carries this
             // action through its tap gesture, and a real Button inside it
             // fires alongside that gesture rather than instead of it.
+            // The same capsule as Get everywhere else: 17pt semibold, 74 x 32.
             Text(actionLabel)
-                .font(.headline.weight(.bold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.tint)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Capsule().fill(Color(.quaternarySystemFill)))
+                .padding(.horizontal, 16)
+                .frame(minWidth: 74, minHeight: 32)
+                .background(Capsule().fill(Color(.tertiarySystemFill)))
         }
         .padding(.vertical, sizeClass == .regular ? 12 : 0)
     }
@@ -338,7 +339,7 @@ private struct LibraryRow: View {
 /// didn't (an asset-catalog-packed icon, which this can't read).
 private struct LibraryItemIconView: View {
     let item: LibraryItem
-    var size: CGFloat = 57
+    var size: CGFloat = 64
 
     var body: some View {
         Group {
