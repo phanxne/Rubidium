@@ -62,6 +62,12 @@ private struct ScreenshotViewer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selection: String = ""
 
+    /// "2 of 5", so there is a count even when the dots are hard to see.
+    private var position: String {
+        guard let index = screenshots.firstIndex(where: { $0.id == selection }) else { return "" }
+        return "\(index + 1) of \(screenshots.count)"
+    }
+
     var body: some View {
         NavStack {
             TabView(selection: $selection) {
@@ -73,7 +79,11 @@ private struct ScreenshotViewer: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
+            // Dots on their own dark capsule: a screenshot with a white
+            // background (most of them) swallowed the default white dots.
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
             .background(Color.black.ignoresSafeArea())
+            .navigationTitle(position)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }

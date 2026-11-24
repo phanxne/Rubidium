@@ -29,8 +29,6 @@ struct AppDetailView: View {
     /// Drives the header subtitle alternating between the App Store developer
     /// and the category, the way the App Store's own header cycles metadata.
     private let subtitleTimer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
-    @State private var isDescriptionExpanded = false
-    @State private var isWhatsNewExpanded = false
     @State private var errorMessage: String?
 
     @State private var isInstallingModified = false
@@ -676,17 +674,7 @@ struct AppDetailView: View {
     private func descriptionSection(_ description: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionTitle("About")
-            Text(description)
-                .font(.subheadline)
-                .lineLimit(isDescriptionExpanded ? nil : 3)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if description.count > 280 {
-                Button(isDescriptionExpanded ? "Show less" : "Show more") {
-                    withAnimation { isDescriptionExpanded.toggle() }
-                }
-                .font(.caption.weight(.medium))
-            }
+            ExpandableText(text: description, moreTitle: "Show more", lessTitle: "Show less")
         }
         .padding(.horizontal, 20)
     }
@@ -760,22 +748,8 @@ struct AppDetailView: View {
             // trimmed strings, because the pair that actually shows up
             // differs only by a trailing newline.
             if let notes = releaseNotesText, !Self.sameText(notes, descriptionText) {
-                Text(notes)
-                    .font(.subheadline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(isWhatsNewExpanded ? nil : 3)
-                    .fixedSize(horizontal: false, vertical: true)
+                ExpandableText(text: notes)
                     .padding(.top, 2)
-
-                if notes.count > 180 {
-                    HStack {
-                        Spacer()
-                        Button(isWhatsNewExpanded ? "less" : "more") {
-                            withAnimation { isWhatsNewExpanded.toggle() }
-                        }
-                        .font(.subheadline)
-                    }
-                }
             }
         }
         .padding(.horizontal, 20)
@@ -962,9 +936,22 @@ struct AppDetailView: View {
         // AltStore's rule: `versions` is newest-first, so the tail is oldest.
         guard let newest = app.versions.first else { return nil }
         guard let oldest = app.versions.last, oldest.id != newest.id else {
-            return newest.displayVersion
+            return readableVersion(newest)
         }
         return "\(oldest.displayVersion)\u{2013}\(newest.displayVersion)"
+    }
+
+    /// A repo that puts a build number in `version` ("629100") would show a
+    /// number that means nothing, a few lines under What's New saying
+    /// "6.25.000" for the same app. When the App Store's own version is known
+    /// and the listing's has no dots in it, lead with the App Store's and keep
+    /// the build in brackets.
+    private func readableVersion(_ build: AltAppVersion) -> String {
+        let shown = build.displayVersion
+        if let store = storeMetadata?.version, !shown.contains("."), store != shown {
+            return "\(store) (\(shown))"
+        }
+        return shown
     }
 
     private var displaySize: String? {

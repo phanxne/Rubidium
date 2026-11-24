@@ -120,6 +120,13 @@ struct DetailRow: View {
             Text(value)
                 .multilineTextAlignment(.trailing)
                 .font(monospaced ? .callout.monospaced() : .callout)
+                // A long value (a bundle identifier, a repository name) wraps
+                // onto a second line and may shrink a little, instead of being
+                // cut to "com.readdle.ReaddleD…" with the rest unreadable.
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
                 .textSelection(.enabled)
         }
     }

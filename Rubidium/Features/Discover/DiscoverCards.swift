@@ -470,6 +470,41 @@ enum CategorySymbol {
     }
 }
 
+/// A category as a tile on the Search page: its name and glyph on a gradient
+/// drawn from the glyph's own colour, as the App Store's Browse tiles are
+/// coloured by category.
+struct CategoryTile: View {
+
+    let name: String
+    let count: Int
+
+    var body: some View {
+        let tint = CategoryStyle.tint(for: name)
+        ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [tint.opacity(0.95), tint.opacity(0.55)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            CategoryIcon(category: name, size: 44)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(10)
+                .opacity(0.9)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text("\(count)")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            .padding(12)
+        }
+        .frame(height: 96)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// How a category is drawn in a chip: one or two SF Symbols in the colours of
 /// the App Store's own category glyph.
 ///
@@ -548,6 +583,30 @@ struct CategoryStyle {
         "Utilities":              [Part("calculator.fill", gray, gray.opacity(0.7))],
         "Weather":                [Part("cloud.sun.fill", sky, yellow)]
     ]
+
+    /// The colour a category is known by: its glyph's main colour.
+    ///
+    /// A glyph colour that is white or grey would give a tile white text on a
+    /// near-white ground, so those fall through to the glyph's other colour,
+    /// and failing that to blue.
+    static func tint(for category: String) -> Color {
+        let parts = styles[category] ?? [Part("square.grid.2x2.fill", gray, blue)]
+        for part in parts {
+            for candidate in [part.primary, part.secondary].compactMap({ $0 }) where isStrong(candidate) {
+                return candidate
+            }
+        }
+        // Nothing in the glyph carries white text: a stable colour of the
+        // category's own rather than the same blue on every such tile.
+        return DiscoverTint.color(for: category, saturation: 0.6, brightness: 0.75)
+    }
+
+    /// Saturated enough, and dark enough, to carry white text.
+    private static func isStrong(_ color: Color) -> Bool {
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        return saturation > 0.4 && brightness <= 0.97
+    }
 
     static func style(for category: String) -> CategoryStyle {
         let parts = styles[category] ?? [Part("square.grid.2x2.fill", gray, blue)]
