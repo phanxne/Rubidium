@@ -40,11 +40,6 @@ struct DiscoverTab: View {
     @State private var searchResultList: [BrowseApp]?
     @State private var searchTask: Task<Void, Never>?
     @State private var searchFilter: AppFilter?
-    /// Whether a pull-to-refresh is in flight. Drawn by the tab itself: with
-    /// the system navigation bar hidden for the page header, the refresh
-    /// control's spinner sat in a gap above the title that nothing painted,
-    /// so a pull showed an empty black strip for as long as the refresh took.
-    @State private var isRefreshing = false
 
     /// What a rail tap pushes.
     ///
@@ -118,25 +113,14 @@ struct DiscoverTab: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    if !usesPageHeader { repositoriesButton }
+                    repositoriesButton
                 }
             }
-            .modifier(HiddenNavigationBar(isHidden: usesPageHeader))
             .modifier(InTabSearch(text: $searchText))
             .sheet(isPresented: $showingRepositories) { RepositoriesSheet() }
             .refreshable {
-                isRefreshing = true
                 await sources.refreshAll(force: true)
-                isRefreshing = false
             }
-            .overlay(alignment: .top) {
-                if isRefreshing {
-                    ProgressView()
-                        .padding(.top, 14)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeInOut(duration: 0.2), value: isRefreshing)
         }
         // Only on the *first* appearance. This used to rebuild unconditionally,
         // which meant every switch back to this tab re-deduped and re-sorted
@@ -185,38 +169,6 @@ struct DiscoverTab: View {
         .opacity(0)
     }
 
-    /// The App Store's page header on iOS 26 and later: the large title and
-    /// a round button share one row and scroll away with the content, rather
-    /// than the button sitting on a navigation bar row above the title.
-    /// Earlier releases keep the system bar, which also carries their search
-    /// field.
-    private var usesPageHeader: Bool {
-        guard #available(iOS 26.0, *) else { return false }
-        // Not keyed to the feed's size: the feed is empty for the first
-        // seconds after launch, and switching layouts when it fills made the
-        // title jump.
-        return !sources.sources.isEmpty
-    }
-
-    private var pageHeader: some View {
-        HStack(alignment: .center) {
-            Text("Discover")
-                .font(.largeTitle.bold())
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            Button { showingRepositories = true } label: {
-                Image(systemName: "globe.desk")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 30, height: 30)
-            }
-            .modifier(RoundGlassButton())
-            .tint(.primary)
-            .accessibilityLabel("Repositories")
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-    }
-
     /// Repositories, one tap from the front page, in the navigation bar where
     /// the App Store keeps its account button.
     private var repositoriesButton: some View {
@@ -235,7 +187,6 @@ struct DiscoverTab: View {
             // rather than "more than nothing": a three-row paged rail holding
             // two apps, or a two-row category strip holding one tile, reads as
             // a rendering bug on a small repository.
-            if usesPageHeader { pageHeader }
             LazyVStack(alignment: .leading, spacing: 30) {
                 // One card is a whole section here, unlike the three-row
                 // rails below - so this gates on "any" rather than "enough".
@@ -248,7 +199,7 @@ struct DiscoverTab: View {
                 if feed.social.count >= 3 { socialSection }
                 ForEach(feed.unlocked) { bucket in unlockedSection(bucket) }
             }
-            .padding(.top, usesPageHeader ? 16 : 12)
+            .padding(.top, 12)
             // The tab bar floats over the content, so the last row needs room
             // to clear it rather than sliding underneath.
             .padding(.bottom, 90)
@@ -424,11 +375,6 @@ struct DiscoverTab: View {
     /// What a repository with a dozen apps gets instead of a front page.
     private var smallCatalogueList: some View {
         List {
-            if usesPageHeader {
-                pageHeader
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
-                    .listRowSeparator(.hidden)
-            }
             ForEach(feed.all) { item in
                 ZStack {
                     NavigationLink(destination: AppDetailView(browseApp: item)) { EmptyView() }
@@ -646,35 +592,6 @@ private struct InTabSearch: ViewModifier {
             content
         } else {
             content.systemSearch(text: $text)
-        }
-    }
-}
-
-/// Hides the navigation bar where the page draws its own header.
-private struct HiddenNavigationBar: ViewModifier {
-    let isHidden: Bool
-    func body(content: Content) -> some View {
-        if #available(iOS 16.0, *) {
-            content.toolbar(isHidden ? .hidden : .visible, for: .navigationBar)
-        } else {
-            content
-        }
-    }
-}
-
-/// The App Store's round account button: Liquid Glass on iOS 26, a filled
-/// circle before it.
-private struct RoundGlassButton: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-        } else {
-            content
-                .buttonStyle(.plain)
-                .padding(5)
-                .background(Circle().fill(Color(.secondarySystemFill)))
         }
     }
 }
