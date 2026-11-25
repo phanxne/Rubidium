@@ -155,18 +155,47 @@ final class SourceStore: ObservableObject {
                                 parserGeneration: row.parserGeneration)
         }
 
-        // Disabled repositories are listed above but contribute nothing here,
-        // so switching one off empties it out of Discover, search and every
-        // count without deleting anything.
-        apps = rows.filter { !disabledSourceIDs.contains($0.id) }.flatMap { row -> [BrowseApp] in
-            let name = row.name ?? row.url
-            let stored = (row.apps as? Set<CDStoreApp>) ?? []
-            return stored
-                .map { BrowseApp(app: Self.makeApp($0), sourceID: row.id, sourceName: name, rowID: $0.id) }
-                .sorted { $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending }
-        }
+        // The listings are built off the main thread. Faulting every stored app
+        // of every repository and decoding its JSON took about a second and a
+        // half of a 15,000-listing catalogue on the main thread at launch and
+        // again after every refresh, which is a frozen screen for that long.
+        // `sources` above is cheap and stays synchronous; `apps` and
+        // `revision` follow when the build finishes.
+        loadApps()
+    }
 
-        revision &+= 1
+    /// Bumped by each `loadApps`, so a build that finishes after a newer one
+    /// began is dropped instead of overwriting fresher listings.
+    private var loadGeneration = 0
+
+    private func loadApps() {
+        loadGeneration &+= 1
+        let generation = loadGeneration
+        let disabled = disabledSourceIDs
+        let context = stack.newBackgroundContext()
+
+        Task.detached(priority: .userInitiated) { [weak self] in
+            // Disabled repositories contribute nothing here, so switching one
+            // off empties it out of Discover, search and every count without
+            // deleting anything.
+            let built: [BrowseApp] = await context.perform {
+                let request = CDSource.fetchRequest()
+                request.sortDescriptors = [NSSortDescriptor(key: "sortIndex", ascending: true)]
+                let rows = (try? context.fetch(request)) ?? []
+                return rows.filter { !disabled.contains($0.id) }.flatMap { row -> [BrowseApp] in
+                    let name = row.name ?? row.url
+                    let stored = (row.apps as? Set<CDStoreApp>) ?? []
+                    return stored
+                        .map { BrowseApp(app: Self.makeApp($0), sourceID: row.id, sourceName: name, rowID: $0.id) }
+                        .sorted { $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending }
+                }
+            }
+            await MainActor.run {
+                guard let self, generation == self.loadGeneration else { return }
+                self.apps = built
+                self.revision &+= 1
+            }
+        }
     }
 
     func apps(inSource id: UUID) -> [BrowseApp] {
@@ -610,7 +639,7 @@ final class SourceStore: ObservableObject {
         }
     }
 
-    private static func makeApp(_ row: CDStoreApp) -> AltApp {
+    private nonisolated static func makeApp(_ row: CDStoreApp) -> AltApp {
         var app = AltApp(name: row.name, bundleIdentifier: row.bundleIdentifier)
         app.developerName = row.developerName
         app.subtitle = row.subtitle
@@ -649,7 +678,7 @@ final class SourceStore: ObservableObject {
         return String(data: data, encoding: .utf8)
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, from json: String?) -> T? {
+    private nonisolated static func decode<T: Decodable>(_ type: T.Type, from json: String?) -> T? {
         guard let json, let data = json.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
@@ -658,7 +687,7 @@ final class SourceStore: ObservableObject {
         encode(values)
     }
 
-    private static func decodeStrings(_ json: String?) -> [String] {
+    private nonisolated static func decodeStrings(_ json: String?) -> [String] {
         decode([String].self, from: json) ?? []
     }
 

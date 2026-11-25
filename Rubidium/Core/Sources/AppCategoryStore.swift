@@ -324,8 +324,34 @@ final class AppCategoryStore: ObservableObject {
         resolvedStorage = decoded.filter { $0.value.primaryGenreId != nil && $0.value.trackName != nil }
     }
 
+    /// Encoded and written off the main thread. The dictionary holds thousands
+    /// of entries, encoding it took a second of main-thread time in the
+    /// profile, and it ran every few seconds for as long as lookups streamed
+    /// in - each one a visible stall. The snapshot is a value copy, so nothing
+    /// is shared with the thread that does the work.
     private func saveCache() {
-        guard let data = try? JSONEncoder().encode(resolvedStorage) else { return }
-        try? data.write(to: cacheFile, options: .atomic)
+        saveGeneration &+= 1
+        let generation = saveGeneration
+        let snapshot = resolvedStorage
+        let file = cacheFile
+        Task.detached(priority: .utility) {
+            await CacheWriter.shared.write(snapshot, to: file, generation: generation)
+        }
+    }
+
+    private var saveGeneration = 0
+}
+
+/// Writes the metadata cache one snapshot at a time, newest wins: a write
+/// that was queued behind a newer one is skipped rather than landing after it.
+private actor CacheWriter {
+    static let shared = CacheWriter()
+    private var lastWritten = 0
+
+    func write(_ snapshot: [String: AppStoreMetadata], to url: URL, generation: Int) {
+        guard generation > lastWritten else { return }
+        lastWritten = generation
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        try? data.write(to: url, options: .atomic)
     }
 }
