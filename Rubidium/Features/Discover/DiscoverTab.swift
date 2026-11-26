@@ -218,8 +218,8 @@ struct DiscoverTab: View {
         // in the margin like a chipped corner.
         PagedRail(items: feed.hero,
                   rowsPerColumn: 1,
-                  peek: 8,
-                  columnSpacing: 20,
+                  peek: 0,
+                  columnSpacing: AppStoreMetrics.railGap,
                   rowHeight: FeaturedAppCard.artHeight + 10 + featuredTextHeight) { item in
             FeaturedAppCard(browseApp: item,
                             title: categories.displayName(for: item.app),
@@ -360,10 +360,11 @@ struct DiscoverTab: View {
         // between an app's icon and its Get button instead of crowding them
         // into the same third of the screen.
         PagedRail(items: apps,
-                  peek: 8,
+                  peek: 0,
+                  columnSpacing: AppStoreMetrics.railGap,
                   rowSpacing: 0,
-                  rowHeight: 78,
-                  separatorInset: 76) { item in
+                  rowHeight: AppStoreMetrics.lockupRowPitch,
+                  separatorInset: AppStoreMetrics.lockupIcon + AppStoreMetrics.lockupIconGap) { item in
             RailAppEntry(browseApp: item,
                          title: categories.displayName(for: item.app),
                          detail: categories.category(for: item.app),

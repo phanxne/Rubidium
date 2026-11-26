@@ -38,7 +38,7 @@ struct DiscoverSectionHeader<Destination: View>: View {
                 }
                 if let subtitle {
                     Text(subtitle)
-                        .font(.subheadline)
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -369,17 +369,17 @@ struct RailAppRow: View {
     var iconURL: URL?
 
     var body: some View {
-        HStack(spacing: 12) {
-            RemoteAppIconView(url: iconURL, size: 64)
+        HStack(spacing: AppStoreMetrics.lockupIconGap) {
+            RemoteAppIconView(url: iconURL, size: AppStoreMetrics.lockupIcon)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: AppStoreMetrics.lockupTitleToSubtitle) {
                 Text(title)
                     .font(.body)
                     .foregroundStyle(.primary)
                     .lineLimit(2)
                 if let detail {
                     Text(detail)
-                        .font(.subheadline)
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
