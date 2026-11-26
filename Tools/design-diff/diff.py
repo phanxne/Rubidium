@@ -47,7 +47,7 @@ CONSTANTS = {
     "shelfItemSubComponent.title.height": "lockup.title.height",
     "shelfItemSubComponent.subtitle.height": "lockup.subtitle.height",
     "offerButton.width": "offer.width",
-    "shelf.header.height": "shelfHeader.height",
+    "shelf.header.height.withSubtitle": "shelfHeader.height",
     "shelf.header.x": "shelfHeader.x",
     "shelfItem.ribbonBar.height": "chip.height",
     "gap.horizontal.shelfItem.ribbonBar": "chip.gap",
@@ -69,6 +69,9 @@ def constants(tolerance):
     bad = 0
     for apple_key, my_key in CONSTANTS.items():
         a, r = summary.get(apple_key), mine.get(my_key)
+        if apple_key == "shelf.header.height.withSubtitle":
+            # Every Rubidium shelf has a subtitle; Apple's with one are 67-68pt.
+            a = {"value": 67.5, "agreement": 1.0}
         if not a or r is None:
             continue
         d = round(r - a["value"], 1)

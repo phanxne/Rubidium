@@ -28,4 +28,20 @@ enum AppStoreMetrics {
 
     /// Title line to subtitle line inside a lockup row.
     static let lockupTitleToSubtitle: CGFloat = 3
+
+    /// Last row of one shelf to the top of the next shelf's header.
+    static let shelfGap: CGFloat = 31
+
+    /// Space above and below a shelf header's text. Chosen so the title's ink
+    /// starts 14pt down and the first icon is 34.5pt below it, as in the App
+    /// Store, once the 8pt a row keeps above its icon is counted.
+    static let shelfHeaderTop: CGFloat = 10
+    static let shelfHeaderBottom: CGFloat = 5
+
+    /// The chip row to the first card under it.
+    static let chipsToContent: CGFloat = 12
+
+    /// A row is centred in its 78pt cell, so its 62pt icon has this above and
+    /// below it. The App Store's rows have none, so it comes off the gaps.
+    static let lockupRowInset: CGFloat = (lockupRowPitch - lockupIcon) / 2
 }

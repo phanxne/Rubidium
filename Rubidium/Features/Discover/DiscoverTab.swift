@@ -187,10 +187,13 @@ struct DiscoverTab: View {
             // rather than "more than nothing": a three-row paged rail holding
             // two apps, or a two-row category strip holding one tile, reads as
             // a rendering bug on a small repository.
-            LazyVStack(alignment: .leading, spacing: 30) {
+            LazyVStack(alignment: .leading, spacing: AppStoreMetrics.shelfGap - AppStoreMetrics.lockupRowInset) {
                 // One card is a whole section here, unlike the three-row
                 // rails below - so this gates on "any" rather than "enough".
-                if !preferences.chipCategories(feed.categories, name: \.name, count: { $0.apps.count }).isEmpty { categoryChips }
+                if !preferences.chipCategories(feed.categories, name: \.name, count: { $0.apps.count }).isEmpty {
+                    // 12 under the chips against 31 between shelves, as the App Store has it.
+                    categoryChips.padding(.bottom, AppStoreMetrics.chipsToContent - (AppStoreMetrics.shelfGap - AppStoreMetrics.lockupRowInset))
+                }
                 if !feed.hero.isEmpty { featuredSection }
                 if feed.essentials.count >= 3 { essentialsSection }
                 if feed.recent.count >= 3 { recentSection }
@@ -258,7 +261,7 @@ struct DiscoverTab: View {
 
 
     private var essentialsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             DiscoverSectionHeader(title: "App Essentials", subtitle: "The apps nearly everyone has") {
                 CategoryAppsView(title: "App Essentials", apps: feed.essentials)
             }
@@ -267,7 +270,7 @@ struct DiscoverTab: View {
     }
 
     private var recentSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             DiscoverSectionHeader(title: "Recently Updated", subtitle: "Fresh builds from your sources") {
                 CategoryAppsView(title: "Recently Updated",
                                  apps: Array(feed.all.prefix(200)))
@@ -278,7 +281,7 @@ struct DiscoverTab: View {
 
     private var popularSection: some View {
         let ranked = feed.popular
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 0) {
             DiscoverSectionHeader(title: "Popular Apps", subtitle: "Charting on the App Store right now") {
                 CategoryAppsView(title: "Popular Apps", apps: ranked.map(\.app))
             }
@@ -287,7 +290,7 @@ struct DiscoverTab: View {
     }
 
     private var healthSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             DiscoverSectionHeader(title: "Essential Health & Fitness Apps", subtitle: "Move more, sleep better") {
                 CategoryAppsView(title: "Health & Fitness", apps: feed.healthFitness)
             }
@@ -296,7 +299,7 @@ struct DiscoverTab: View {
     }
 
     private var socialSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             DiscoverSectionHeader(title: "Essential Social Apps", subtitle: "Stay in touch") {
                 CategoryAppsView(title: "Social", apps: feed.social)
             }
@@ -305,7 +308,7 @@ struct DiscoverTab: View {
     }
 
     private func unlockedSection(_ bucket: UnlockBucket) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             DiscoverSectionHeader(title: bucket.unlock.title, subtitle: bucket.unlock.subtitle) {
                 CategoryAppsView(title: bucket.unlock.title, apps: bucket.apps)
             }

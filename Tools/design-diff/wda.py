@@ -7,7 +7,7 @@ _session = None
 
 def call(method, path, body=None, timeout=60):
     last = None
-    for _ in range(4):
+    for _ in range(6):
         try:
             req = urllib.request.Request(
                 BASE + path, method=method,
@@ -17,7 +17,7 @@ def call(method, path, body=None, timeout=60):
                 return json.loads(r.read())
         except (OSError, urllib.error.URLError) as e:
             last = e
-            time.sleep(1.5)
+            time.sleep(4)
     raise last
 
 

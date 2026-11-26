@@ -43,11 +43,16 @@ struct DiscoverSectionHeader<Destination: View>: View {
                         .lineLimit(1)
                 }
             }
+            // Inside the link, so the tap target is the whole header. 50pt for a
+            // title alone and 67 with a subtitle, as the App Store's own: the
+            // title sits 13pt down and the rows start straight after.
+            .padding(.top, AppStoreMetrics.shelfHeaderTop)
+            .padding(.bottom, AppStoreMetrics.shelfHeaderBottom)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, AppStoreMetrics.margin)
     }
 }
 
