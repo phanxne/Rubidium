@@ -44,4 +44,10 @@ enum AppStoreMetrics {
     /// A row is centred in its 78pt cell, so its 62pt icon has this above and
     /// below it. The App Store's rows have none, so it comes off the gaps.
     static let lockupRowInset: CGFloat = (lockupRowPitch - lockupIcon) / 2
+
+    /// The editorial card: 329 tall, of which the bottom 66 is the lockup bar.
+    static let cardHeight: CGFloat = 329
+    static let cardBarHeight: CGFloat = 66
+    static let cardRadius: CGFloat = 20
+    static let cardInset: CGFloat = 16
 }

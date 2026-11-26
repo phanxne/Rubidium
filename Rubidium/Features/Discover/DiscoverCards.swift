@@ -222,7 +222,12 @@ struct FeaturedAppCard: View {
     var iconURL: URL?
     var onOpen: () -> Void
 
-    static let artHeight: CGFloat = 200
+    /// 374 x 329, the App Store's editorial card: art over a 66pt lockup bar.
+    static let cardHeight: CGFloat = AppStoreMetrics.cardHeight
+    static let barHeight: CGFloat = AppStoreMetrics.cardBarHeight
+    static let artHeight: CGFloat = cardHeight - barHeight
+    static let cornerRadius: CGFloat = AppStoreMetrics.cardRadius
+    static let heroIcon: CGFloat = 132
 
     private var app: AltApp { browseApp.app }
 
@@ -247,41 +252,28 @@ struct FeaturedAppCard: View {
                                                        saturation: 0.62, brightness: 0.78))
     }
 
-    /// Apple Music and TV's shelf item: the card is artwork and nothing else,
-    /// and the words sit under it on the page in the system's own text
-    /// colours. The art is the icon, crisp, over a blurred full-bleed copy of
-    /// itself on its own colour.
+    /// The App Store's editorial card: art above, a lockup bar below, both in
+    /// one rounded shape. The art is built from the icon alone - its own
+    /// colours as a mesh, a blown-up blurred copy drifting slowly behind a crisp
+    /// large one - so it needs no artwork the listing does not have.
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 0) {
             art
-                .frame(maxWidth: .infinity)
                 .frame(height: Self.artHeight)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .onTapGesture(perform: onOpen)
-
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(detailLine)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                .overlay(alignment: .topLeading) { headline }
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
 
-                Spacer(minLength: 8)
-                AppGetButton(browseApp: browseApp)
-            }
+            bar
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.cardHeight)
+        .background(tint.mixed(withBlack: 0.55))
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.1), lineWidth: 0.5)
+        )
         .modifier(IconTint(iconURL: iconURL,
                            fallbackKey: app.bundleIdentifier,
                            tint: $tint))
@@ -289,44 +281,102 @@ struct FeaturedAppCard: View {
             let colors = await IconPalette.shared.meshColors(for: iconURL)
             withAnimation(.easeInOut(duration: 0.25)) { meshColors = colors }
         }
+        .onAppear { drifting = !reduceMotion }
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drifting = false
+
+    /// What is new about the listing, then what it says about itself.
+    private var headline: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(eyebrow.uppercased())
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.75))
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
+        .padding(AppStoreMetrics.cardInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .allowsHitTesting(false)
+    }
+
+    /// Name, category and rating, and Get, on the card's own darker colour.
+    private var bar: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(detailLine)
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpen)
+
+            Spacer(minLength: 8)
+            // White on the card's own colour, as the App Store's editorial
+            // cards do - the app's accent on its own tinted card read as a
+            // disabled grey pill.
+            AppGetButton(browseApp: browseApp,
+                         solidFill: .white.opacity(0.22),
+                         solidForeground: .white)
+        }
+        .padding(.horizontal, AppStoreMetrics.cardInset)
+        .frame(height: Self.barHeight)
+        .background(Color.black.opacity(0.4))
     }
 
     /// The category, and the rating where the App Store has one.
     private var detailLine: String {
         guard let rating else { return category }
-        return "\(category) · ★ \(String(format: "%.1f", rating))"
+        return "\(category) \u{00B7} \u{2605} \(String(format: "%.1f", rating))"
     }
 
     private var art: some View {
         ZStack {
             LinearGradient(colors: [tint, tint.mixed(withBlack: 0.35)],
                            startPoint: .top, endPoint: .bottom)
+            if iconURL != nil {
+                // The glow: the icon blown up past the card and blurred into a
+                // wash, moving a few points either way so the card is never
+                // quite still.
+                RemoteImage(url: iconURL, contentMode: .fill) { Color.clear }
+                    .scaleEffect(drifting ? 3.1 : 2.6)
+                    .offset(x: drifting ? 24 : -24, y: drifting ? -10 : 14)
+                    .blur(radius: 60)
+                    .saturation(1.5)
+                    .opacity(0.7)
+                    .animation(reduceMotion ? nil
+                               : .easeInOut(duration: 9).repeatForever(autoreverses: true),
+                               value: drifting)
+            }
             if #available(iOS 18.0, *), let meshColors, meshColors.count == 9 {
-                // A soft mesh of the icon's own colours: each ninth of the
-                // icon tints the matching ninth of the card, the centre point
-                // nudged off-centre so the blend never looks gridded.
                 MeshGradient(width: 3, height: 3,
                              points: [[0, 0], [0.5, 0], [1, 0],
                                       [0, 0.5], [0.58, 0.44], [1, 0.5],
                                       [0, 1], [0.5, 1], [1, 1]],
                              colors: meshColors,
                              smoothsColors: true)
-                    .overlay(LinearGradient(colors: [.clear, .black.opacity(0.18)],
-                                            startPoint: .top, endPoint: .bottom))
-            } else if iconURL != nil {
-                Color.clear
-                    .overlay {
-                        RemoteImage(url: iconURL, contentMode: .fill) { Color.clear }
-                            .scaleEffect(1.8)
-                            .blur(radius: 50)
-                            .saturation(1.4)
-                            .opacity(0.6)
-                    }
-                    .clipped()
+                    .opacity(0.55)
             }
-            RemoteAppIconView(url: iconURL, size: 104)
-                .shadow(color: .black.opacity(0.3), radius: 18, y: 10)
+            // A scrim for the white text, strongest where the text is.
+            LinearGradient(colors: [.black.opacity(0.35), .clear, .black.opacity(0.25)],
+                           startPoint: .top, endPoint: .bottom)
+            RemoteAppIconView(url: iconURL, size: Self.heroIcon)
+                .shadow(color: .black.opacity(0.35), radius: 22, y: 12)
+                .offset(y: 26)
         }
+        .clipped()
     }
 }
 

@@ -251,7 +251,7 @@ struct DiscoverTab: View {
                   rowsPerColumn: 1,
                   peek: 0,
                   columnSpacing: AppStoreMetrics.railGap,
-                  rowHeight: FeaturedAppCard.artHeight + 10 + featuredTextHeight) { item in
+                  rowHeight: FeaturedAppCard.cardHeight) { item in
             FeaturedAppCard(browseApp: item,
                             title: categories.displayName(for: item.app),
                             category: categories.category(for: item.app),
@@ -263,10 +263,6 @@ struct DiscoverTab: View {
                             onOpen: { pushedApp = item })
         }
     }
-
-    /// The two text lines under the featured art, scaled with Dynamic Type so
-    /// the rail, which clips to its height, never cuts them off.
-    @ScaledMetric(relativeTo: .headline) private var featuredTextHeight: CGFloat = 46
 
     /// The App Store's eyebrow is editorial; the closest honest equivalent
     /// here is what is new about the listing.
