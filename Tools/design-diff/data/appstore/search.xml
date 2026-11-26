@@ -1,0 +1,362 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<XCUIElementTypeApplication type="XCUIElementTypeApplication" name="App Store" label="App Store" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="" processId="19428" bundleId="com.apple.AppStore">
+  <XCUIElementTypeWindow type="XCUIElementTypeWindow" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="0" y="0" width="414" height="896" index="0" traits=""/>
+    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="1" traits="">
+      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+        <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+          <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+                <XCUIElementTypeNavigationBar type="XCUIElementTypeNavigationBar" name="Search" enabled="true" visible="true" accessible="false" x="0" y="48" width="414" height="108" index="0" traits="">
+                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Search" name="Search" label="Search" enabled="true" visible="true" accessible="true" x="20" y="49" width="112" height="42" index="0" traits="StaticText"/>
+                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.accountButton" label="My Account, 8 updates available" enabled="true" visible="true" accessible="true" x="350" y="48" width="44" height="44" index="1" traits="Button">
+                    <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="8" name="8" label="8" enabled="true" visible="true" accessible="false" x="385" y="44" width="10" height="16" index="0" traits="StaticText"/>
+                  </XCUIElementTypeButton>
+                  <XCUIElementTypeSearchField type="XCUIElementTypeSearchField" value="Games, Apps, Stories and More" name="AppStore.searchField" label="Games, Apps, Stories and More" enabled="true" visible="true" accessible="true" x="20" y="102" width="374" height="44" index="2" placeholderValue="Games, Apps, Stories and More" traits="SearchField">
+                    <XCUIElementTypeImage type="XCUIElementTypeImage" name="magnifyingglass" label="Search" enabled="true" visible="false" accessible="false" x="32" y="113" width="21" height="21" index="0" traits="Image"/>
+                  </XCUIElementTypeSearchField>
+                </XCUIElementTypeNavigationBar>
+                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="1" traits="">
+                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+                    <XCUIElementTypeOther type="XCUIElementTypeOther" name="AppStore.search" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+                      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+                        <XCUIElementTypeCollectionView type="XCUIElementTypeCollectionView" name="AppStore.searchLanding" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+                          <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="0" y="0" width="414" height="122" index="0" traits=""/>
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="783" width="414" height="113" index="1" traits=""/>
+                          </XCUIElementTypeOther>
+                          <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="1" traits="">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="783" width="414" height="113" index="0" traits=""/>
+                          </XCUIElementTypeOther>
+                          <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.shelf.header[parentId=8E450A42-03DA-42E5-9FEA-E183E1DBECFC,hasAction=true]" label="⁦⁨Suggested⁩ ⁩" enabled="true" visible="true" accessible="true" x="20" y="156" width="374" height="43" index="2" traits="Header, Button">
+                            <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.shelf.accessoryButton[parentId=8E450A42-03DA-42E5-9FEA-E183E1DBECFC]" enabled="true" visible="false" accessible="false" x="0" y="0" width="0" height="0" index="0" traits="Button"/>
+                          </XCUIElementTypeButton>
+                          <XCUIElementTypeScrollView type="XCUIElementTypeScrollView" enabled="true" visible="true" accessible="false" x="20" y="199" width="374" height="218" index="3" traits="">
+                            <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.smallLockup[id=431946152,parentId=8E450A42-03DA-42E5-9FEA-E183E1DBECFC,cellType=SmallLockupCollectionViewCell,index=0,shelfIndex=0]" label="Roblox, Play Millions of Games" enabled="true" visible="true" accessible="true" x="20" y="199" width="374" height="62" index="0" traits="StaticText, Button">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="199" width="374" height="62" index="0" traits="">
+                                <XCUIElementTypeButton type="XCUIElementTypeButton" name="Roblox, Play Millions of Games" label="Roblox, Play Millions of Games" enabled="true" visible="true" accessible="false" x="20" y="199" width="374" height="62" index="0" traits="Button">
+                                  <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="true" accessible="false" x="20" y="199" width="62" height="62" index="0" traits="Image"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.ordinalLabel" enabled="true" visible="false" accessible="false" x="20" y="199" width="0" height="0" index="1" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Roblox" name="AppStore.shelfItemSubComponent.title" label="Roblox" enabled="true" visible="true" accessible="false" x="92" y="210" width="52" height="21" index="2" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Play Millions of Games" name="AppStore.shelfItemSubComponent.subtitle" label="Play Millions of Games" enabled="true" visible="true" accessible="false" x="92" y="233" width="137" height="17" index="3" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="20" y="199" width="0" height="0" index="4" traits="StaticText"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=redownload]" label="Redownload" enabled="true" visible="true" accessible="false" x="320" y="199" width="74" height="62" index="5" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=redownload]" label="Redownload" enabled="true" visible="true" accessible="false" x="320" y="199" width="74" height="62" index="6" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="20" y="199" width="0" height="0" index="7" traits="StaticText"/>
+                                </XCUIElementTypeButton>
+                              </XCUIElementTypeOther>
+                            </XCUIElementTypeCell>
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="268" width="374" height="1" index="1" traits="">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="92" y="268" width="302" height="1" index="0" traits=""/>
+                            </XCUIElementTypeOther>
+                            <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.smallLockup[id=1579424683,parentId=8E450A42-03DA-42E5-9FEA-E183E1DBECFC,cellType=SmallLockupCollectionViewCell,index=1,shelfIndex=0]" label="Oxide: Survival Island Online, Open World: Last Mobile Co Op" enabled="true" visible="true" accessible="true" x="20" y="277" width="374" height="62" index="2" traits="StaticText, Button">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="277" width="374" height="62" index="0" traits="">
+                                <XCUIElementTypeButton type="XCUIElementTypeButton" name="Oxide: Survival Island Online, Open World: Last Mobile Co Op" label="Oxide: Survival Island Online, Open World: Last Mobile Co Op" enabled="true" visible="true" accessible="false" x="20" y="277" width="374" height="62" index="0" traits="Button">
+                                  <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="true" accessible="false" x="20" y="277" width="62" height="62" index="0" traits="Image"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.ordinalLabel" enabled="true" visible="false" accessible="false" x="20" y="277" width="0" height="0" index="1" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Oxide: Survival Island Online" name="AppStore.shelfItemSubComponent.title" label="Oxide: Survival Island Online" enabled="true" visible="true" accessible="false" x="92" y="288" width="216" height="21" index="2" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Open World: Last Mobile Co Op" name="AppStore.shelfItemSubComponent.subtitle" label="Open World: Last Mobile Co Op" enabled="true" visible="true" accessible="false" x="92" y="311" width="191" height="17" index="3" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="20" y="277" width="0" height="0" index="4" traits="StaticText"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="true" accessible="false" x="320" y="277" width="74" height="62" index="5" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="true" accessible="false" x="320" y="277" width="74" height="62" index="6" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="20" y="277" width="0" height="0" index="7" traits="StaticText"/>
+                                </XCUIElementTypeButton>
+                              </XCUIElementTypeOther>
+                            </XCUIElementTypeCell>
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="346" width="374" height="1" index="3" traits="">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="92" y="346" width="302" height="1" index="0" traits=""/>
+                            </XCUIElementTypeOther>
+                            <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.smallLockup[id=1336527043,parentId=8E450A42-03DA-42E5-9FEA-E183E1DBECFC,cellType=SmallLockupCollectionViewCell,index=2,shelfIndex=0]" label="Knife Hit, The ultimate knife challenge!" enabled="true" visible="true" accessible="true" x="20" y="355" width="374" height="62" index="4" traits="StaticText, Button">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="355" width="374" height="62" index="0" traits="">
+                                <XCUIElementTypeButton type="XCUIElementTypeButton" name="Knife Hit, The ultimate knife challenge!" label="Knife Hit, The ultimate knife challenge!" enabled="true" visible="true" accessible="false" x="20" y="355" width="374" height="62" index="0" traits="Button">
+                                  <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="true" accessible="false" x="20" y="355" width="62" height="62" index="0" traits="Image"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.ordinalLabel" enabled="true" visible="false" accessible="false" x="20" y="355" width="0" height="0" index="1" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Knife Hit" name="AppStore.shelfItemSubComponent.title" label="Knife Hit" enabled="true" visible="true" accessible="false" x="92" y="366" width="65" height="21" index="2" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="The ultimate knife challenge!" name="AppStore.shelfItemSubComponent.subtitle" label="The ultimate knife challenge!" enabled="true" visible="true" accessible="false" x="92" y="389" width="175" height="17" index="3" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="20" y="355" width="0" height="0" index="4" traits="StaticText"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="true" accessible="false" x="320" y="355" width="74" height="62" index="5" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="true" accessible="false" x="320" y="355" width="74" height="62" index="6" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="20" y="355" width="0" height="0" index="7" traits="StaticText"/>
+                                </XCUIElementTypeButton>
+                              </XCUIElementTypeOther>
+                            </XCUIElementTypeCell>
+                            <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.smallLockup[id=512939461,parentId=8E450A42-03DA-42E5-9FEA-E183E1DBECFC,cellType=SmallLockupCollectionViewCell,index=3,shelfIndex=0]" label="Subway Surfers, Join the endless running fun!" enabled="true" visible="true" accessible="true" x="404" y="199" width="374" height="62" index="5" traits="StaticText, Button">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="404" y="199" width="374" height="62" index="0" traits="">
+                                <XCUIElementTypeButton type="XCUIElementTypeButton" name="Subway Surfers, Join the endless running fun!" label="Subway Surfers, Join the endless running fun!" enabled="true" visible="true" accessible="false" x="404" y="199" width="374" height="62" index="0" traits="Button">
+                                  <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="true" accessible="false" x="404" y="199" width="62" height="62" index="0" traits="Image"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.ordinalLabel" enabled="true" visible="false" accessible="false" x="404" y="199" width="0" height="0" index="1" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Subway Surfers" name="AppStore.shelfItemSubComponent.title" label="Subway Surfers" enabled="true" visible="false" accessible="false" x="476" y="210" width="120" height="21" index="2" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Join the endless running fun!" name="AppStore.shelfItemSubComponent.subtitle" label="Join the endless running fun!" enabled="true" visible="false" accessible="false" x="476" y="233" width="176" height="17" index="3" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="404" y="199" width="0" height="0" index="4" traits="StaticText"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="false" accessible="false" x="704" y="199" width="74" height="62" index="5" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="false" accessible="false" x="704" y="199" width="74" height="62" index="6" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="404" y="199" width="0" height="0" index="7" traits="StaticText"/>
+                                </XCUIElementTypeButton>
+                              </XCUIElementTypeOther>
+                            </XCUIElementTypeCell>
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="404" y="268" width="374" height="1" index="6" traits="">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="476" y="268" width="302" height="1" index="0" traits=""/>
+                            </XCUIElementTypeOther>
+                            <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.smallLockup[id=529479190,parentId=8E450A42-03DA-42E5-9FEA-E183E1DBECFC,cellType=SmallLockupCollectionViewCell,index=4,shelfIndex=0]" label="Clash of Clans, Base Building PvP War Strategy" enabled="true" visible="true" accessible="true" x="404" y="277" width="374" height="62" index="7" traits="StaticText, Button">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="404" y="277" width="374" height="62" index="0" traits="">
+                                <XCUIElementTypeButton type="XCUIElementTypeButton" name="Clash of Clans, Base Building PvP War Strategy" label="Clash of Clans, Base Building PvP War Strategy" enabled="true" visible="true" accessible="false" x="404" y="277" width="374" height="62" index="0" traits="Button">
+                                  <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="true" accessible="false" x="404" y="277" width="62" height="62" index="0" traits="Image"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.ordinalLabel" enabled="true" visible="false" accessible="false" x="404" y="277" width="0" height="0" index="1" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Clash of Clans" name="AppStore.shelfItemSubComponent.title" label="Clash of Clans" enabled="true" visible="false" accessible="false" x="476" y="288" width="110" height="21" index="2" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Base Building PvP War Strategy" name="AppStore.shelfItemSubComponent.subtitle" label="Base Building PvP War Strategy" enabled="true" visible="false" accessible="false" x="476" y="311" width="192" height="17" index="3" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="404" y="277" width="0" height="0" index="4" traits="StaticText"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="false" accessible="false" x="704" y="277" width="74" height="62" index="5" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="false" accessible="false" x="704" y="277" width="74" height="62" index="6" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="404" y="277" width="0" height="0" index="7" traits="StaticText"/>
+                                </XCUIElementTypeButton>
+                              </XCUIElementTypeOther>
+                            </XCUIElementTypeCell>
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="404" y="346" width="374" height="1" index="8" traits="">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="476" y="346" width="302" height="1" index="0" traits=""/>
+                            </XCUIElementTypeOther>
+                            <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.smallLockup[id=1635318586,parentId=8E450A42-03DA-42E5-9FEA-E183E1DBECFC,cellType=SmallLockupCollectionViewCell,index=5,shelfIndex=0]" label="Avatar World ®, Be Whoever You Want!" enabled="true" visible="true" accessible="true" x="404" y="355" width="374" height="62" index="9" traits="StaticText, Button">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="404" y="355" width="374" height="62" index="0" traits="">
+                                <XCUIElementTypeButton type="XCUIElementTypeButton" name="Avatar World ®, Be Whoever You Want!" label="Avatar World ®, Be Whoever You Want!" enabled="true" visible="true" accessible="false" x="404" y="355" width="374" height="62" index="0" traits="Button">
+                                  <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="true" accessible="false" x="404" y="355" width="62" height="62" index="0" traits="Image"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.ordinalLabel" enabled="true" visible="false" accessible="false" x="404" y="355" width="0" height="0" index="1" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Avatar World ®" name="AppStore.shelfItemSubComponent.title" label="Avatar World ®" enabled="true" visible="false" accessible="false" x="476" y="366" width="113" height="21" index="2" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Be Whoever You Want!" name="AppStore.shelfItemSubComponent.subtitle" label="Be Whoever You Want!" enabled="true" visible="false" accessible="false" x="476" y="389" width="138" height="17" index="3" traits="StaticText"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="404" y="355" width="0" height="0" index="4" traits="StaticText"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="false" accessible="false" x="704" y="355" width="74" height="62" index="5" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.offerButton[state=get]" label="Get, In-App Purchases" enabled="true" visible="false" accessible="false" x="704" y="355" width="74" height="62" index="6" traits="Button, UpdatesFrequently"/>
+                                  <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" name="AppStore.shelfItemSubComponent.offerLabel" enabled="true" visible="false" accessible="false" x="404" y="355" width="0" height="0" index="7" traits="StaticText"/>
+                                </XCUIElementTypeButton>
+                              </XCUIElementTypeOther>
+                            </XCUIElementTypeCell>
+                          </XCUIElementTypeScrollView>
+                          <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.shelf.header[parentId=R8803-11:11,hasAction=true]" label="⁦⁨Browse⁩ ⁩" enabled="true" visible="true" accessible="true" x="20" y="449" width="374" height="43" index="4" traits="Header, Button">
+                            <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.shelf.accessoryButton[parentId=R8803-11:11]" enabled="true" visible="false" accessible="false" x="0" y="0" width="0" height="0" index="0" traits="Button"/>
+                          </XCUIElementTypeButton>
+                          <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.searchChartsAndCategories[id=FCD1B5EC-4B36-441D-AF46-CC99E85A1F6A,parentId=R8803-11:11,cellType=ChartOrCategoryBrickCollectionViewCell,index=0,shelfIndex=1,itemType=CategoryChart]" label="Top Downloaded Apps" enabled="true" visible="true" accessible="true" x="20" y="492" width="182" height="103" index="5" traits="Button">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="492" width="182" height="103" index="0" traits="">
+                              <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="false" accessible="false" x="20" y="492" width="182" height="103" index="0" traits="Image"/>
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="492" width="182" height="103" index="1" traits="">
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="492" width="182" height="103" index="0" traits=""/>
+                              </XCUIElementTypeOther>
+                              <XCUIElementTypeTextView type="XCUIElementTypeTextView" value="Top Downloaded Apps" enabled="false" visible="true" accessible="false" x="32" y="545" width="135" height="42" index="2" traits="NotEnabled, StaticText">
+                                <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Top Downloaded Apps" name="Top Downloaded Apps" label="Top Downloaded Apps" enabled="true" visible="true" accessible="false" x="32" y="545" width="137" height="42" index="0" traits="StaticText"/>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 1 page" label="Vertical scroll bar, 1 page" enabled="true" visible="false" accessible="false" x="133" y="545" width="30" height="42" index="1" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="160" y="506" width="3" height="37" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="false" accessible="false" x="32" y="563" width="135" height="21" index="2" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="-10" y="580" width="36" height="4" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                              </XCUIElementTypeTextView>
+                            </XCUIElementTypeOther>
+                          </XCUIElementTypeCell>
+                          <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.searchChartsAndCategories[id=CABF0F80-9EB7-4381-B825-2D39E9800B22,parentId=R8803-11:11,cellType=ChartOrCategoryBrickCollectionViewCell,index=1,shelfIndex=1,itemType=CategoryChart]" label="Top Downloaded Games" enabled="true" visible="true" accessible="true" x="212" y="492" width="182" height="103" index="6" traits="Button">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="212" y="492" width="182" height="103" index="0" traits="">
+                              <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="false" accessible="false" x="212" y="492" width="182" height="103" index="0" traits="Image"/>
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="212" y="492" width="182" height="103" index="1" traits="">
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="212" y="492" width="182" height="103" index="0" traits=""/>
+                              </XCUIElementTypeOther>
+                              <XCUIElementTypeTextView type="XCUIElementTypeTextView" value="Top Downloaded Games" enabled="false" visible="true" accessible="false" x="224" y="545" width="135" height="42" index="2" traits="NotEnabled, StaticText">
+                                <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Top Downloaded Games" name="Top Downloaded Games" label="Top Downloaded Games" enabled="true" visible="true" accessible="false" x="224" y="545" width="137" height="42" index="0" traits="StaticText"/>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 1 page" label="Vertical scroll bar, 1 page" enabled="true" visible="false" accessible="false" x="325" y="545" width="30" height="42" index="1" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="352" y="506" width="3" height="37" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="false" accessible="false" x="224" y="563" width="135" height="21" index="2" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="182" y="580" width="36" height="4" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                              </XCUIElementTypeTextView>
+                            </XCUIElementTypeOther>
+                          </XCUIElementTypeCell>
+                          <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.searchChartsAndCategories[id=CCBF9A77-4B9E-45E6-9E52-9BDEAEB185D5,parentId=R8803-11:11,cellType=ChartOrCategoryBrickCollectionViewCell,index=2,shelfIndex=1,itemType=CategoryChart]" label="Top-Selling Apps" enabled="true" visible="true" accessible="true" x="20" y="604" width="182" height="103" index="7" traits="Button">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="604" width="182" height="103" index="0" traits="">
+                              <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="false" accessible="false" x="20" y="604" width="182" height="103" index="0" traits="Image"/>
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="604" width="182" height="103" index="1" traits="">
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="604" width="182" height="103" index="0" traits=""/>
+                              </XCUIElementTypeOther>
+                              <XCUIElementTypeTextView type="XCUIElementTypeTextView" value="Top-Selling Apps" enabled="false" visible="true" accessible="false" x="32" y="658" width="135" height="41" index="2" traits="NotEnabled, StaticText">
+                                <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Top-Selling Apps" name="Top-Selling Apps" label="Top-Selling Apps" enabled="true" visible="true" accessible="false" x="32" y="658" width="95" height="41" index="0" traits="StaticText"/>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 1 page" label="Vertical scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="133" y="658" width="30" height="41" index="1" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="160" y="619" width="3" height="36" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="32" y="675" width="135" height="21" index="2" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="-10" y="693" width="36" height="3" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                              </XCUIElementTypeTextView>
+                            </XCUIElementTypeOther>
+                          </XCUIElementTypeCell>
+                          <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.searchChartsAndCategories[id=361798C9-CB19-4925-A5DF-09366B920C24,parentId=R8803-11:11,cellType=ChartOrCategoryBrickCollectionViewCell,index=3,shelfIndex=1,itemType=CategoryChart]" label="Top-Selling Games" enabled="true" visible="true" accessible="true" x="212" y="604" width="182" height="103" index="8" traits="Button">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="212" y="604" width="182" height="103" index="0" traits="">
+                              <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="false" accessible="false" x="212" y="604" width="182" height="103" index="0" traits="Image"/>
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="212" y="604" width="182" height="103" index="1" traits="">
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="212" y="604" width="182" height="103" index="0" traits=""/>
+                              </XCUIElementTypeOther>
+                              <XCUIElementTypeTextView type="XCUIElementTypeTextView" value="Top-Selling Games" enabled="false" visible="true" accessible="false" x="224" y="658" width="135" height="41" index="2" traits="NotEnabled, StaticText">
+                                <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Top-Selling Games" name="Top-Selling Games" label="Top-Selling Games" enabled="true" visible="true" accessible="false" x="224" y="658" width="95" height="41" index="0" traits="StaticText"/>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 1 page" label="Vertical scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="325" y="658" width="30" height="41" index="1" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="352" y="619" width="3" height="36" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="224" y="675" width="135" height="21" index="2" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="182" y="693" width="36" height="3" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                              </XCUIElementTypeTextView>
+                            </XCUIElementTypeOther>
+                          </XCUIElementTypeCell>
+                          <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.searchChartsAndCategories[id=AF7C6FD6-491D-409E-9EC9-027386681E5C,parentId=R8803-11:11,cellType=ChartOrCategoryBrickCollectionViewCell,index=4,shelfIndex=1,itemType=Category]" label="Productivity" enabled="true" visible="true" accessible="true" x="20" y="717" width="182" height="103" index="9" traits="Button">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="717" width="182" height="103" index="0" traits="">
+                              <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="false" accessible="false" x="20" y="717" width="182" height="103" index="0" traits="Image"/>
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="717" width="182" height="103" index="1" traits="">
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="20" y="717" width="182" height="103" index="0" traits=""/>
+                              </XCUIElementTypeOther>
+                              <XCUIElementTypeTextView type="XCUIElementTypeTextView" value="Productivity" enabled="false" visible="true" accessible="false" x="32" y="791" width="97" height="21" index="2" traits="NotEnabled, StaticText">
+                                <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Productivity" name="Productivity" label="Productivity" enabled="true" visible="true" accessible="false" x="32" y="791" width="97" height="21" index="0" traits="StaticText"/>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 2 pages" label="Vertical scroll bar, 2 pages" enabled="true" visible="false" accessible="false" x="96" y="791" width="30" height="21" index="1" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="123" y="752" width="3" height="36" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="false" accessible="false" x="32" y="798" width="97" height="11" index="2" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="-10" y="805" width="36" height="4" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                              </XCUIElementTypeTextView>
+                            </XCUIElementTypeOther>
+                          </XCUIElementTypeCell>
+                          <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.searchChartsAndCategories[id=43EE5C13-B415-42B1-8CDD-8F6546E6312B,parentId=R8803-11:11,cellType=ChartOrCategoryBrickCollectionViewCell,index=5,shelfIndex=1,itemType=Category]" label="Utilities" enabled="true" visible="true" accessible="true" x="212" y="717" width="182" height="103" index="10" traits="Button">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="212" y="717" width="182" height="103" index="0" traits="">
+                              <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="false" accessible="false" x="212" y="717" width="182" height="103" index="0" traits="Image"/>
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="212" y="717" width="182" height="103" index="1" traits="">
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="212" y="717" width="182" height="103" index="0" traits=""/>
+                              </XCUIElementTypeOther>
+                              <XCUIElementTypeTextView type="XCUIElementTypeTextView" value="Utilities" enabled="false" visible="true" accessible="false" x="224" y="791" width="61" height="21" index="2" traits="NotEnabled, StaticText">
+                                <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Utilities" name="Utilities" label="Utilities" enabled="true" visible="true" accessible="false" x="224" y="791" width="61" height="21" index="0" traits="StaticText"/>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 2 pages" label="Vertical scroll bar, 2 pages" enabled="true" visible="false" accessible="false" x="251" y="791" width="31" height="21" index="1" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="278" y="752" width="4" height="36" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="false" accessible="false" x="224" y="798" width="61" height="11" index="2" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="182" y="805" width="36" height="4" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                              </XCUIElementTypeTextView>
+                            </XCUIElementTypeOther>
+                          </XCUIElementTypeCell>
+                          <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.searchChartsAndCategories[id=A3244E2D-AD44-4B8C-B955-7B28BF5E0518,parentId=R8803-11:11,cellType=ChartOrCategoryBrickCollectionViewCell,index=6,shelfIndex=1,itemType=Category]" label="Social Networking" enabled="true" visible="false" accessible="true" x="20" y="829" width="182" height="103" index="11" traits="Button">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="20" y="829" width="182" height="103" index="0" traits="">
+                              <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="false" accessible="false" x="20" y="829" width="182" height="103" index="0" traits="Image"/>
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="20" y="829" width="182" height="103" index="1" traits="">
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="20" y="829" width="182" height="103" index="0" traits=""/>
+                              </XCUIElementTypeOther>
+                              <XCUIElementTypeTextView type="XCUIElementTypeTextView" value="Social Networking" enabled="false" visible="false" accessible="false" x="32" y="882" width="135" height="42" index="2" traits="NotEnabled, StaticText">
+                                <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Social Networking" name="Social Networking" label="Social Networking" enabled="true" visible="false" accessible="false" x="32" y="882" width="92" height="42" index="0" traits="StaticText"/>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 1 page" label="Vertical scroll bar, 1 page" enabled="true" visible="false" accessible="false" x="133" y="882" width="30" height="42" index="1" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="160" y="843" width="3" height="37" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="false" accessible="false" x="41" y="900" width="126" height="21" index="2" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="-10" y="917" width="36" height="4" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                              </XCUIElementTypeTextView>
+                            </XCUIElementTypeOther>
+                          </XCUIElementTypeCell>
+                          <XCUIElementTypeCell type="XCUIElementTypeCell" name="AppStore.shelfItem.searchChartsAndCategories[id=AFCDB8A1-2A67-4D41-9082-BBAE920FBE2B,parentId=R8803-11:11,cellType=ChartOrCategoryBrickCollectionViewCell,index=7,shelfIndex=1,itemType=Category]" label="Photo &amp; Video" enabled="true" visible="false" accessible="true" x="212" y="829" width="182" height="103" index="12" traits="Button">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="212" y="829" width="182" height="103" index="0" traits="">
+                              <XCUIElementTypeImage type="XCUIElementTypeImage" name="AppStore.shelfItemSubComponent.artwork" label="Artwork" enabled="true" visible="false" accessible="false" x="212" y="829" width="182" height="103" index="0" traits="Image"/>
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="212" y="829" width="182" height="103" index="1" traits="">
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="212" y="829" width="182" height="103" index="0" traits=""/>
+                              </XCUIElementTypeOther>
+                              <XCUIElementTypeTextView type="XCUIElementTypeTextView" value="Photo &amp; Video" enabled="false" visible="false" accessible="false" x="224" y="903" width="113" height="21" index="2" traits="NotEnabled, StaticText">
+                                <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" value="Photo &amp; Video" name="Photo &amp; Video" label="Photo &amp; Video" enabled="true" visible="false" accessible="false" x="224" y="903" width="113" height="21" index="0" traits="StaticText"/>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 2 pages" label="Vertical scroll bar, 2 pages" enabled="true" visible="false" accessible="false" x="304" y="903" width="30" height="21" index="1" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="331" y="864" width="3" height="36" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                                <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="false" accessible="false" x="224" y="910" width="113" height="11" index="2" traits="Adjustable">
+                                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="182" y="917" width="36" height="4" index="0" traits=""/>
+                                </XCUIElementTypeOther>
+                              </XCUIElementTypeTextView>
+                            </XCUIElementTypeOther>
+                          </XCUIElementTypeCell>
+                          <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 3 pages" label="Vertical scroll bar, 3 pages" enabled="true" visible="true" accessible="false" x="381" y="156" width="30" height="657" index="13" traits="Adjustable">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="408" y="803" width="3" height="7" index="0" traits=""/>
+                          </XCUIElementTypeOther>
+                          <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="41" y="780" width="332" height="30" index="14" traits="Adjustable">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="362" y="807" width="8" height="3" index="0" traits=""/>
+                          </XCUIElementTypeOther>
+                          <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Vertical scroll bar, 3 pages" label="Vertical scroll bar, 3 pages" enabled="true" visible="true" accessible="false" x="381" y="156" width="30" height="657" index="15" traits="Adjustable">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="408" y="803" width="3" height="7" index="0" traits=""/>
+                          </XCUIElementTypeOther>
+                          <XCUIElementTypeOther type="XCUIElementTypeOther" value="0%" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="41" y="780" width="332" height="30" index="16" traits="Adjustable">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="362" y="807" width="8" height="3" index="0" traits=""/>
+                          </XCUIElementTypeOther>
+                        </XCUIElementTypeCollectionView>
+                      </XCUIElementTypeOther>
+                    </XCUIElementTypeOther>
+                  </XCUIElementTypeOther>
+                </XCUIElementTypeOther>
+                <XCUIElementTypeToolbar type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="2" traits="">
+                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits=""/>
+                </XCUIElementTypeToolbar>
+              </XCUIElementTypeOther>
+            </XCUIElementTypeOther>
+          </XCUIElementTypeOther>
+          <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="1" traits="">
+            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="0" traits="">
+              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+                <XCUIElementTypeTabBar type="XCUIElementTypeTabBar" name="Tab Bar" label="Tab Bar" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="0" traits="">
+                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="21" y="813" width="372" height="62" index="0" traits="">
+                    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="21" y="813" width="80" height="54" index="0" traits=""/>
+                    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="21" y="813" width="372" height="62" index="1" traits="">
+                      <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.tabBar.today" label="Today" enabled="true" visible="true" accessible="true" x="25" y="817" width="80" height="54" index="0" traits="Button">
+                        <XCUIElementTypeImage type="XCUIElementTypeImage" name="text.rectangle.page" label="Text in a rectangle on a page" enabled="true" visible="true" accessible="false" x="52" y="823" width="26" height="29" index="0" traits="Image"/>
+                      </XCUIElementTypeButton>
+                      <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.tabBar.games" label="Games" enabled="true" visible="true" accessible="true" x="96" y="817" width="80" height="54" index="1" traits="Button">
+                        <XCUIElementTypeImage type="XCUIElementTypeImage" name="rocket.fill" label="Rocket, filled" enabled="true" visible="true" accessible="false" x="120" y="822" width="31" height="30" index="0" traits="Image"/>
+                      </XCUIElementTypeButton>
+                      <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.tabBar.apps" label="Apps" enabled="true" visible="true" accessible="true" x="167" y="817" width="80" height="54" index="2" traits="Button">
+                        <XCUIElementTypeImage type="XCUIElementTypeImage" name="app.3.stack.3d.fill" label="Three app rectangles stacked in perspective, filled" enabled="true" visible="true" accessible="false" x="191" y="821" width="31" height="30" index="0" traits="Image"/>
+                      </XCUIElementTypeButton>
+                      <XCUIElementTypeButton type="XCUIElementTypeButton" name="AppStore.tabBar.arcade" label="Arcade" enabled="true" visible="true" accessible="true" x="238" y="817" width="80" height="54" index="3" traits="Button">
+                        <XCUIElementTypeImage type="XCUIElementTypeImage" name="joystickcontroller.fill" label="Joystick controller, filled" enabled="true" visible="true" accessible="false" x="261" y="822" width="34" height="30" index="0" traits="Image"/>
+                      </XCUIElementTypeButton>
+                      <XCUIElementTypeButton type="XCUIElementTypeButton" value="1" name="AppStore.tabBar.search" label="Search" enabled="true" visible="true" accessible="true" x="309" y="817" width="80" height="54" index="4" traits="Selected, Button">
+                        <XCUIElementTypeImage type="XCUIElementTypeImage" name="magnifyingglass" label="Search" enabled="true" visible="true" accessible="false" x="335" y="824" width="29" height="27" index="0" traits="Image"/>
+                      </XCUIElementTypeButton>
+                    </XCUIElementTypeOther>
+                    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="21" y="813" width="372" height="62" index="2" traits=""/>
+                    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="309" y="817" width="80" height="54" index="3" traits="">
+                      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="309" y="817" width="80" height="54" index="0" traits="">
+                        <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="309" y="817" width="80" height="54" index="0" traits=""/>
+                        <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="309" y="817" width="80" height="54" index="1" traits="">
+                          <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="309" y="817" width="80" height="54" index="0" traits="">
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="309" y="817" width="80" height="54" index="0" traits="">
+                              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="309" y="817" width="80" height="54" index="0" traits=""/>
+                            </XCUIElementTypeOther>
+                            <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="309" y="817" width="80" height="54" index="1" traits=""/>
+                          </XCUIElementTypeOther>
+                          <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="309" y="817" width="80" height="54" index="1" traits=""/>
+                        </XCUIElementTypeOther>
+                      </XCUIElementTypeOther>
+                    </XCUIElementTypeOther>
+                  </XCUIElementTypeOther>
+                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="338" y="820" width="48" height="48" index="1" traits=""/>
+                </XCUIElementTypeTabBar>
+              </XCUIElementTypeOther>
+              <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="1" traits="">
+                <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="0" traits="">
+                  <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="0" traits="">
+                    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="0" traits="">
+                      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="0" traits="">
+                        <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="0" traits=""/>
+                      </XCUIElementTypeOther>
+                    </XCUIElementTypeOther>
+                    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="1" traits="">
+                      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="true" accessible="false" x="0" y="813" width="414" height="83" index="0" traits=""/>
+                    </XCUIElementTypeOther>
+                  </XCUIElementTypeOther>
+                </XCUIElementTypeOther>
+              </XCUIElementTypeOther>
+            </XCUIElementTypeOther>
+          </XCUIElementTypeOther>
+        </XCUIElementTypeOther>
+      </XCUIElementTypeOther>
+    </XCUIElementTypeOther>
+  </XCUIElementTypeWindow>
+  <XCUIElementTypeWindow type="XCUIElementTypeWindow" enabled="true" visible="false" accessible="false" x="0" y="0" width="414" height="896" index="1" traits="">
+    <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="0" y="0" width="414" height="896" index="0" traits="">
+      <XCUIElementTypeOther type="XCUIElementTypeOther" enabled="true" visible="false" accessible="false" x="0" y="0" width="414" height="896" index="0" traits=""/>
+    </XCUIElementTypeOther>
+  </XCUIElementTypeWindow>
+</XCUIElementTypeApplication>
