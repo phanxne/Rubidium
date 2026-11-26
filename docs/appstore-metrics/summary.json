@@ -1,0 +1,2341 @@
+{
+ "Keyboard.height": {
+  "agreement": 1.0,
+  "all": {
+   "234.0": 1
+  },
+  "screens": 1,
+  "value": 234.0
+ },
+ "Keyboard.width": {
+  "agreement": 1.0,
+  "all": {
+   "414.0": 1
+  },
+  "screens": 1,
+  "value": 414.0
+ },
+ "Keyboard.x": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "NavigationBar.height": {
+  "agreement": 0.9,
+  "all": {
+   "54.0": 9,
+   "108.0": 1
+  },
+  "screens": 10,
+  "value": 54.0
+ },
+ "NavigationBar.width": {
+  "agreement": 1.0,
+  "all": {
+   "414.0": 10
+  },
+  "screens": 10,
+  "value": 414.0
+ },
+ "NavigationBar.x": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 10
+  },
+  "screens": 10,
+  "value": 0.0
+ },
+ "TabBar.height": {
+  "agreement": 1.0,
+  "all": {
+   "83.0": 8
+  },
+  "screens": 8,
+  "value": 83.0
+ },
+ "TabBar.width": {
+  "agreement": 1.0,
+  "all": {
+   "414.0": 8
+  },
+  "screens": 8,
+  "value": 414.0
+ },
+ "TabBar.x": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 8
+  },
+  "screens": 8,
+  "value": 0.0
+ },
+ "Toolbar.height": {
+  "agreement": 0.91,
+  "all": {
+   "848.0": 1,
+   "896.0": 10
+  },
+  "screens": 11,
+  "value": 896.0
+ },
+ "Toolbar.width": {
+  "agreement": 1.0,
+  "all": {
+   "414.0": 11
+  },
+  "screens": 11,
+  "value": 414.0
+ },
+ "Toolbar.x": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 11
+  },
+  "screens": 11,
+  "value": 0.0
+ },
+ "accountButton.height": {
+  "agreement": 1.0,
+  "all": {
+   "44.0": 5
+  },
+  "screens": 5,
+  "value": 44.0
+ },
+ "accountButton.width": {
+  "agreement": 1.0,
+  "all": {
+   "44.0": 5
+  },
+  "screens": 5,
+  "value": 44.0
+ },
+ "accountButton.x": {
+  "agreement": 1.0,
+  "all": {
+   "350.0": 5
+  },
+  "screens": 5,
+  "value": 350.0
+ },
+ "gap.horizontal.shelfItem.accessibilityParagraph": {
+  "agreement": 1.0,
+  "all": {
+   "-374.0": 1
+  },
+  "screens": 1,
+  "value": -374.0
+ },
+ "gap.horizontal.shelfItem.annotation": {
+  "agreement": 1.0,
+  "all": {
+   "-374.0": 1
+  },
+  "screens": 1,
+  "value": -374.0
+ },
+ "gap.horizontal.shelfItem.appPromotion": {
+  "agreement": 0.5,
+  "all": {
+   "-374.0": 1,
+   "10.0": 1
+  },
+  "screens": 2,
+  "value": -374.0
+ },
+ "gap.horizontal.shelfItem.categoryBrick": {
+  "agreement": 1.0,
+  "all": {
+   "10.0": 3
+  },
+  "screens": 3,
+  "value": 10.0
+ },
+ "gap.horizontal.shelfItem.editorialCard": {
+  "agreement": 1.0,
+  "all": {
+   "10.0": 2
+  },
+  "screens": 2,
+  "value": 10.0
+ },
+ "gap.horizontal.shelfItem.heroCarousel": {
+  "agreement": 1.0,
+  "all": {
+   "-414.0": 1
+  },
+  "screens": 1,
+  "value": -414.0
+ },
+ "gap.horizontal.shelfItem.inAppPurchaseLockup": {
+  "agreement": 1.0,
+  "all": {
+   "-374.0": 1
+  },
+  "screens": 1,
+  "value": -374.0
+ },
+ "gap.horizontal.shelfItem.largeHeroBreakout": {
+  "agreement": 1.0,
+  "all": {
+   "-414.0": 1
+  },
+  "screens": 1,
+  "value": -414.0
+ },
+ "gap.horizontal.shelfItem.mediumLockup": {
+  "agreement": 0.67,
+  "all": {
+   "-374.0": 1,
+   "10.0": 2
+  },
+  "screens": 3,
+  "value": 10.0
+ },
+ "gap.horizontal.shelfItem.paragraph": {
+  "agreement": 1.0,
+  "all": {
+   "-374.0": 1
+  },
+  "screens": 1,
+  "value": -374.0
+ },
+ "gap.horizontal.shelfItem.posterLockup": {
+  "agreement": 1.0,
+  "all": {
+   "10.0": 1
+  },
+  "screens": 1,
+  "value": 10.0
+ },
+ "gap.horizontal.shelfItem.privacyType": {
+  "agreement": 1.0,
+  "all": {
+   "-374.0": 1
+  },
+  "screens": 1,
+  "value": -374.0
+ },
+ "gap.horizontal.shelfItem.productBadge": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "gap.horizontal.shelfItem.productMediaItem": {
+  "agreement": 1.0,
+  "all": {
+   "-243.0": 1
+  },
+  "screens": 1,
+  "value": -243.0
+ },
+ "gap.horizontal.shelfItem.productReview": {
+  "agreement": 1.0,
+  "all": {
+   "10.0": 1
+  },
+  "screens": 1,
+  "value": 10.0
+ },
+ "gap.horizontal.shelfItem.ribbonBar": {
+  "agreement": 1.0,
+  "all": {
+   "8.0": 3
+  },
+  "screens": 3,
+  "value": 8.0
+ },
+ "gap.horizontal.shelfItem.searchChartsAndCategories": {
+  "agreement": 1.0,
+  "all": {
+   "10.0": 1
+  },
+  "screens": 1,
+  "value": 10.0
+ },
+ "gap.horizontal.shelfItem.smallLockup": {
+  "agreement": 0.57,
+  "all": {
+   "-374.0": 3,
+   "10.0": 4
+  },
+  "screens": 7,
+  "value": 10.0
+ },
+ "gap.horizontal.shelfItem.todayCard": {
+  "agreement": 1.0,
+  "all": {
+   "-374.0": 1
+  },
+  "screens": 1,
+  "value": -374.0
+ },
+ "gap.rowPitch.shelfItem.annotation": {
+  "agreement": 1.0,
+  "all": {
+   "49.0": 1
+  },
+  "screens": 1,
+  "value": 49.0
+ },
+ "gap.rowPitch.shelfItem.categoryBrick": {
+  "agreement": 0.33,
+  "all": {
+   "0.5": 1,
+   "112.0": 1,
+   "113.0": 1
+  },
+  "screens": 3,
+  "value": 112.0
+ },
+ "gap.rowPitch.shelfItem.mediumLockup": {
+  "agreement": 0.5,
+  "all": {
+   "110.0": 1,
+   "114.0": 1
+  },
+  "screens": 2,
+  "value": 110.0
+ },
+ "gap.rowPitch.shelfItem.privacyHeader": {
+  "agreement": 1.0,
+  "all": {
+   "1.0": 1
+  },
+  "screens": 1,
+  "value": 1.0
+ },
+ "gap.rowPitch.shelfItem.privacyType": {
+  "agreement": 1.0,
+  "all": {
+   "282.0": 1
+  },
+  "screens": 1,
+  "value": 282.0
+ },
+ "gap.rowPitch.shelfItem.productPageLink": {
+  "agreement": 1.0,
+  "all": {
+   "44.0": 1
+  },
+  "screens": 1,
+  "value": 44.0
+ },
+ "gap.rowPitch.shelfItem.productReviewAction": {
+  "agreement": 1.0,
+  "all": {
+   "76.0": 1
+  },
+  "screens": 1,
+  "value": 76.0
+ },
+ "gap.rowPitch.shelfItem.searchChartsAndCategories": {
+  "agreement": 1.0,
+  "all": {
+   "112.0": 1
+  },
+  "screens": 1,
+  "value": 112.0
+ },
+ "gap.rowPitch.shelfItem.smallLockup": {
+  "agreement": 0.71,
+  "all": {
+   "78.0": 5,
+   "82.0": 2
+  },
+  "screens": 7,
+  "value": 78.0
+ },
+ "gap.rowPitch.shelfItem.smallStoryCard": {
+  "agreement": 1.0,
+  "all": {
+   "1.0": 1
+  },
+  "screens": 1,
+  "value": 1.0
+ },
+ "gap.rowPitch.shelfItem.todayCard": {
+  "agreement": 0.5,
+  "all": {
+   "32.0": 1,
+   "72.0": 1
+  },
+  "screens": 2,
+  "value": 32.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.accessibilityParagraph": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.annotation": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.appPromotion": {
+  "agreement": 0.67,
+  "all": {
+   "-1.0": 2,
+   "0.0": 1
+  },
+  "screens": 3,
+  "value": -1.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.categoryBrick": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.inAppPurchaseLockup": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.mediumLockup": {
+  "agreement": 1.0,
+  "all": {
+   "-1.0": 2
+  },
+  "screens": 2,
+  "value": -1.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.privacyHeader": {
+  "agreement": 1.0,
+  "all": {
+   "-1.0": 1
+  },
+  "screens": 1,
+  "value": -1.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.productMediaItem": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.productRatings": {
+  "agreement": 1.0,
+  "all": {
+   "-1.0": 1
+  },
+  "screens": 1,
+  "value": -1.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.searchChartsAndCategories": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.smallLockup": {
+  "agreement": 0.8,
+  "all": {
+   "-1.0": 1,
+   "0.0": 4
+  },
+  "screens": 5,
+  "value": 0.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.smallStoryCard": {
+  "agreement": 1.0,
+  "all": {
+   "-1.0": 1
+  },
+  "screens": 1,
+  "value": -1.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.titledParagraph": {
+  "agreement": 1.0,
+  "all": {
+   "-1.0": 1
+  },
+  "screens": 1,
+  "value": -1.0
+ },
+ "gap.vertical.shelf.header -> shelfItem.todayCard": {
+  "agreement": 0.5,
+  "all": {
+   "-1.0": 1,
+   "0.0": 1
+  },
+  "screens": 2,
+  "value": -1.0
+ },
+ "gap.vertical.shelfItem.annotation -> shelfItem.annotation": {
+  "agreement": 1.0,
+  "all": {
+   "19.0": 1
+  },
+  "screens": 1,
+  "value": 19.0
+ },
+ "gap.vertical.shelfItem.annotation -> shelfItem.productPageLink": {
+  "agreement": 1.0,
+  "all": {
+   "19.0": 1
+  },
+  "screens": 1,
+  "value": 19.0
+ },
+ "gap.vertical.shelfItem.appPromotion -> shelf.header": {
+  "agreement": 0.67,
+  "all": {
+   "31.0": 2,
+   "32.0": 1
+  },
+  "screens": 3,
+  "value": 31.0
+ },
+ "gap.vertical.shelfItem.categoryBrick -> shelf.header": {
+  "agreement": 0.5,
+  "all": {
+   "31.0": 1,
+   "32.0": 1
+  },
+  "screens": 2,
+  "value": 32.0
+ },
+ "gap.vertical.shelfItem.categoryBrick -> shelfItem.categoryBrick": {
+  "agreement": 1.0,
+  "all": {
+   "9.0": 1
+  },
+  "screens": 1,
+  "value": 9.0
+ },
+ "gap.vertical.shelfItem.editorialCard -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "31.0": 2
+  },
+  "screens": 2,
+  "value": 31.0
+ },
+ "gap.vertical.shelfItem.heroCarousel -> shelfItem.ribbonBar": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "gap.vertical.shelfItem.inAppPurchaseLockup -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "42.0": 1
+  },
+  "screens": 1,
+  "value": 42.0
+ },
+ "gap.vertical.shelfItem.mediumLockup -> shelf.header": {
+  "agreement": 0.5,
+  "all": {
+   "94.0": 1,
+   "189.0": 1
+  },
+  "screens": 2,
+  "value": 94.0
+ },
+ "gap.vertical.shelfItem.mediumLockup -> shelfItem.mediumLockup": {
+  "agreement": 0.5,
+  "all": {
+   "15.0": 1,
+   "20.0": 1
+  },
+  "screens": 2,
+  "value": 15.0
+ },
+ "gap.vertical.shelfItem.paragraph -> shelfItem.smallLockup": {
+  "agreement": 1.0,
+  "all": {
+   "32.0": 1
+  },
+  "screens": 1,
+  "value": 32.0
+ },
+ "gap.vertical.shelfItem.privacyFooter -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "32.0": 1
+  },
+  "screens": 1,
+  "value": 32.0
+ },
+ "gap.vertical.shelfItem.privacyHeader -> shelfItem.privacyType": {
+  "agreement": 1.0,
+  "all": {
+   "19.0": 1
+  },
+  "screens": 1,
+  "value": 19.0
+ },
+ "gap.vertical.shelfItem.productBadge -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "-1.0": 1
+  },
+  "screens": 1,
+  "value": -1.0
+ },
+ "gap.vertical.shelfItem.productDescription -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "31.0": 1
+  },
+  "screens": 1,
+  "value": 31.0
+ },
+ "gap.vertical.shelfItem.productMediaItem -> shelfItem.productDescription": {
+  "agreement": 1.0,
+  "all": {
+   "56.0": 1
+  },
+  "screens": 1,
+  "value": 56.0
+ },
+ "gap.vertical.shelfItem.productPageLink -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "31.0": 1
+  },
+  "screens": 1,
+  "value": 31.0
+ },
+ "gap.vertical.shelfItem.productPageLink -> shelfItem.productPageLink": {
+  "agreement": 1.0,
+  "all": {
+   "19.0": 1
+  },
+  "screens": 1,
+  "value": 19.0
+ },
+ "gap.vertical.shelfItem.productRatings -> shelfItem.productReview": {
+  "agreement": 1.0,
+  "all": {
+   "60.0": 1
+  },
+  "screens": 1,
+  "value": 60.0
+ },
+ "gap.vertical.shelfItem.productReviewAction -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "31.0": 1
+  },
+  "screens": 1,
+  "value": 31.0
+ },
+ "gap.vertical.shelfItem.productReviewAction -> shelfItem.productReviewAction": {
+  "agreement": 1.0,
+  "all": {
+   "19.0": 1
+  },
+  "screens": 1,
+  "value": 19.0
+ },
+ "gap.vertical.shelfItem.productTopLockup -> shelfItem.productBadge": {
+  "agreement": 1.0,
+  "all": {
+   "-1.0": 1
+  },
+  "screens": 1,
+  "value": -1.0
+ },
+ "gap.vertical.shelfItem.ribbonBar -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "8.0": 1
+  },
+  "screens": 1,
+  "value": 8.0
+ },
+ "gap.vertical.shelfItem.ribbonBar -> shelfItem.editorialCard": {
+  "agreement": 1.0,
+  "all": {
+   "12.0": 2
+  },
+  "screens": 2,
+  "value": 12.0
+ },
+ "gap.vertical.shelfItem.searchChartsAndCategories -> shelfItem.searchChartsAndCategories": {
+  "agreement": 1.0,
+  "all": {
+   "9.0": 1
+  },
+  "screens": 1,
+  "value": 9.0
+ },
+ "gap.vertical.shelfItem.smallLockup -> shelf.header": {
+  "agreement": 0.75,
+  "all": {
+   "31.0": 3,
+   "32.0": 1
+  },
+  "screens": 4,
+  "value": 31.0
+ },
+ "gap.vertical.shelfItem.smallLockup -> shelfItem.roundedButton": {
+  "agreement": 1.0,
+  "all": {
+   "31.0": 1
+  },
+  "screens": 1,
+  "value": 31.0
+ },
+ "gap.vertical.shelfItem.smallLockup -> shelfItem.smallLockup": {
+  "agreement": 0.43,
+  "all": {
+   "15.0": 2,
+   "16.0": 3,
+   "19.0": 1,
+   "20.0": 1
+  },
+  "screens": 7,
+  "value": 16.0
+ },
+ "gap.vertical.shelfItem.smallLockup -> shelfItem.todayCard": {
+  "agreement": 1.0,
+  "all": {
+   "11.0": 1
+  },
+  "screens": 1,
+  "value": 11.0
+ },
+ "gap.vertical.shelfItem.smallStoryCard -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "32.0": 1
+  },
+  "screens": 1,
+  "value": 32.0
+ },
+ "gap.vertical.shelfItem.titledParagraph -> shelf.header": {
+  "agreement": 1.0,
+  "all": {
+   "32.0": 1
+  },
+  "screens": 1,
+  "value": 32.0
+ },
+ "gap.vertical.shelfItem.todayCard -> shelf.header": {
+  "agreement": 0.5,
+  "all": {
+   "31.0": 1,
+   "32.0": 1
+  },
+  "screens": 2,
+  "value": 31.0
+ },
+ "gap.vertical.shelfItem.todayCard -> shelfItem.todayCard": {
+  "agreement": 1.0,
+  "all": {
+   "16.0": 2
+  },
+  "screens": 2,
+  "value": 16.0
+ },
+ "offerButton.height": {
+  "agreement": 0.44,
+  "all": {
+   "32.0": 1,
+   "44.0": 1,
+   "62.0": 3,
+   "63.0": 4
+  },
+  "screens": 9,
+  "value": 63.0
+ },
+ "offerButton.width": {
+  "agreement": 0.89,
+  "all": {
+   "74.0": 8,
+   "122.0": 1
+  },
+  "screens": 9,
+  "value": 74.0
+ },
+ "offerButton.x": {
+  "agreement": 0.67,
+  "all": {
+   "122.0": 1,
+   "300.0": 1,
+   "320.0": 6,
+   "324.0": 1
+  },
+  "screens": 9,
+  "value": 320.0
+ },
+ "searchField.height": {
+  "agreement": 1.0,
+  "all": {
+   "44.0": 2
+  },
+  "screens": 2,
+  "value": 44.0
+ },
+ "searchField.width": {
+  "agreement": 0.5,
+  "all": {
+   "319.0": 1,
+   "374.0": 1
+  },
+  "screens": 2,
+  "value": 374.0
+ },
+ "searchField.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 2
+  },
+  "screens": 2,
+  "value": 20.0
+ },
+ "shelf.header.height": {
+  "agreement": 0.5,
+  "all": {
+   "43.0": 1,
+   "50.0": 3,
+   "67.0": 1,
+   "68.0": 1
+  },
+  "screens": 6,
+  "value": 50.0
+ },
+ "shelf.header.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 6
+  },
+  "screens": 6,
+  "value": 374.0
+ },
+ "shelf.header.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 6
+  },
+  "screens": 6,
+  "value": 20.0
+ },
+ "shelfItem.accessibilityParagraph.height": {
+  "agreement": 1.0,
+  "all": {
+   "38.0": 1
+  },
+  "screens": 1,
+  "value": 38.0
+ },
+ "shelfItem.accessibilityParagraph.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.accessibilityParagraph.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.annotation.height": {
+  "agreement": 1.0,
+  "all": {
+   "30.0": 1
+  },
+  "screens": 1,
+  "value": 30.0
+ },
+ "shelfItem.annotation.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.annotation.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.appPromotion.height": {
+  "agreement": 0.33,
+  "all": {
+   "259.0": 1,
+   "328.0": 1,
+   "329.0": 1
+  },
+  "screens": 3,
+  "value": 328.0
+ },
+ "shelfItem.appPromotion.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 3
+  },
+  "screens": 3,
+  "value": 374.0
+ },
+ "shelfItem.appPromotion.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 3
+  },
+  "screens": 3,
+  "value": 20.0
+ },
+ "shelfItem.categoryBrick.height": {
+  "agreement": 1.0,
+  "all": {
+   "103.0": 3
+  },
+  "screens": 3,
+  "value": 103.0
+ },
+ "shelfItem.categoryBrick.width": {
+  "agreement": 1.0,
+  "all": {
+   "182.0": 3
+  },
+  "screens": 3,
+  "value": 182.0
+ },
+ "shelfItem.categoryBrick.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 3
+  },
+  "screens": 3,
+  "value": 20.0
+ },
+ "shelfItem.editorialCard.height": {
+  "agreement": 1.0,
+  "all": {
+   "329.0": 2
+  },
+  "screens": 2,
+  "value": 329.0
+ },
+ "shelfItem.editorialCard.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 2
+  },
+  "screens": 2,
+  "value": 374.0
+ },
+ "shelfItem.editorialCard.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 2
+  },
+  "screens": 2,
+  "value": 20.0
+ },
+ "shelfItem.heroCarousel.height": {
+  "agreement": 1.0,
+  "all": {
+   "560.0": 1
+  },
+  "screens": 1,
+  "value": 560.0
+ },
+ "shelfItem.heroCarousel.width": {
+  "agreement": 1.0,
+  "all": {
+   "414.0": 1
+  },
+  "screens": 1,
+  "value": 414.0
+ },
+ "shelfItem.heroCarousel.x": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "shelfItem.inAppPurchaseLockup.height": {
+  "agreement": 1.0,
+  "all": {
+   "117.0": 1
+  },
+  "screens": 1,
+  "value": 117.0
+ },
+ "shelfItem.inAppPurchaseLockup.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.inAppPurchaseLockup.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.largeHeroBreakout.height": {
+  "agreement": 1.0,
+  "all": {
+   "610.0": 1
+  },
+  "screens": 1,
+  "value": 610.0
+ },
+ "shelfItem.largeHeroBreakout.width": {
+  "agreement": 1.0,
+  "all": {
+   "414.0": 1
+  },
+  "screens": 1,
+  "value": 414.0
+ },
+ "shelfItem.largeHeroBreakout.x": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "shelfItem.mediumLockup.height": {
+  "agreement": 0.67,
+  "all": {
+   "94.0": 1,
+   "95.0": 2
+  },
+  "screens": 3,
+  "value": 95.0
+ },
+ "shelfItem.mediumLockup.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 3
+  },
+  "screens": 3,
+  "value": 374.0
+ },
+ "shelfItem.mediumLockup.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 3
+  },
+  "screens": 3,
+  "value": 20.0
+ },
+ "shelfItem.paragraph.height": {
+  "agreement": 1.0,
+  "all": {
+   "74.0": 1
+  },
+  "screens": 1,
+  "value": 74.0
+ },
+ "shelfItem.paragraph.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.paragraph.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.posterLockup.height": {
+  "agreement": 1.0,
+  "all": {
+   "460.0": 1
+  },
+  "screens": 1,
+  "value": 460.0
+ },
+ "shelfItem.posterLockup.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.posterLockup.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.privacyFooter.height": {
+  "agreement": 1.0,
+  "all": {
+   "44.0": 1
+  },
+  "screens": 1,
+  "value": 44.0
+ },
+ "shelfItem.privacyFooter.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.privacyFooter.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.privacyHeader.height": {
+  "agreement": 1.0,
+  "all": {
+   "75.0": 1
+  },
+  "screens": 1,
+  "value": 75.0
+ },
+ "shelfItem.privacyHeader.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.privacyHeader.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.privacyType.height": {
+  "agreement": 1.0,
+  "all": {
+   "263.0": 1
+  },
+  "screens": 1,
+  "value": 263.0
+ },
+ "shelfItem.privacyType.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.privacyType.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.productBadge.height": {
+  "agreement": 1.0,
+  "all": {
+   "95.0": 1
+  },
+  "screens": 1,
+  "value": 95.0
+ },
+ "shelfItem.productBadge.width": {
+  "agreement": 1.0,
+  "all": {
+   "105.0": 1
+  },
+  "screens": 1,
+  "value": 105.0
+ },
+ "shelfItem.productBadge.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.productDescription.height": {
+  "agreement": 1.0,
+  "all": {
+   "181.0": 1
+  },
+  "screens": 1,
+  "value": 181.0
+ },
+ "shelfItem.productDescription.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.productDescription.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.productMediaItem.height": {
+  "agreement": 1.0,
+  "all": {
+   "525.0": 1
+  },
+  "screens": 1,
+  "value": 525.0
+ },
+ "shelfItem.productMediaItem.width": {
+  "agreement": 1.0,
+  "all": {
+   "243.0": 1
+  },
+  "screens": 1,
+  "value": 243.0
+ },
+ "shelfItem.productMediaItem.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.productPageLink.height": {
+  "agreement": 1.0,
+  "all": {
+   "25.0": 1
+  },
+  "screens": 1,
+  "value": 25.0
+ },
+ "shelfItem.productPageLink.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.productPageLink.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.productRatings.height": {
+  "agreement": 1.0,
+  "all": {
+   "65.0": 1
+  },
+  "screens": 1,
+  "value": 65.0
+ },
+ "shelfItem.productRatings.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.productRatings.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.productReview.height": {
+  "agreement": 1.0,
+  "all": {
+   "205.0": 1
+  },
+  "screens": 1,
+  "value": 205.0
+ },
+ "shelfItem.productReview.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.productReview.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.productReviewAction.height": {
+  "agreement": 1.0,
+  "all": {
+   "57.0": 1
+  },
+  "screens": 1,
+  "value": 57.0
+ },
+ "shelfItem.productReviewAction.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.productReviewAction.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.productTopLockup.height": {
+  "agreement": 1.0,
+  "all": {
+   "150.0": 1
+  },
+  "screens": 1,
+  "value": 150.0
+ },
+ "shelfItem.productTopLockup.width": {
+  "agreement": 1.0,
+  "all": {
+   "414.0": 1
+  },
+  "screens": 1,
+  "value": 414.0
+ },
+ "shelfItem.productTopLockup.x": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "shelfItem.ribbonBar.height": {
+  "agreement": 1.0,
+  "all": {
+   "38.0": 3
+  },
+  "screens": 3,
+  "value": 38.0
+ },
+ "shelfItem.ribbonBar.width": {
+  "agreement": 0.33,
+  "all": {
+   "104.0": 1,
+   "123.0": 1,
+   "152.0": 1
+  },
+  "screens": 3,
+  "value": 152.0
+ },
+ "shelfItem.ribbonBar.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 3
+  },
+  "screens": 3,
+  "value": 20.0
+ },
+ "shelfItem.roundedButton.height": {
+  "agreement": 1.0,
+  "all": {
+   "180.0": 1
+  },
+  "screens": 1,
+  "value": 180.0
+ },
+ "shelfItem.roundedButton.width": {
+  "agreement": 1.0,
+  "all": {
+   "414.0": 1
+  },
+  "screens": 1,
+  "value": 414.0
+ },
+ "shelfItem.roundedButton.x": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "shelfItem.searchChartsAndCategories.height": {
+  "agreement": 1.0,
+  "all": {
+   "103.0": 1
+  },
+  "screens": 1,
+  "value": 103.0
+ },
+ "shelfItem.searchChartsAndCategories.width": {
+  "agreement": 1.0,
+  "all": {
+   "182.0": 1
+  },
+  "screens": 1,
+  "value": 182.0
+ },
+ "shelfItem.searchChartsAndCategories.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.smallLockup.height": {
+  "agreement": 0.57,
+  "all": {
+   "62.0": 4,
+   "63.0": 3
+  },
+  "screens": 7,
+  "value": 62.0
+ },
+ "shelfItem.smallLockup.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 7
+  },
+  "screens": 7,
+  "value": 374.0
+ },
+ "shelfItem.smallLockup.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 7
+  },
+  "screens": 7,
+  "value": 20.0
+ },
+ "shelfItem.smallStoryCard.height": {
+  "agreement": 1.0,
+  "all": {
+   "224.0": 1
+  },
+  "screens": 1,
+  "value": 224.0
+ },
+ "shelfItem.smallStoryCard.width": {
+  "agreement": 1.0,
+  "all": {
+   "243.0": 1
+  },
+  "screens": 1,
+  "value": 243.0
+ },
+ "shelfItem.smallStoryCard.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.titledParagraph.height": {
+  "agreement": 1.0,
+  "all": {
+   "92.0": 1
+  },
+  "screens": 1,
+  "value": 92.0
+ },
+ "shelfItem.titledParagraph.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItem.titledParagraph.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItem.todayCard.height": {
+  "agreement": 0.5,
+  "all": {
+   "461.0": 1,
+   "462.0": 1
+  },
+  "screens": 2,
+  "value": 462.0
+ },
+ "shelfItem.todayCard.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 2
+  },
+  "screens": 2,
+  "value": 374.0
+ },
+ "shelfItem.todayCard.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 2
+  },
+  "screens": 2,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.AppEventView.height": {
+  "agreement": 0.33,
+  "all": {
+   "259.0": 1,
+   "328.0": 1,
+   "329.0": 1
+  },
+  "screens": 3,
+  "value": 328.0
+ },
+ "shelfItemSubComponent.AppEventView.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 3
+  },
+  "screens": 3,
+  "value": 374.0
+ },
+ "shelfItemSubComponent.AppEventView.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 3
+  },
+  "screens": 3,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.artwork.height": {
+  "agreement": 0.3,
+  "all": {
+   "20.0": 1,
+   "40.0": 1,
+   "48.0": 1,
+   "62.0": 3,
+   "63.0": 3,
+   "88.0": 1
+  },
+  "screens": 10,
+  "value": 63.0
+ },
+ "shelfItemSubComponent.artwork.width": {
+  "agreement": 0.6,
+  "all": {
+   "21.0": 1,
+   "40.0": 1,
+   "48.0": 1,
+   "62.0": 6,
+   "88.0": 1
+  },
+  "screens": 10,
+  "value": 62.0
+ },
+ "shelfItemSubComponent.artwork.x": {
+  "agreement": 0.7,
+  "all": {
+   "18.0": 1,
+   "20.0": 7,
+   "40.0": 1,
+   "187.0": 1
+  },
+  "screens": 10,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.badge.height": {
+  "agreement": 0.5,
+  "all": {
+   "16.0": 1,
+   "17.0": 1
+  },
+  "screens": 2,
+  "value": 17.0
+ },
+ "shelfItemSubComponent.badge.width": {
+  "agreement": 1.0,
+  "all": {
+   "334.0": 2
+  },
+  "screens": 2,
+  "value": 334.0
+ },
+ "shelfItemSubComponent.badge.x": {
+  "agreement": 1.0,
+  "all": {
+   "40.0": 2
+  },
+  "screens": 2,
+  "value": 40.0
+ },
+ "shelfItemSubComponent.bodyLabel.height": {
+  "agreement": 1.0,
+  "all": {
+   "37.0": 1
+  },
+  "screens": 1,
+  "value": 37.0
+ },
+ "shelfItemSubComponent.bodyLabel.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItemSubComponent.bodyLabel.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.dateAuthorLabel.height": {
+  "agreement": 1.0,
+  "all": {
+   "19.0": 1
+  },
+  "screens": 1,
+  "value": 19.0
+ },
+ "shelfItemSubComponent.dateAuthorLabel.width": {
+  "agreement": 1.0,
+  "all": {
+   "152.0": 1
+  },
+  "screens": 1,
+  "value": 152.0
+ },
+ "shelfItemSubComponent.dateAuthorLabel.x": {
+  "agreement": 1.0,
+  "all": {
+   "123.0": 1
+  },
+  "screens": 1,
+  "value": 123.0
+ },
+ "shelfItemSubComponent.description.height": {
+  "agreement": 0.5,
+  "all": {
+   "17.0": 1,
+   "59.0": 1
+  },
+  "screens": 2,
+  "value": 17.0
+ },
+ "shelfItemSubComponent.description.width": {
+  "agreement": 0.5,
+  "all": {
+   "334.0": 1,
+   "374.0": 1
+  },
+  "screens": 2,
+  "value": 334.0
+ },
+ "shelfItemSubComponent.description.x": {
+  "agreement": 0.5,
+  "all": {
+   "20.0": 1,
+   "40.0": 1
+  },
+  "screens": 2,
+  "value": 40.0
+ },
+ "shelfItemSubComponent.developerLink.height": {
+  "agreement": 1.0,
+  "all": {
+   "40.0": 1
+  },
+  "screens": 1,
+  "value": 40.0
+ },
+ "shelfItemSubComponent.developerLink.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItemSubComponent.developerLink.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.eventCardKindLabel.height": {
+  "agreement": 1.0,
+  "all": {
+   "14.0": 3
+  },
+  "screens": 3,
+  "value": 14.0
+ },
+ "shelfItemSubComponent.eventCardKindLabel.width": {
+  "agreement": 0.67,
+  "all": {
+   "68.0": 1,
+   "88.0": 2
+  },
+  "screens": 3,
+  "value": 88.0
+ },
+ "shelfItemSubComponent.eventCardKindLabel.x": {
+  "agreement": 1.0,
+  "all": {
+   "36.0": 3
+  },
+  "screens": 3,
+  "value": 36.0
+ },
+ "shelfItemSubComponent.eventCardView.height": {
+  "agreement": 0.33,
+  "all": {
+   "235.0": 1,
+   "304.0": 1,
+   "305.0": 1
+  },
+  "screens": 3,
+  "value": 304.0
+ },
+ "shelfItemSubComponent.eventCardView.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 3
+  },
+  "screens": 3,
+  "value": 374.0
+ },
+ "shelfItemSubComponent.eventCardView.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 3
+  },
+  "screens": 3,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.eventCardtitleLabel.height": {
+  "agreement": 1.0,
+  "all": {
+   "21.0": 3
+  },
+  "screens": 3,
+  "value": 21.0
+ },
+ "shelfItemSubComponent.eventCardtitleLabel.width": {
+  "agreement": 0.33,
+  "all": {
+   "118.0": 1,
+   "157.0": 1,
+   "217.0": 1
+  },
+  "screens": 3,
+  "value": 217.0
+ },
+ "shelfItemSubComponent.eventCardtitleLabel.x": {
+  "agreement": 1.0,
+  "all": {
+   "36.0": 3
+  },
+  "screens": 3,
+  "value": 36.0
+ },
+ "shelfItemSubComponent.footerLabel.height": {
+  "agreement": 1.0,
+  "all": {
+   "14.0": 1
+  },
+  "screens": 1,
+  "value": 14.0
+ },
+ "shelfItemSubComponent.footerLabel.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItemSubComponent.footerLabel.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.heading.height": {
+  "agreement": 1.0,
+  "all": {
+   "12.0": 1
+  },
+  "screens": 1,
+  "value": 12.0
+ },
+ "shelfItemSubComponent.heading.width": {
+  "agreement": 1.0,
+  "all": {
+   "58.0": 1
+  },
+  "screens": 1,
+  "value": 58.0
+ },
+ "shelfItemSubComponent.heading.x": {
+  "agreement": 1.0,
+  "all": {
+   "178.0": 1
+  },
+  "screens": 1,
+  "value": 178.0
+ },
+ "shelfItemSubComponent.icon.height": {
+  "agreement": 1.0,
+  "all": {
+   "119.0": 1
+  },
+  "screens": 1,
+  "value": 119.0
+ },
+ "shelfItemSubComponent.icon.width": {
+  "agreement": 1.0,
+  "all": {
+   "118.0": 1
+  },
+  "screens": 1,
+  "value": 118.0
+ },
+ "shelfItemSubComponent.icon.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.mediaView.height": {
+  "agreement": 1.0,
+  "all": {
+   "610.0": 1
+  },
+  "screens": 1,
+  "value": 610.0
+ },
+ "shelfItemSubComponent.mediaView.width": {
+  "agreement": 1.0,
+  "all": {
+   "414.0": 1
+  },
+  "screens": 1,
+  "value": 414.0
+ },
+ "shelfItemSubComponent.mediaView.x": {
+  "agreement": 1.0,
+  "all": {
+   "0.0": 1
+  },
+  "screens": 1,
+  "value": 0.0
+ },
+ "shelfItemSubComponent.ordinalLabel.height": {
+  "agreement": 0.75,
+  "all": {
+   "21.0": 3,
+   "22.0": 1
+  },
+  "screens": 4,
+  "value": 21.0
+ },
+ "shelfItemSubComponent.ordinalLabel.width": {
+  "agreement": 1.0,
+  "all": {
+   "33.0": 4
+  },
+  "screens": 4,
+  "value": 33.0
+ },
+ "shelfItemSubComponent.ordinalLabel.x": {
+  "agreement": 0.75,
+  "all": {
+   "92.0": 1,
+   "97.0": 3
+  },
+  "screens": 4,
+  "value": 97.0
+ },
+ "shelfItemSubComponent.rating.height": {
+  "agreement": 1.0,
+  "all": {
+   "13.0": 1
+  },
+  "screens": 1,
+  "value": 13.0
+ },
+ "shelfItemSubComponent.rating.width": {
+  "agreement": 1.0,
+  "all": {
+   "75.0": 1
+  },
+  "screens": 1,
+  "value": 75.0
+ },
+ "shelfItemSubComponent.rating.x": {
+  "agreement": 1.0,
+  "all": {
+   "40.0": 1
+  },
+  "screens": 1,
+  "value": 40.0
+ },
+ "shelfItemSubComponent.responseBody.height": {
+  "agreement": 1.0,
+  "all": {
+   "37.0": 1
+  },
+  "screens": 1,
+  "value": 37.0
+ },
+ "shelfItemSubComponent.responseBody.width": {
+  "agreement": 1.0,
+  "all": {
+   "334.0": 1
+  },
+  "screens": 1,
+  "value": 334.0
+ },
+ "shelfItemSubComponent.responseBody.x": {
+  "agreement": 1.0,
+  "all": {
+   "40.0": 1
+  },
+  "screens": 1,
+  "value": 40.0
+ },
+ "shelfItemSubComponent.responseDate.height": {
+  "agreement": 1.0,
+  "all": {
+   "19.0": 1
+  },
+  "screens": 1,
+  "value": 19.0
+ },
+ "shelfItemSubComponent.responseDate.width": {
+  "agreement": 1.0,
+  "all": {
+   "36.0": 1
+  },
+  "screens": 1,
+  "value": 36.0
+ },
+ "shelfItemSubComponent.responseDate.x": {
+  "agreement": 1.0,
+  "all": {
+   "195.0": 1
+  },
+  "screens": 1,
+  "value": 195.0
+ },
+ "shelfItemSubComponent.responseTitle.height": {
+  "agreement": 1.0,
+  "all": {
+   "19.0": 1
+  },
+  "screens": 1,
+  "value": 19.0
+ },
+ "shelfItemSubComponent.responseTitle.width": {
+  "agreement": 1.0,
+  "all": {
+   "147.0": 1
+  },
+  "screens": 1,
+  "value": 147.0
+ },
+ "shelfItemSubComponent.responseTitle.x": {
+  "agreement": 1.0,
+  "all": {
+   "40.0": 1
+  },
+  "screens": 1,
+  "value": 40.0
+ },
+ "shelfItemSubComponent.riverBackgroundGradientView.height": {
+  "agreement": 1.0,
+  "all": {
+   "461.0": 1
+  },
+  "screens": 1,
+  "value": 461.0
+ },
+ "shelfItemSubComponent.riverBackgroundGradientView.width": {
+  "agreement": 1.0,
+  "all": {
+   "374.0": 1
+  },
+  "screens": 1,
+  "value": 374.0
+ },
+ "shelfItemSubComponent.riverBackgroundGradientView.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 1
+  },
+  "screens": 1,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.shareButton.height": {
+  "agreement": 1.0,
+  "all": {
+   "36.0": 1
+  },
+  "screens": 1,
+  "value": 36.0
+ },
+ "shelfItemSubComponent.shareButton.width": {
+  "agreement": 1.0,
+  "all": {
+   "36.0": 1
+  },
+  "screens": 1,
+  "value": 36.0
+ },
+ "shelfItemSubComponent.shareButton.x": {
+  "agreement": 1.0,
+  "all": {
+   "354.0": 1
+  },
+  "screens": 1,
+  "value": 354.0
+ },
+ "shelfItemSubComponent.subtitle.height": {
+  "agreement": 0.62,
+  "all": {
+   "16.0": 5,
+   "17.0": 3
+  },
+  "screens": 8,
+  "value": 16.0
+ },
+ "shelfItemSubComponent.subtitle.width": {
+  "agreement": 0.25,
+  "all": {
+   "137.0": 1,
+   "176.0": 2,
+   "177.0": 1,
+   "181.0": 2,
+   "186.0": 1,
+   "193.0": 1
+  },
+  "screens": 8,
+  "value": 176.0
+ },
+ "shelfItemSubComponent.subtitle.x": {
+  "agreement": 0.75,
+  "all": {
+   "92.0": 6,
+   "98.0": 1,
+   "124.0": 1
+  },
+  "screens": 8,
+  "value": 92.0
+ },
+ "shelfItemSubComponent.textLabel.height": {
+  "agreement": 1.0,
+  "all": {
+   "15.0": 3
+  },
+  "screens": 3,
+  "value": 15.0
+ },
+ "shelfItemSubComponent.textLabel.width": {
+  "agreement": 1.0,
+  "all": {
+   "106.0": 3
+  },
+  "screens": 3,
+  "value": 106.0
+ },
+ "shelfItemSubComponent.textLabel.x": {
+  "agreement": 1.0,
+  "all": {
+   "20.0": 3
+  },
+  "screens": 3,
+  "value": 20.0
+ },
+ "shelfItemSubComponent.title.height": {
+  "agreement": 0.62,
+  "all": {
+   "18.0": 1,
+   "21.0": 5,
+   "41.0": 2
+  },
+  "screens": 8,
+  "value": 21.0
+ },
+ "shelfItemSubComponent.title.width": {
+  "agreement": 0.12,
+  "all": {
+   "52.0": 1,
+   "92.0": 1,
+   "142.0": 1,
+   "154.0": 1,
+   "186.0": 1,
+   "187.0": 1,
+   "206.0": 1,
+   "334.0": 1
+  },
+  "screens": 8,
+  "value": 206.0
+ },
+ "shelfItemSubComponent.title.x": {
+  "agreement": 0.75,
+  "all": {
+   "92.0": 6,
+   "98.0": 1,
+   "124.0": 1
+  },
+  "screens": 8,
+  "value": 92.0
+ },
+ "shelfItemSubComponent.todayCardSmallLockup.height": {
+  "agreement": 0.5,
+  "all": {
+   "51.0": 1,
+   "52.0": 1
+  },
+  "screens": 2,
+  "value": 52.0
+ },
+ "shelfItemSubComponent.todayCardSmallLockup.width": {
+  "agreement": 1.0,
+  "all": {
+   "334.0": 2
+  },
+  "screens": 2,
+  "value": 334.0
+ },
+ "shelfItemSubComponent.todayCardSmallLockup.x": {
+  "agreement": 1.0,
+  "all": {
+   "40.0": 2
+  },
+  "screens": 2,
+  "value": 40.0
+ },
+ "shelfItemSubComponent.video.height": {
+  "agreement": 0.25,
+  "all": {
+   "234.0": 1,
+   "235.0": 1,
+   "461.0": 1,
+   "736.0": 1
+  },
+  "screens": 4,
+  "value": 234.0
+ },
+ "shelfItemSubComponent.video.width": {
+  "agreement": 0.5,
+  "all": {
+   "374.0": 2,
+   "414.0": 1,
+   "820.0": 1
+  },
+  "screens": 4,
+  "value": 374.0
+ },
+ "shelfItemSubComponent.video.x": {
+  "agreement": 0.67,
+  "all": {
+   "0.0": 1,
+   "404.0": 2
+  },
+  "screens": 3,
+  "value": 404.0
+ },
+ "tabBar.apps.height": {
+  "agreement": 1.0,
+  "all": {
+   "54.0": 8
+  },
+  "screens": 8,
+  "value": 54.0
+ },
+ "tabBar.apps.width": {
+  "agreement": 1.0,
+  "all": {
+   "80.0": 8
+  },
+  "screens": 8,
+  "value": 80.0
+ },
+ "tabBar.apps.x": {
+  "agreement": 1.0,
+  "all": {
+   "167.0": 8
+  },
+  "screens": 8,
+  "value": 167.0
+ },
+ "tabBar.arcade.height": {
+  "agreement": 1.0,
+  "all": {
+   "54.0": 8
+  },
+  "screens": 8,
+  "value": 54.0
+ },
+ "tabBar.arcade.width": {
+  "agreement": 1.0,
+  "all": {
+   "80.0": 8
+  },
+  "screens": 8,
+  "value": 80.0
+ },
+ "tabBar.arcade.x": {
+  "agreement": 1.0,
+  "all": {
+   "238.0": 8
+  },
+  "screens": 8,
+  "value": 238.0
+ },
+ "tabBar.games.height": {
+  "agreement": 1.0,
+  "all": {
+   "54.0": 8
+  },
+  "screens": 8,
+  "value": 54.0
+ },
+ "tabBar.games.width": {
+  "agreement": 1.0,
+  "all": {
+   "80.0": 8
+  },
+  "screens": 8,
+  "value": 80.0
+ },
+ "tabBar.games.x": {
+  "agreement": 1.0,
+  "all": {
+   "96.0": 8
+  },
+  "screens": 8,
+  "value": 96.0
+ },
+ "tabBar.search.height": {
+  "agreement": 1.0,
+  "all": {
+   "54.0": 8
+  },
+  "screens": 8,
+  "value": 54.0
+ },
+ "tabBar.search.width": {
+  "agreement": 1.0,
+  "all": {
+   "80.0": 8
+  },
+  "screens": 8,
+  "value": 80.0
+ },
+ "tabBar.search.x": {
+  "agreement": 1.0,
+  "all": {
+   "309.0": 8
+  },
+  "screens": 8,
+  "value": 309.0
+ },
+ "tabBar.today.height": {
+  "agreement": 1.0,
+  "all": {
+   "54.0": 8
+  },
+  "screens": 8,
+  "value": 54.0
+ },
+ "tabBar.today.width": {
+  "agreement": 1.0,
+  "all": {
+   "80.0": 8
+  },
+  "screens": 8,
+  "value": 80.0
+ },
+ "tabBar.today.x": {
+  "agreement": 1.0,
+  "all": {
+   "25.0": 8
+  },
+  "screens": 8,
+  "value": 25.0
+ }
+}

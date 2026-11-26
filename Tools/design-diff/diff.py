@@ -39,6 +39,45 @@ def build_baseline():
     return out
 
 
+# App Store constant (docs/appstore-metrics/summary.json) -> the Rubidium metric
+# that answers it, as measured by metrics.py on the Discover dump.
+CONSTANTS = {
+    "gap.rowPitch.shelfItem.smallLockup": "lockup.rowPitch",
+    "shelfItemSubComponent.artwork.width": "lockup.icon.width",
+    "shelfItemSubComponent.title.height": "lockup.title.height",
+    "shelfItemSubComponent.subtitle.height": "lockup.subtitle.height",
+    "offerButton.width": "offer.width",
+    "shelf.header.height": "shelfHeader.height",
+    "shelf.header.x": "shelfHeader.x",
+    "shelfItem.ribbonBar.height": "chip.height",
+    "gap.horizontal.shelfItem.ribbonBar": "chip.gap",
+    "shelfItem.editorialCard.width": "card.width",
+    "gap.horizontal.shelfItem.editorialCard": "card.gap",
+    "TabBar.height": "tabbar.height",
+    "NavigationBar.height": "navbar.height",
+}
+
+
+def constants(tolerance):
+    path = os.path.join(HERE, "..", "..", "docs", "appstore-metrics", "summary.json")
+    if not os.path.exists(path):
+        return 0
+    summary = json.load(open(path))
+    mine = measure("rubidium", "discover_top")
+    print("\nApp Store constants (whole-app library) vs Rubidium Discover")
+    print(f"  {'apple constant':44} {'apple':>7} {'agree':>6} {'rubidium':>9} {'delta':>7}")
+    bad = 0
+    for apple_key, my_key in CONSTANTS.items():
+        a, r = summary.get(apple_key), mine.get(my_key)
+        if not a or r is None:
+            continue
+        d = round(r - a["value"], 1)
+        flag = "  <--" if abs(d) > tolerance else ""
+        bad += bool(flag)
+        print(f"  {apple_key:44} {a['value']:>7} {a['agreement']:>6} {r:>9} {d:>+7}{flag}")
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tolerance", type=float, default=1.0)
@@ -69,6 +108,7 @@ def main():
             else:
                 side = "apple only" if key in a else "rubidium only"
                 print(f"  {key:26} {a.get(key, ''):>8} {r.get(key, ''):>9}   ({side})")
+    bad += constants(args.tolerance)
     print(f"\n{bad} metric(s) off by more than {args.tolerance}pt")
     return 1 if bad else 0
 

@@ -1,0 +1,2550 @@
+{
+ "captures": 16,
+ "components": {
+  "NavigationBar": {
+   "aspect": {
+    "distinct": {
+     "7.7": 1
+    },
+    "max": 7.7,
+    "min": 7.7,
+    "mode": 7.7
+   },
+   "count": 1,
+   "height": {
+    "distinct": {
+     "54.0": 1
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "0.0": 1
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   },
+   "width": {
+    "distinct": {
+     "414.0": 1
+    },
+    "max": 414.0,
+    "min": 414.0,
+    "mode": 414.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "1.0": 1
+    },
+    "max": 1.0,
+    "min": 1.0,
+    "mode": 1.0
+   },
+   "x": {
+    "distinct": {
+     "0.0": 1
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   }
+  },
+  "TabBar": {
+   "aspect": {
+    "distinct": {
+     "5.0": 14
+    },
+    "max": 5.0,
+    "min": 5.0,
+    "mode": 5.0
+   },
+   "count": 14,
+   "height": {
+    "distinct": {
+     "83.0": 14
+    },
+    "max": 83.0,
+    "min": 83.0,
+    "mode": 83.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "0.0": 14
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   },
+   "width": {
+    "distinct": {
+     "414.0": 14
+    },
+    "max": 414.0,
+    "min": 414.0,
+    "mode": 414.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "1.0": 14
+    },
+    "max": 1.0,
+    "min": 1.0,
+    "mode": 1.0
+   },
+   "x": {
+    "distinct": {
+     "0.0": 14
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   }
+  },
+  "Toolbar": {
+   "aspect": {
+    "distinct": {
+     "0.5": 14
+    },
+    "max": 0.5,
+    "min": 0.5,
+    "mode": 0.5
+   },
+   "count": 14,
+   "height": {
+    "distinct": {
+     "896.0": 14
+    },
+    "max": 896.0,
+    "min": 896.0,
+    "mode": 896.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "0.0": 14
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   },
+   "width": {
+    "distinct": {
+     "414.0": 14
+    },
+    "max": 414.0,
+    "min": 414.0,
+    "mode": 414.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "1.0": 14
+    },
+    "max": 1.0,
+    "min": 1.0,
+    "mode": 1.0
+   },
+   "x": {
+    "distinct": {
+     "0.0": 14
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   }
+  },
+  "accountButton": {
+   "aspect": {
+    "distinct": {
+     "1.0": 1
+    },
+    "max": 1.0,
+    "min": 1.0,
+    "mode": 1.0
+   },
+   "count": 1,
+   "height": {
+    "distinct": {
+     "44.0": 1
+    },
+    "max": 44.0,
+    "min": 44.0,
+    "mode": 44.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 1
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   },
+   "width": {
+    "distinct": {
+     "44.0": 1
+    },
+    "max": 44.0,
+    "min": 44.0,
+    "mode": 44.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.1": 1
+    },
+    "max": 0.1,
+    "min": 0.1,
+    "mode": 0.1
+   },
+   "x": {
+    "distinct": {
+     "350.0": 1
+    },
+    "max": 350.0,
+    "min": 350.0,
+    "mode": 350.0
+   }
+  },
+  "offerButton": {
+   "aspect": {
+    "distinct": {
+     "1.2": 63,
+     "1.3": 2,
+     "1.4": 8
+    },
+    "max": 1.4,
+    "min": 1.2,
+    "mode": 1.2
+   },
+   "count": 73,
+   "height": {
+    "distinct": {
+     "62.0": 8,
+     "63.0": 65
+    },
+    "max": 63.0,
+    "min": 62.0,
+    "mode": 63.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 70,
+     "36.0": 3
+    },
+    "max": 36.0,
+    "min": 20.0,
+    "mode": 20.0
+   },
+   "width": {
+    "distinct": {
+     "74.0": 63,
+     "84.0": 1,
+     "85.0": 1,
+     "86.0": 8
+    },
+    "max": 86.0,
+    "min": 74.0,
+    "mode": 74.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 73
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "304.0": 3,
+     "308.0": 8,
+     "309.0": 1,
+     "310.0": 1,
+     "320.0": 60
+    },
+    "max": 320.0,
+    "min": 304.0,
+    "mode": 320.0
+   }
+  },
+  "shelf.header": {
+   "aspect": {
+    "distinct": {
+     "5.5": 3,
+     "7.5": 23,
+     "7.6": 2
+    },
+    "max": 7.6,
+    "min": 5.5,
+    "mode": 7.5
+   },
+   "count": 28,
+   "height": {
+    "distinct": {
+     "49.0": 2,
+     "50.0": 23,
+     "68.0": 3
+    },
+    "max": 68.0,
+    "min": 49.0,
+    "mode": 50.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 28
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   },
+   "width": {
+    "distinct": {
+     "374.0": 28
+    },
+    "max": 374.0,
+    "min": 374.0,
+    "mode": 374.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.9": 28
+    },
+    "max": 0.9,
+    "min": 0.9,
+    "mode": 0.9
+   },
+   "x": {
+    "distinct": {
+     "20.0": 28
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItem.appPromotion": {
+   "aspect": {
+    "distinct": {
+     "1.1": 6
+    },
+    "max": 1.1,
+    "min": 1.1,
+    "mode": 1.1
+   },
+   "count": 6,
+   "height": {
+    "distinct": {
+     "329.0": 6
+    },
+    "max": 329.0,
+    "min": 329.0,
+    "mode": 329.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 3
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   },
+   "width": {
+    "distinct": {
+     "374.0": 6
+    },
+    "max": 374.0,
+    "min": 374.0,
+    "mode": 374.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.9": 6
+    },
+    "max": 0.9,
+    "min": 0.9,
+    "mode": 0.9
+   },
+   "x": {
+    "distinct": {
+     "20.0": 3,
+     "404.0": 3
+    },
+    "max": 404.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItem.categoryBrick": {
+   "aspect": {
+    "distinct": {
+     "1.8": 6
+    },
+    "max": 1.8,
+    "min": 1.8,
+    "mode": 1.8
+   },
+   "count": 6,
+   "height": {
+    "distinct": {
+     "103.0": 6
+    },
+    "max": 103.0,
+    "min": 103.0,
+    "mode": 103.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 2,
+     "212.0": 2
+    },
+    "max": 212.0,
+    "min": 20.0,
+    "mode": 212.0
+   },
+   "width": {
+    "distinct": {
+     "182.0": 6
+    },
+    "max": 182.0,
+    "min": 182.0,
+    "mode": 182.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.4": 6
+    },
+    "max": 0.4,
+    "min": 0.4,
+    "mode": 0.4
+   },
+   "x": {
+    "distinct": {
+     "20.0": 2,
+     "212.0": 2,
+     "404.0": 2
+    },
+    "max": 404.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItem.editorialCard": {
+   "aspect": {
+    "distinct": {
+     "1.1": 2
+    },
+    "max": 1.1,
+    "min": 1.1,
+    "mode": 1.1
+   },
+   "count": 2,
+   "height": {
+    "distinct": {
+     "329.0": 2
+    },
+    "max": 329.0,
+    "min": 329.0,
+    "mode": 329.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 1
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   },
+   "width": {
+    "distinct": {
+     "374.0": 2
+    },
+    "max": 374.0,
+    "min": 374.0,
+    "mode": 374.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.9": 2
+    },
+    "max": 0.9,
+    "min": 0.9,
+    "mode": 0.9
+   },
+   "x": {
+    "distinct": {
+     "20.0": 1,
+     "404.0": 1
+    },
+    "max": 404.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItem.ribbonBar": {
+   "aspect": {
+    "distinct": {
+     "2.6": 1,
+     "2.7": 1,
+     "2.9": 1,
+     "3.4": 1
+    },
+    "max": 3.4,
+    "min": 2.6,
+    "mode": 2.7
+   },
+   "count": 4,
+   "height": {
+    "distinct": {
+     "38.0": 4
+    },
+    "max": 38.0,
+    "min": 38.0,
+    "mode": 38.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "47.0": 1,
+     "185.0": 1,
+     "290.0": 1
+    },
+    "max": 290.0,
+    "min": 47.0,
+    "mode": 290.0
+   },
+   "width": {
+    "distinct": {
+     "97.0": 1,
+     "104.0": 1,
+     "109.0": 1,
+     "130.0": 1
+    },
+    "max": 130.0,
+    "min": 97.0,
+    "mode": 104.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 1,
+     "0.3": 3
+    },
+    "max": 0.3,
+    "min": 0.2,
+    "mode": 0.3
+   },
+   "x": {
+    "distinct": {
+     "20.0": 1,
+     "132.0": 1,
+     "237.0": 1,
+     "375.0": 1
+    },
+    "max": 375.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItem.smallLockup": {
+   "aspect": {
+    "distinct": {
+     "5.9": 124,
+     "6.0": 16
+    },
+    "max": 6.0,
+    "min": 5.9,
+    "mode": 5.9
+   },
+   "count": 140,
+   "height": {
+    "distinct": {
+     "62.0": 16,
+     "63.0": 124
+    },
+    "max": 63.0,
+    "min": 62.0,
+    "mode": 63.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 70
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   },
+   "width": {
+    "distinct": {
+     "374.0": 140
+    },
+    "max": 374.0,
+    "min": 374.0,
+    "mode": 374.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.9": 140
+    },
+    "max": 0.9,
+    "min": 0.9,
+    "mode": 0.9
+   },
+   "x": {
+    "distinct": {
+     "20.0": 70,
+     "404.0": 70
+    },
+    "max": 404.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItemSubComponent.AppEventView": {
+   "aspect": {
+    "distinct": {
+     "1.1": 6
+    },
+    "max": 1.1,
+    "min": 1.1,
+    "mode": 1.1
+   },
+   "count": 6,
+   "height": {
+    "distinct": {
+     "329.0": 6
+    },
+    "max": 329.0,
+    "min": 329.0,
+    "mode": 329.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 3
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   },
+   "width": {
+    "distinct": {
+     "374.0": 6
+    },
+    "max": 374.0,
+    "min": 374.0,
+    "mode": 374.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.9": 6
+    },
+    "max": 0.9,
+    "min": 0.9,
+    "mode": 0.9
+   },
+   "x": {
+    "distinct": {
+     "20.0": 3,
+     "404.0": 3
+    },
+    "max": 404.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItemSubComponent.artwork": {
+   "aspect": {
+    "distinct": {
+     "1.0": 144,
+     "1.2": 2,
+     "1.6": 6,
+     "2.2": 1
+    },
+    "max": 2.2,
+    "min": 1.0,
+    "mode": 1.0
+   },
+   "count": 153,
+   "height": {
+    "distinct": {
+     "15.0": 1,
+     "22.0": 3,
+     "41.0": 3,
+     "62.0": 16,
+     "63.0": 124,
+     "235.0": 6
+    },
+    "max": 235.0,
+    "min": 15.0,
+    "mode": 63.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 3,
+     "141.0": 1,
+     "250.0": 1,
+     "332.0": 70,
+     "338.0": 3,
+     "357.0": 1
+    },
+    "max": 357.0,
+    "min": 20.0,
+    "mode": 332.0
+   },
+   "width": {
+    "distinct": {
+     "22.0": 1,
+     "26.0": 1,
+     "27.0": 1,
+     "40.0": 3,
+     "62.0": 140,
+     "374.0": 6
+    },
+    "max": 374.0,
+    "min": 22.0,
+    "mode": 62.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.1": 147,
+     "0.9": 6
+    },
+    "max": 0.9,
+    "min": 0.1,
+    "mode": 0.1
+   },
+   "x": {
+    "distinct": {
+     "20.0": 73,
+     "30.0": 1,
+     "36.0": 3,
+     "142.0": 1,
+     "247.0": 1,
+     "404.0": 73
+    },
+    "max": 404.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItemSubComponent.eventCardKindLabel": {
+   "aspect": {
+    "distinct": {
+     "4.9": 1,
+     "6.3": 2
+    },
+    "max": 6.3,
+    "min": 4.9,
+    "mode": 6.3
+   },
+   "count": 3,
+   "height": {
+    "distinct": {
+     "14.0": 3
+    },
+    "max": 14.0,
+    "min": 14.0,
+    "mode": 14.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "290.0": 2,
+     "310.0": 1
+    },
+    "max": 310.0,
+    "min": 290.0,
+    "mode": 290.0
+   },
+   "width": {
+    "distinct": {
+     "68.0": 1,
+     "88.0": 2
+    },
+    "max": 88.0,
+    "min": 68.0,
+    "mode": 88.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 3
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "36.0": 3
+    },
+    "max": 36.0,
+    "min": 36.0,
+    "mode": 36.0
+   }
+  },
+  "shelfItemSubComponent.eventCardView": {
+   "aspect": {
+    "distinct": {
+     "1.2": 6
+    },
+    "max": 1.2,
+    "min": 1.2,
+    "mode": 1.2
+   },
+   "count": 6,
+   "height": {
+    "distinct": {
+     "305.0": 6
+    },
+    "max": 305.0,
+    "min": 305.0,
+    "mode": 305.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 3
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   },
+   "width": {
+    "distinct": {
+     "374.0": 6
+    },
+    "max": 374.0,
+    "min": 374.0,
+    "mode": 374.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.9": 6
+    },
+    "max": 0.9,
+    "min": 0.9,
+    "mode": 0.9
+   },
+   "x": {
+    "distinct": {
+     "20.0": 3,
+     "404.0": 3
+    },
+    "max": 404.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItemSubComponent.eventCardtitleLabel": {
+   "aspect": {
+    "distinct": {
+     "5.6": 2,
+     "10.3": 1
+    },
+    "max": 10.3,
+    "min": 5.6,
+    "mode": 5.6
+   },
+   "count": 3,
+   "height": {
+    "distinct": {
+     "21.0": 3
+    },
+    "max": 21.0,
+    "min": 21.0,
+    "mode": 21.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "161.0": 1,
+     "260.0": 2
+    },
+    "max": 260.0,
+    "min": 161.0,
+    "mode": 260.0
+   },
+   "width": {
+    "distinct": {
+     "118.0": 2,
+     "217.0": 1
+    },
+    "max": 217.0,
+    "min": 118.0,
+    "mode": 118.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.3": 2,
+     "0.5": 1
+    },
+    "max": 0.5,
+    "min": 0.3,
+    "mode": 0.3
+   },
+   "x": {
+    "distinct": {
+     "36.0": 3
+    },
+    "max": 36.0,
+    "min": 36.0,
+    "mode": 36.0
+   }
+  },
+  "shelfItemSubComponent.ordinalLabel": {
+   "aspect": {
+    "distinct": {
+     "1.5": 10,
+     "1.6": 9
+    },
+    "max": 1.6,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 19,
+   "height": {
+    "distinct": {
+     "21.0": 13,
+     "22.0": 6
+    },
+    "max": 22.0,
+    "min": 21.0,
+    "mode": 21.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "283.0": 6,
+     "284.0": 13
+    },
+    "max": 284.0,
+    "min": 283.0,
+    "mode": 284.0
+   },
+   "width": {
+    "distinct": {
+     "32.0": 6,
+     "33.0": 13
+    },
+    "max": 33.0,
+    "min": 32.0,
+    "mode": 33.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.1": 19
+    },
+    "max": 0.1,
+    "min": 0.1,
+    "mode": 0.1
+   },
+   "x": {
+    "distinct": {
+     "97.0": 13,
+     "99.0": 6
+    },
+    "max": 99.0,
+    "min": 97.0,
+    "mode": 97.0
+   }
+  },
+  "shelfItemSubComponent.subtitle": {
+   "aspect": {
+    "distinct": {
+     "9.9": 5,
+     "10.4": 3,
+     "10.6": 7,
+     "11.0": 4,
+     "11.1": 7,
+     "11.4": 3
+    },
+    "max": 12.2,
+    "min": 2.4,
+    "mode": 11.1
+   },
+   "count": 69,
+   "height": {
+    "distinct": {
+     "16.0": 60,
+     "17.0": 7,
+     "32.0": 1,
+     "33.0": 1
+    },
+    "max": 33.0,
+    "min": 16.0,
+    "mode": 16.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "139.0": 3,
+     "144.0": 4,
+     "146.0": 5,
+     "152.0": 3,
+     "153.0": 3,
+     "164.0": 3
+    },
+    "max": 251.0,
+    "min": 117.0,
+    "mode": 146.0
+   },
+   "width": {
+    "distinct": {
+     "158.0": 3,
+     "169.0": 4,
+     "170.0": 3,
+     "176.0": 5,
+     "178.0": 4,
+     "183.0": 3
+    },
+    "max": 196.0,
+    "min": 39.0,
+    "mode": 176.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.1": 3,
+     "0.2": 4,
+     "0.3": 10,
+     "0.4": 47,
+     "0.5": 5
+    },
+    "max": 0.5,
+    "min": 0.1,
+    "mode": 0.4
+   },
+   "x": {
+    "distinct": {
+     "92.0": 53,
+     "124.0": 16
+    },
+    "max": 124.0,
+    "min": 92.0,
+    "mode": 92.0
+   }
+  },
+  "shelfItemSubComponent.textLabel": {
+   "aspect": {
+    "distinct": {
+     "7.1": 4
+    },
+    "max": 7.1,
+    "min": 7.1,
+    "mode": 7.1
+   },
+   "count": 4,
+   "height": {
+    "distinct": {
+     "15.0": 4
+    },
+    "max": 15.0,
+    "min": 15.0,
+    "mode": 15.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "288.0": 2
+    },
+    "max": 288.0,
+    "min": 288.0,
+    "mode": 288.0
+   },
+   "width": {
+    "distinct": {
+     "106.0": 4
+    },
+    "max": 106.0,
+    "min": 106.0,
+    "mode": 106.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.3": 4
+    },
+    "max": 0.3,
+    "min": 0.3,
+    "mode": 0.3
+   },
+   "x": {
+    "distinct": {
+     "20.0": 2,
+     "404.0": 2
+    },
+    "max": 404.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItemSubComponent.title": {
+   "aspect": {
+    "distinct": {
+     "2.9": 2,
+     "3.7": 3,
+     "4.0": 2,
+     "5.3": 2,
+     "7.3": 4,
+     "10.0": 4
+    },
+    "max": 10.1,
+    "min": 2.2,
+    "mode": 7.3
+   },
+   "count": 63,
+   "height": {
+    "distinct": {
+     "21.0": 47,
+     "41.0": 16
+    },
+    "max": 41.0,
+    "min": 21.0,
+    "mode": 21.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "149.0": 3,
+     "153.0": 2,
+     "168.0": 4,
+     "178.0": 3,
+     "204.0": 2,
+     "211.0": 2
+    },
+    "max": 275.0,
+    "min": 109.0,
+    "mode": 168.0
+   },
+   "width": {
+    "distinct": {
+     "111.0": 2,
+     "119.0": 2,
+     "141.0": 2,
+     "144.0": 2,
+     "154.0": 4,
+     "155.0": 2
+    },
+    "max": 213.0,
+    "min": 47.0,
+    "mode": 154.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.1": 3,
+     "0.2": 9,
+     "0.3": 20,
+     "0.4": 19,
+     "0.5": 12
+    },
+    "max": 0.5,
+    "min": 0.1,
+    "mode": 0.3
+   },
+   "x": {
+    "distinct": {
+     "92.0": 51,
+     "124.0": 12
+    },
+    "max": 124.0,
+    "min": 92.0,
+    "mode": 92.0
+   }
+  },
+  "shelfItemSubComponent.video": {
+   "aspect": {
+    "distinct": {
+     "1.6": 1
+    },
+    "max": 1.6,
+    "min": 1.6,
+    "mode": 1.6
+   },
+   "count": 1,
+   "height": {
+    "distinct": {
+     "235.0": 1
+    },
+    "max": 235.0,
+    "min": 235.0,
+    "mode": 235.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "0": 1
+    },
+    "max": 0,
+    "min": 0,
+    "mode": 0
+   },
+   "width": {
+    "distinct": {
+     "374.0": 1
+    },
+    "max": 374.0,
+    "min": 374.0,
+    "mode": 374.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.9": 1
+    },
+    "max": 0.9,
+    "min": 0.9,
+    "mode": 0.9
+   },
+   "x": {
+    "distinct": {
+     "404.0": 1
+    },
+    "max": 404.0,
+    "min": 404.0,
+    "mode": 404.0
+   }
+  },
+  "tabBar.apps": {
+   "aspect": {
+    "distinct": {
+     "1.5": 14
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 14,
+   "height": {
+    "distinct": {
+     "54.0": 14
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "167.0": 14
+    },
+    "max": 167.0,
+    "min": 167.0,
+    "mode": 167.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 14
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 14
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "167.0": 14
+    },
+    "max": 167.0,
+    "min": 167.0,
+    "mode": 167.0
+   }
+  },
+  "tabBar.arcade": {
+   "aspect": {
+    "distinct": {
+     "1.5": 14
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 14,
+   "height": {
+    "distinct": {
+     "54.0": 14
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "96.0": 14
+    },
+    "max": 96.0,
+    "min": 96.0,
+    "mode": 96.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 14
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 14
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "238.0": 14
+    },
+    "max": 238.0,
+    "min": 238.0,
+    "mode": 238.0
+   }
+  },
+  "tabBar.games": {
+   "aspect": {
+    "distinct": {
+     "1.5": 14
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 14,
+   "height": {
+    "distinct": {
+     "54.0": 14
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "238.0": 14
+    },
+    "max": 238.0,
+    "min": 238.0,
+    "mode": 238.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 14
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 14
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "96.0": 14
+    },
+    "max": 96.0,
+    "min": 96.0,
+    "mode": 96.0
+   }
+  },
+  "tabBar.search": {
+   "aspect": {
+    "distinct": {
+     "1.5": 14
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 14,
+   "height": {
+    "distinct": {
+     "54.0": 14
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "25.0": 14
+    },
+    "max": 25.0,
+    "min": 25.0,
+    "mode": 25.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 14
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 14
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "309.0": 14
+    },
+    "max": 309.0,
+    "min": 309.0,
+    "mode": 309.0
+   }
+  },
+  "tabBar.today": {
+   "aspect": {
+    "distinct": {
+     "1.5": 14
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 14,
+   "height": {
+    "distinct": {
+     "54.0": 14
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "309.0": 14
+    },
+    "max": 309.0,
+    "min": 309.0,
+    "mode": 309.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 14
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 14
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "25.0": 14
+    },
+    "max": 25.0,
+    "min": 25.0,
+    "mode": 25.0
+   }
+  }
+ },
+ "gaps": {
+  "horizontal": {
+   "shelfItem.appPromotion": {
+    "distinct": {
+     "10.0": 3
+    },
+    "max": 10.0,
+    "min": 10.0,
+    "mode": 10.0
+   },
+   "shelfItem.categoryBrick": {
+    "distinct": {
+     "10.0": 4
+    },
+    "max": 10.0,
+    "min": 10.0,
+    "mode": 10.0
+   },
+   "shelfItem.editorialCard": {
+    "distinct": {
+     "10.0": 1
+    },
+    "max": 10.0,
+    "min": 10.0,
+    "mode": 10.0
+   },
+   "shelfItem.ribbonBar": {
+    "distinct": {
+     "8.0": 3
+    },
+    "max": 8.0,
+    "min": 8.0,
+    "mode": 8.0
+   },
+   "shelfItem.smallLockup": {
+    "distinct": {
+     "-374.0": 14,
+     "10.0": 63
+    },
+    "max": 10.0,
+    "min": -374.0,
+    "mode": 10.0
+   }
+  },
+  "rowPitch": {
+   "shelfItem.categoryBrick": {
+    "distinct": {
+     "113.0": 3
+    },
+    "max": 113.0,
+    "min": 113.0,
+    "mode": 113.0
+   },
+   "shelfItem.smallLockup": {
+    "distinct": {
+     "53.0": 2,
+     "78.0": 84,
+     "82.0": 2,
+     "143.0": 30,
+     "161.0": 4
+    },
+    "max": 161.0,
+    "min": 53.0,
+    "mode": 78.0
+   }
+  },
+  "vertical": {
+   "shelf.header -> shelfItem.appPromotion": {
+    "distinct": {
+     "-1.0": 2
+    },
+    "max": -1.0,
+    "min": -1.0,
+    "mode": -1.0,
+    "n": 2
+   },
+   "shelf.header -> shelfItem.smallLockup": {
+    "distinct": {
+     "-1.0": 20,
+     "0.0": 1
+    },
+    "max": 0.0,
+    "min": -1.0,
+    "mode": -1.0,
+    "n": 21
+   },
+   "shelfItem.appPromotion -> shelf.header": {
+    "distinct": {
+     "31.0": 1
+    },
+    "max": 31.0,
+    "min": 31.0,
+    "mode": 31.0,
+    "n": 1
+   },
+   "shelfItem.editorialCard -> shelf.header": {
+    "distinct": {
+     "31.0": 1
+    },
+    "max": 31.0,
+    "min": 31.0,
+    "mode": 31.0,
+    "n": 1
+   },
+   "shelfItem.ribbonBar -> shelfItem.editorialCard": {
+    "distinct": {
+     "12.0": 1
+    },
+    "max": 12.0,
+    "min": 12.0,
+    "mode": 12.0,
+    "n": 1
+   },
+   "shelfItem.smallLockup -> shelf.header": {
+    "distinct": {
+     "31.0": 16,
+     "32.0": 2
+    },
+    "max": 32.0,
+    "min": 31.0,
+    "mode": 31.0,
+    "n": 18
+   },
+   "shelfItem.smallLockup -> shelfItem.smallLockup": {
+    "distinct": {
+     "15.0": 36,
+     "16.0": 2
+    },
+    "max": 16.0,
+    "min": 15.0,
+    "mode": 15.0,
+    "n": 38
+   }
+  }
+ },
+ "insideParent": {
+  "shelfItem.appPromotion": {
+   "shelfItemSubComponent.AppEventView": {
+    "bottomInset": {
+     "distinct": {
+      "0.0": 6
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "dx": {
+     "distinct": {
+      "0.0": 6
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "dy": {
+     "distinct": {
+      "0.0": 6
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "h": {
+     "distinct": {
+      "329.0": 6
+     },
+     "max": 329.0,
+     "min": 329.0,
+     "mode": 329.0
+    },
+    "rightInset": {
+     "distinct": {
+      "0.0": 6
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "w": {
+     "distinct": {
+      "374.0": 6
+     },
+     "max": 374.0,
+     "min": 374.0,
+     "mode": 374.0
+    }
+   },
+   "shelfItemSubComponent.artwork": {
+    "bottomInset": {
+     "distinct": {
+      "15.0": 3,
+      "40.0": 2,
+      "70.0": 6,
+      "118.0": 2,
+      "171.0": 2,
+      "249.0": 2
+     },
+     "max": 249.0,
+     "min": 15.0,
+     "mode": 70.0
+    },
+    "dx": {
+     "distinct": {
+      "0.0": 14,
+      "16.0": 3
+     },
+     "max": 16.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "dy": {
+     "distinct": {
+      "17.0": 2,
+      "24.0": 6,
+      "95.0": 2,
+      "148.0": 2,
+      "226.0": 2,
+      "273.0": 3
+     },
+     "max": 273.0,
+     "min": 17.0,
+     "mode": 24.0
+    },
+    "h": {
+     "distinct": {
+      "41.0": 3,
+      "63.0": 8,
+      "235.0": 6
+     },
+     "max": 235.0,
+     "min": 41.0,
+     "mode": 63.0
+    },
+    "rightInset": {
+     "distinct": {
+      "0.0": 6,
+      "312.0": 8,
+      "318.0": 3
+     },
+     "max": 318.0,
+     "min": 0.0,
+     "mode": 312.0
+    },
+    "w": {
+     "distinct": {
+      "40.0": 3,
+      "62.0": 8,
+      "374.0": 6
+     },
+     "max": 374.0,
+     "min": 40.0,
+     "mode": 62.0
+    }
+   },
+   "shelfItemSubComponent.eventCardKindLabel": {
+    "bottomInset": {
+     "distinct": {
+      "125.0": 2
+     },
+     "max": 125.0,
+     "min": 125.0,
+     "mode": 125.0
+    },
+    "dx": {
+     "distinct": {
+      "16.0": 2
+     },
+     "max": 16.0,
+     "min": 16.0,
+     "mode": 16.0
+    },
+    "dy": {
+     "distinct": {
+      "190.0": 2
+     },
+     "max": 190.0,
+     "min": 190.0,
+     "mode": 190.0
+    },
+    "h": {
+     "distinct": {
+      "14.0": 2
+     },
+     "max": 14.0,
+     "min": 14.0,
+     "mode": 14.0
+    },
+    "rightInset": {
+     "distinct": {
+      "270.0": 1,
+      "290.0": 1
+     },
+     "max": 290.0,
+     "min": 270.0,
+     "mode": 270.0
+    },
+    "w": {
+     "distinct": {
+      "68.0": 1,
+      "88.0": 1
+     },
+     "max": 88.0,
+     "min": 68.0,
+     "mode": 88.0
+    }
+   },
+   "shelfItemSubComponent.eventCardView": {
+    "bottomInset": {
+     "distinct": {
+      "0.0": 6
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "dx": {
+     "distinct": {
+      "0.0": 6
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "dy": {
+     "distinct": {
+      "24.0": 6
+     },
+     "max": 24.0,
+     "min": 24.0,
+     "mode": 24.0
+    },
+    "h": {
+     "distinct": {
+      "305.0": 6
+     },
+     "max": 305.0,
+     "min": 305.0,
+     "mode": 305.0
+    },
+    "rightInset": {
+     "distinct": {
+      "0.0": 6
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "w": {
+     "distinct": {
+      "374.0": 6
+     },
+     "max": 374.0,
+     "min": 374.0,
+     "mode": 374.0
+    }
+   },
+   "shelfItemSubComponent.eventCardtitleLabel": {
+    "bottomInset": {
+     "distinct": {
+      "102.0": 2
+     },
+     "max": 102.0,
+     "min": 102.0,
+     "mode": 102.0
+    },
+    "dx": {
+     "distinct": {
+      "16.0": 2
+     },
+     "max": 16.0,
+     "min": 16.0,
+     "mode": 16.0
+    },
+    "dy": {
+     "distinct": {
+      "206.0": 2
+     },
+     "max": 206.0,
+     "min": 206.0,
+     "mode": 206.0
+    },
+    "h": {
+     "distinct": {
+      "21.0": 2
+     },
+     "max": 21.0,
+     "min": 21.0,
+     "mode": 21.0
+    },
+    "rightInset": {
+     "distinct": {
+      "141.0": 1,
+      "240.0": 1
+     },
+     "max": 240.0,
+     "min": 141.0,
+     "mode": 240.0
+    },
+    "w": {
+     "distinct": {
+      "118.0": 1,
+      "217.0": 1
+     },
+     "max": 217.0,
+     "min": 118.0,
+     "mode": 118.0
+    }
+   },
+   "shelfItemSubComponent.ordinalLabel": {
+    "bottomInset": {
+     "distinct": {
+      "192.0": 1,
+      "270.0": 1
+     },
+     "max": 270.0,
+     "min": 192.0,
+     "mode": 270.0
+    },
+    "dx": {
+     "distinct": {
+      "77.0": 2
+     },
+     "max": 77.0,
+     "min": 77.0,
+     "mode": 77.0
+    },
+    "dy": {
+     "distinct": {
+      "38.0": 1,
+      "116.0": 1
+     },
+     "max": 116.0,
+     "min": 38.0,
+     "mode": 38.0
+    },
+    "h": {
+     "distinct": {
+      "21.0": 2
+     },
+     "max": 21.0,
+     "min": 21.0,
+     "mode": 21.0
+    },
+    "rightInset": {
+     "distinct": {
+      "264.0": 2
+     },
+     "max": 264.0,
+     "min": 264.0,
+     "mode": 264.0
+    },
+    "w": {
+     "distinct": {
+      "33.0": 2
+     },
+     "max": 33.0,
+     "min": 33.0,
+     "mode": 33.0
+    }
+   },
+   "shelfItemSubComponent.subtitle": {
+    "bottomInset": {
+     "distinct": {
+      "52.0": 1,
+      "130.0": 1,
+      "183.0": 1,
+      "261.0": 1
+     },
+     "max": 261.0,
+     "min": 52.0,
+     "mode": 261.0
+    },
+    "dx": {
+     "distinct": {
+      "72.0": 4
+     },
+     "max": 72.0,
+     "min": 72.0,
+     "mode": 72.0
+    },
+    "dy": {
+     "distinct": {
+      "52.0": 1,
+      "130.0": 1,
+      "183.0": 1,
+      "261.0": 1
+     },
+     "max": 261.0,
+     "min": 52.0,
+     "mode": 52.0
+    },
+    "h": {
+     "distinct": {
+      "16.0": 4
+     },
+     "max": 16.0,
+     "min": 16.0,
+     "mode": 16.0
+    },
+    "rightInset": {
+     "distinct": {
+      "109.0": 1,
+      "125.0": 1,
+      "133.0": 1,
+      "140.0": 1
+     },
+     "max": 140.0,
+     "min": 109.0,
+     "mode": 125.0
+    },
+    "w": {
+     "distinct": {
+      "162.0": 1,
+      "169.0": 1,
+      "177.0": 1,
+      "193.0": 1
+     },
+     "max": 193.0,
+     "min": 162.0,
+     "mode": 177.0
+    }
+   },
+   "shelfItemSubComponent.textLabel": {
+    "bottomInset": {
+     "distinct": {
+      "313.0": 4
+     },
+     "max": 313.0,
+     "min": 313.0,
+     "mode": 313.0
+    },
+    "dx": {
+     "distinct": {
+      "0.0": 4
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "dy": {
+     "distinct": {
+      "1.0": 4
+     },
+     "max": 1.0,
+     "min": 1.0,
+     "mode": 1.0
+    },
+    "h": {
+     "distinct": {
+      "15.0": 4
+     },
+     "max": 15.0,
+     "min": 15.0,
+     "mode": 15.0
+    },
+    "rightInset": {
+     "distinct": {
+      "268.0": 4
+     },
+     "max": 268.0,
+     "min": 268.0,
+     "mode": 268.0
+    },
+    "w": {
+     "distinct": {
+      "106.0": 4
+     },
+     "max": 106.0,
+     "min": 106.0,
+     "mode": 106.0
+    }
+   },
+   "shelfItemSubComponent.title": {
+    "bottomInset": {
+     "distinct": {
+      "71.0": 1,
+      "149.0": 1,
+      "202.0": 1,
+      "280.0": 1
+     },
+     "max": 280.0,
+     "min": 71.0,
+     "mode": 280.0
+    },
+    "dx": {
+     "distinct": {
+      "72.0": 4
+     },
+     "max": 72.0,
+     "min": 72.0,
+     "mode": 72.0
+    },
+    "dy": {
+     "distinct": {
+      "28.0": 1,
+      "106.0": 1,
+      "159.0": 1,
+      "237.0": 1
+     },
+     "max": 237.0,
+     "min": 28.0,
+     "mode": 28.0
+    },
+    "h": {
+     "distinct": {
+      "21.0": 4
+     },
+     "max": 21.0,
+     "min": 21.0,
+     "mode": 21.0
+    },
+    "rightInset": {
+     "distinct": {
+      "93.0": 1,
+      "96.0": 1,
+      "106.0": 1,
+      "237.0": 1
+     },
+     "max": 237.0,
+     "min": 93.0,
+     "mode": 93.0
+    },
+    "w": {
+     "distinct": {
+      "65.0": 1,
+      "196.0": 1,
+      "206.0": 1,
+      "209.0": 1
+     },
+     "max": 209.0,
+     "min": 65.0,
+     "mode": 209.0
+    }
+   },
+   "shelfItemSubComponent.video": {
+    "bottomInset": {
+     "distinct": {
+      "70.0": 1
+     },
+     "max": 70.0,
+     "min": 70.0,
+     "mode": 70.0
+    },
+    "dx": {
+     "distinct": {
+      "0.0": 1
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "dy": {
+     "distinct": {
+      "24.0": 1
+     },
+     "max": 24.0,
+     "min": 24.0,
+     "mode": 24.0
+    },
+    "h": {
+     "distinct": {
+      "235.0": 1
+     },
+     "max": 235.0,
+     "min": 235.0,
+     "mode": 235.0
+    },
+    "rightInset": {
+     "distinct": {
+      "0.0": 1
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "w": {
+     "distinct": {
+      "374.0": 1
+     },
+     "max": 374.0,
+     "min": 374.0,
+     "mode": 374.0
+    }
+   }
+  },
+  "shelfItem.ribbonBar": {
+   "shelfItemSubComponent.artwork": {
+    "bottomInset": {
+     "distinct": {
+      "8.0": 3,
+      "12.0": 1
+     },
+     "max": 12.0,
+     "min": 8.0,
+     "mode": 8.0
+    },
+    "dx": {
+     "distinct": {
+      "10.0": 4
+     },
+     "max": 10.0,
+     "min": 10.0,
+     "mode": 10.0
+    },
+    "dy": {
+     "distinct": {
+      "8.0": 3,
+      "11.0": 1
+     },
+     "max": 11.0,
+     "min": 8.0,
+     "mode": 8.0
+    },
+    "h": {
+     "distinct": {
+      "15.0": 1,
+      "22.0": 3
+     },
+     "max": 22.0,
+     "min": 15.0,
+     "mode": 22.0
+    },
+    "rightInset": {
+     "distinct": {
+      "65.0": 1,
+      "66.0": 1,
+      "67.0": 1,
+      "94.0": 1
+     },
+     "max": 94.0,
+     "min": 65.0,
+     "mode": 67.0
+    },
+    "w": {
+     "distinct": {
+      "22.0": 1,
+      "26.0": 1,
+      "27.0": 1,
+      "33.0": 1
+     },
+     "max": 33.0,
+     "min": 22.0,
+     "mode": 27.0
+    }
+   }
+  },
+  "shelfItem.smallLockup": {
+   "shelfItemSubComponent.artwork": {
+    "bottomInset": {
+     "distinct": {
+      "-1.0": 6,
+      "0.0": 118,
+      "1.0": 8
+     },
+     "max": 1.0,
+     "min": -1.0,
+     "mode": 0.0
+    },
+    "dx": {
+     "distinct": {
+      "0.0": 132
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "dy": {
+     "distinct": {
+      "0.0": 132
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "h": {
+     "distinct": {
+      "62.0": 16,
+      "63.0": 116
+     },
+     "max": 63.0,
+     "min": 62.0,
+     "mode": 63.0
+    },
+    "rightInset": {
+     "distinct": {
+      "312.0": 132
+     },
+     "max": 312.0,
+     "min": 312.0,
+     "mode": 312.0
+    },
+    "w": {
+     "distinct": {
+      "62.0": 132
+     },
+     "max": 62.0,
+     "min": 62.0,
+     "mode": 62.0
+    }
+   },
+   "shelfItemSubComponent.eventCardKindLabel": {
+    "bottomInset": {
+     "distinct": {
+      "30.0": 1
+     },
+     "max": 30.0,
+     "min": 30.0,
+     "mode": 30.0
+    },
+    "dx": {
+     "distinct": {
+      "16.0": 1
+     },
+     "max": 16.0,
+     "min": 16.0,
+     "mode": 16.0
+    },
+    "dy": {
+     "distinct": {
+      "19.0": 1
+     },
+     "max": 19.0,
+     "min": 19.0,
+     "mode": 19.0
+    },
+    "h": {
+     "distinct": {
+      "14.0": 1
+     },
+     "max": 14.0,
+     "min": 14.0,
+     "mode": 14.0
+    },
+    "rightInset": {
+     "distinct": {
+      "270.0": 1
+     },
+     "max": 270.0,
+     "min": 270.0,
+     "mode": 270.0
+    },
+    "w": {
+     "distinct": {
+      "88.0": 1
+     },
+     "max": 88.0,
+     "min": 88.0,
+     "mode": 88.0
+    }
+   },
+   "shelfItemSubComponent.eventCardtitleLabel": {
+    "bottomInset": {
+     "distinct": {
+      "7.0": 1
+     },
+     "max": 7.0,
+     "min": 7.0,
+     "mode": 7.0
+    },
+    "dx": {
+     "distinct": {
+      "16.0": 1
+     },
+     "max": 16.0,
+     "min": 16.0,
+     "mode": 16.0
+    },
+    "dy": {
+     "distinct": {
+      "35.0": 1
+     },
+     "max": 35.0,
+     "min": 35.0,
+     "mode": 35.0
+    },
+    "h": {
+     "distinct": {
+      "21.0": 1
+     },
+     "max": 21.0,
+     "min": 21.0,
+     "mode": 21.0
+    },
+    "rightInset": {
+     "distinct": {
+      "240.0": 1
+     },
+     "max": 240.0,
+     "min": 240.0,
+     "mode": 240.0
+    },
+    "w": {
+     "distinct": {
+      "118.0": 1
+     },
+     "max": 118.0,
+     "min": 118.0,
+     "mode": 118.0
+    }
+   },
+   "shelfItemSubComponent.ordinalLabel": {
+    "bottomInset": {
+     "distinct": {
+      "20.0": 7,
+      "21.0": 10
+     },
+     "max": 21.0,
+     "min": 20.0,
+     "mode": 21.0
+    },
+    "dx": {
+     "distinct": {
+      "77.0": 11,
+      "79.0": 6
+     },
+     "max": 79.0,
+     "min": 77.0,
+     "mode": 77.0
+    },
+    "dy": {
+     "distinct": {
+      "20.0": 6,
+      "21.0": 11
+     },
+     "max": 21.0,
+     "min": 20.0,
+     "mode": 21.0
+    },
+    "h": {
+     "distinct": {
+      "21.0": 11,
+      "22.0": 6
+     },
+     "max": 22.0,
+     "min": 21.0,
+     "mode": 21.0
+    },
+    "rightInset": {
+     "distinct": {
+      "263.0": 6,
+      "264.0": 11
+     },
+     "max": 264.0,
+     "min": 263.0,
+     "mode": 264.0
+    },
+    "w": {
+     "distinct": {
+      "32.0": 6,
+      "33.0": 11
+     },
+     "max": 33.0,
+     "min": 32.0,
+     "mode": 33.0
+    }
+   },
+   "shelfItemSubComponent.subtitle": {
+    "bottomInset": {
+     "distinct": {
+      "1.0": 6,
+      "2.0": 14,
+      "3.0": 2,
+      "11.0": 2,
+      "12.0": 41
+     },
+     "max": 12.0,
+     "min": 1.0,
+     "mode": 12.0
+    },
+    "dx": {
+     "distinct": {
+      "72.0": 49,
+      "104.0": 16
+     },
+     "max": 104.0,
+     "min": 72.0,
+     "mode": 72.0
+    },
+    "dy": {
+     "distinct": {
+      "26.0": 1,
+      "34.0": 5,
+      "35.0": 38,
+      "44.0": 2,
+      "45.0": 15,
+      "46.0": 3
+     },
+     "max": 46.0,
+     "min": 26.0,
+     "mode": 35.0
+    },
+    "h": {
+     "distinct": {
+      "16.0": 56,
+      "17.0": 7,
+      "32.0": 1,
+      "33.0": 1
+     },
+     "max": 33.0,
+     "min": 16.0,
+     "mode": 16.0
+    },
+    "rightInset": {
+     "distinct": {
+      "114.0": 2,
+      "119.0": 3,
+      "124.0": 4,
+      "126.0": 5,
+      "132.0": 3,
+      "144.0": 3
+     },
+     "max": 231.0,
+     "min": 97.0,
+     "mode": 126.0
+    },
+    "w": {
+     "distinct": {
+      "158.0": 3,
+      "169.0": 3,
+      "170.0": 3,
+      "176.0": 5,
+      "178.0": 4,
+      "183.0": 3
+     },
+     "max": 196.0,
+     "min": 39.0,
+     "mode": 176.0
+    }
+   },
+   "shelfItemSubComponent.title": {
+    "bottomInset": {
+     "distinct": {
+      "20.0": 5,
+      "21.0": 14,
+      "30.0": 1,
+      "31.0": 38,
+      "38.0": 1
+     },
+     "max": 38.0,
+     "min": 20.0,
+     "mode": 31.0
+    },
+    "dx": {
+     "distinct": {
+      "72.0": 47,
+      "104.0": 12
+     },
+     "max": 104.0,
+     "min": 72.0,
+     "mode": 72.0
+    },
+    "dy": {
+     "distinct": {
+      "1.0": 16,
+      "3.0": 1,
+      "11.0": 39,
+      "22.0": 3
+     },
+     "max": 22.0,
+     "min": 1.0,
+     "mode": 11.0
+    },
+    "h": {
+     "distinct": {
+      "21.0": 43,
+      "41.0": 16
+     },
+     "max": 41.0,
+     "min": 21.0,
+     "mode": 21.0
+    },
+    "rightInset": {
+     "distinct": {
+      "129.0": 3,
+      "133.0": 2,
+      "148.0": 4,
+      "158.0": 3,
+      "184.0": 2,
+      "191.0": 2
+     },
+     "max": 255.0,
+     "min": 89.0,
+     "mode": 148.0
+    },
+    "w": {
+     "distinct": {
+      "111.0": 2,
+      "119.0": 2,
+      "141.0": 2,
+      "144.0": 2,
+      "154.0": 4,
+      "155.0": 2
+     },
+     "max": 213.0,
+     "min": 47.0,
+     "mode": 154.0
+    }
+   }
+  }
+ },
+ "pageHeight": 7230.0
+}

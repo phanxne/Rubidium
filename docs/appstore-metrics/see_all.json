@@ -1,0 +1,673 @@
+{
+ "captures": 5,
+ "components": {
+  "NavigationBar": {
+   "aspect": {
+    "distinct": {
+     "7.7": 5
+    },
+    "max": 7.7,
+    "min": 7.7,
+    "mode": 7.7
+   },
+   "count": 5,
+   "height": {
+    "distinct": {
+     "54.0": 5
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "0.0": 5
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   },
+   "width": {
+    "distinct": {
+     "414.0": 5
+    },
+    "max": 414.0,
+    "min": 414.0,
+    "mode": 414.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "1.0": 5
+    },
+    "max": 1.0,
+    "min": 1.0,
+    "mode": 1.0
+   },
+   "x": {
+    "distinct": {
+     "0.0": 5
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   }
+  },
+  "TabBar": {
+   "aspect": {
+    "distinct": {
+     "5.0": 5
+    },
+    "max": 5.0,
+    "min": 5.0,
+    "mode": 5.0
+   },
+   "count": 5,
+   "height": {
+    "distinct": {
+     "83.0": 5
+    },
+    "max": 83.0,
+    "min": 83.0,
+    "mode": 83.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "0.0": 5
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   },
+   "width": {
+    "distinct": {
+     "414.0": 5
+    },
+    "max": 414.0,
+    "min": 414.0,
+    "mode": 414.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "1.0": 5
+    },
+    "max": 1.0,
+    "min": 1.0,
+    "mode": 1.0
+   },
+   "x": {
+    "distinct": {
+     "0.0": 5
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   }
+  },
+  "Toolbar": {
+   "aspect": {
+    "distinct": {
+     "0.5": 5
+    },
+    "max": 0.5,
+    "min": 0.5,
+    "mode": 0.5
+   },
+   "count": 5,
+   "height": {
+    "distinct": {
+     "896.0": 5
+    },
+    "max": 896.0,
+    "min": 896.0,
+    "mode": 896.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "0.0": 5
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   },
+   "width": {
+    "distinct": {
+     "414.0": 5
+    },
+    "max": 414.0,
+    "min": 414.0,
+    "mode": 414.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "1.0": 5
+    },
+    "max": 1.0,
+    "min": 1.0,
+    "mode": 1.0
+   },
+   "x": {
+    "distinct": {
+     "0.0": 5
+    },
+    "max": 0.0,
+    "min": 0.0,
+    "mode": 0.0
+   }
+  },
+  "offerButton": {
+   "aspect": {
+    "distinct": {
+     "0.8": 1,
+     "0.9": 4,
+     "2.2": 1,
+     "2.3": 1,
+     "3.7": 4,
+     "3.8": 15
+    },
+    "max": 3.8,
+    "min": 0.8,
+    "mode": 3.8
+   },
+   "count": 26,
+   "height": {
+    "distinct": {
+     "32.0": 20,
+     "33.0": 6
+    },
+    "max": 33.0,
+    "min": 32.0,
+    "mode": 32.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "170.0": 19,
+     "218.0": 2,
+     "264.0": 5
+    },
+    "max": 264.0,
+    "min": 170.0,
+    "mode": 170.0
+   },
+   "width": {
+    "distinct": {
+     "28.0": 5,
+     "74.0": 2,
+     "122.0": 19
+    },
+    "max": 122.0,
+    "min": 28.0,
+    "mode": 122.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.1": 5,
+     "0.2": 2,
+     "0.3": 19
+    },
+    "max": 0.3,
+    "min": 0.1,
+    "mode": 0.3
+   },
+   "x": {
+    "distinct": {
+     "122.0": 26
+    },
+    "max": 122.0,
+    "min": 122.0,
+    "mode": 122.0
+   }
+  },
+  "shelfItem.mediumLockup": {
+   "aspect": {
+    "distinct": {
+     "3.9": 7,
+     "4.0": 20
+    },
+    "max": 4.0,
+    "min": 3.9,
+    "mode": 4.0
+   },
+   "count": 27,
+   "height": {
+    "distinct": {
+     "94.0": 20,
+     "95.0": 7
+    },
+    "max": 95.0,
+    "min": 94.0,
+    "mode": 94.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "20.0": 27
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   },
+   "width": {
+    "distinct": {
+     "374.0": 27
+    },
+    "max": 374.0,
+    "min": 374.0,
+    "mode": 374.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.9": 27
+    },
+    "max": 0.9,
+    "min": 0.9,
+    "mode": 0.9
+   },
+   "x": {
+    "distinct": {
+     "20.0": 27
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "shelfItemSubComponent.artwork": {
+   "aspect": {
+    "distinct": {
+     "1.0": 27
+    },
+    "max": 1.0,
+    "min": 1.0,
+    "mode": 1.0
+   },
+   "count": 27,
+   "height": {
+    "distinct": {
+     "88.0": 20,
+     "89.0": 7
+    },
+    "max": 89.0,
+    "min": 88.0,
+    "mode": 88.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "306.0": 27
+    },
+    "max": 306.0,
+    "min": 306.0,
+    "mode": 306.0
+   },
+   "width": {
+    "distinct": {
+     "88.0": 27
+    },
+    "max": 88.0,
+    "min": 88.0,
+    "mode": 88.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 27
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "20.0": 27
+    },
+    "max": 20.0,
+    "min": 20.0,
+    "mode": 20.0
+   }
+  },
+  "tabBar.apps": {
+   "aspect": {
+    "distinct": {
+     "1.5": 5
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 5,
+   "height": {
+    "distinct": {
+     "54.0": 5
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "167.0": 5
+    },
+    "max": 167.0,
+    "min": 167.0,
+    "mode": 167.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 5
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 5
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "167.0": 5
+    },
+    "max": 167.0,
+    "min": 167.0,
+    "mode": 167.0
+   }
+  },
+  "tabBar.arcade": {
+   "aspect": {
+    "distinct": {
+     "1.5": 5
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 5,
+   "height": {
+    "distinct": {
+     "54.0": 5
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "96.0": 5
+    },
+    "max": 96.0,
+    "min": 96.0,
+    "mode": 96.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 5
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 5
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "238.0": 5
+    },
+    "max": 238.0,
+    "min": 238.0,
+    "mode": 238.0
+   }
+  },
+  "tabBar.games": {
+   "aspect": {
+    "distinct": {
+     "1.5": 5
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 5,
+   "height": {
+    "distinct": {
+     "54.0": 5
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "238.0": 5
+    },
+    "max": 238.0,
+    "min": 238.0,
+    "mode": 238.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 5
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 5
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "96.0": 5
+    },
+    "max": 96.0,
+    "min": 96.0,
+    "mode": 96.0
+   }
+  },
+  "tabBar.search": {
+   "aspect": {
+    "distinct": {
+     "1.5": 5
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 5,
+   "height": {
+    "distinct": {
+     "54.0": 5
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "25.0": 5
+    },
+    "max": 25.0,
+    "min": 25.0,
+    "mode": 25.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 5
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 5
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "309.0": 5
+    },
+    "max": 309.0,
+    "min": 309.0,
+    "mode": 309.0
+   }
+  },
+  "tabBar.today": {
+   "aspect": {
+    "distinct": {
+     "1.5": 5
+    },
+    "max": 1.5,
+    "min": 1.5,
+    "mode": 1.5
+   },
+   "count": 5,
+   "height": {
+    "distinct": {
+     "54.0": 5
+    },
+    "max": 54.0,
+    "min": 54.0,
+    "mode": 54.0
+   },
+   "rightMargin": {
+    "distinct": {
+     "309.0": 5
+    },
+    "max": 309.0,
+    "min": 309.0,
+    "mode": 309.0
+   },
+   "width": {
+    "distinct": {
+     "80.0": 5
+    },
+    "max": 80.0,
+    "min": 80.0,
+    "mode": 80.0
+   },
+   "widthOfScreen": {
+    "distinct": {
+     "0.2": 5
+    },
+    "max": 0.2,
+    "min": 0.2,
+    "mode": 0.2
+   },
+   "x": {
+    "distinct": {
+     "25.0": 5
+    },
+    "max": 25.0,
+    "min": 25.0,
+    "mode": 25.0
+   }
+  }
+ },
+ "gaps": {
+  "horizontal": {
+   "shelfItem.mediumLockup": {
+    "distinct": {
+     "-374.0": 7
+    },
+    "max": -374.0,
+    "min": -374.0,
+    "mode": -374.0
+   }
+  },
+  "rowPitch": {
+   "shelfItem.mediumLockup": {
+    "distinct": {
+     "114.0": 19
+    },
+    "max": 114.0,
+    "min": 114.0,
+    "mode": 114.0
+   }
+  },
+  "vertical": {
+   "shelfItem.mediumLockup -> shelfItem.mediumLockup": {
+    "distinct": {
+     "19.0": 4,
+     "20.0": 15
+    },
+    "max": 20.0,
+    "min": 19.0,
+    "mode": 20.0,
+    "n": 19
+   }
+  }
+ },
+ "insideParent": {
+  "shelfItem.mediumLockup": {
+   "shelfItemSubComponent.artwork": {
+    "bottomInset": {
+     "distinct": {
+      "2.0": 3,
+      "3.0": 20,
+      "4.0": 4
+     },
+     "max": 4.0,
+     "min": 2.0,
+     "mode": 3.0
+    },
+    "dx": {
+     "distinct": {
+      "0.0": 27
+     },
+     "max": 0.0,
+     "min": 0.0,
+     "mode": 0.0
+    },
+    "dy": {
+     "distinct": {
+      "3.0": 27
+     },
+     "max": 3.0,
+     "min": 3.0,
+     "mode": 3.0
+    },
+    "h": {
+     "distinct": {
+      "88.0": 20,
+      "89.0": 7
+     },
+     "max": 89.0,
+     "min": 88.0,
+     "mode": 88.0
+    },
+    "rightInset": {
+     "distinct": {
+      "286.0": 27
+     },
+     "max": 286.0,
+     "min": 286.0,
+     "mode": 286.0
+    },
+    "w": {
+     "distinct": {
+      "88.0": 27
+     },
+     "max": 88.0,
+     "min": 88.0,
+     "mode": 88.0
+    }
+   }
+  }
+ },
+ "pageHeight": 2477.0
+}
