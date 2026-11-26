@@ -100,6 +100,14 @@ struct DiscoverTab: View {
                         searchResults
                     } else if feed.all.count < Self.smallCatalogue {
                         smallCatalogueList
+                    } else if #available(iOS 26.0, *) {
+                        // Under the bar, so the title row sits where the App Store's
+                        // does - the bar is transparent over it until the page moves.
+                        content
+                            .ignoresSafeArea(.container, edges: .top)
+                            // No blur over the title while it is still on the page; the
+                            // bar gets its edge back once the title has gone under it.
+                            .scrollEdgeEffectHidden(!titleIsUnderBar, for: .top)
                     } else {
                         content
                     }
@@ -109,13 +117,9 @@ struct DiscoverTab: View {
             // The App Store's own shape: a large title that collapses on
             // scroll, an account-style button at its trailing edge, and the
             // system search field.
-            .navigationTitle("Discover")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    repositoriesButton
-                }
-            }
+            .modifier(DiscoverTitleBar(title: "Discover",
+                                       collapsed: titleIsUnderBar,
+                                       trailing: repositoriesButton))
             .modifier(InTabSearch(text: $searchText))
             .sheet(isPresented: $showingRepositories) { RepositoriesSheet() }
             .refreshable {
@@ -180,9 +184,33 @@ struct DiscoverTab: View {
 
     // MARK: Feed
 
+    /// True once the large title row has scrolled up under the bar, which is
+    /// when the bar's own small title fades in.
+    @State private var titleIsUnderBar = false
+
+    /// Height of the status bar, which the scroll view now runs under.
+    private static var statusBarInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first?.safeAreaInsets.top ?? 48
+    }
+
     private var content: some View {
         ScrollView {
             VStack(spacing: 0) {
+            if #available(iOS 26.0, *) {
+                // The App Store's own title row: the title and the account-style
+                // button on one line, scrolling away with the page. The bar above
+                // it is the plain inline one.
+                DiscoverTitleRow(title: "Discover", trailing: repositoriesButton)
+                    .padding(.top, Self.statusBarInset)
+                    .background(GeometryReader { proxy in
+                        let bottom = proxy.frame(in: .global).maxY
+                        Color.clear
+                            .onAppear { titleIsUnderBar = bottom < 70 }
+                            .onChange(of: bottom) { titleIsUnderBar = $0 < 70 }
+                    })
+            }
             // Every threshold is "enough to fill the shape this section draws"
             // rather than "more than nothing": a three-row paged rail holding
             // two apps, or a two-row category strip holding one tile, reads as
@@ -597,5 +625,64 @@ private struct InTabSearch: ViewModifier {
         } else {
             content.systemSearch(text: $text)
         }
+    }
+}
+
+
+// MARK: - Title bar
+
+/// The App Store's top of page: on iOS 26 and later the title and the button
+/// share one 54pt row, which is not something the system large title does -
+/// its buttons sit in the bar above the title. So the bar is the plain inline
+/// one, the row is the first thing in the scroll view, and the bar shows its
+/// own small title once the row has gone under it. Earlier systems keep the
+/// system large title.
+private struct DiscoverTitleBar<Trailing: View>: ViewModifier {
+
+    let title: String
+    let collapsed: Bool
+    let trailing: Trailing
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text(title)
+                            .font(.headline)
+                            .opacity(collapsed ? 1 : 0)
+                            .animation(.easeInOut(duration: 0.15), value: collapsed)
+                            .accessibilityHidden(true)
+                    }
+                }
+        } else {
+            content
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.large)
+                .toolbar { ToolbarItem(placement: .navigationBarTrailing) { trailing } }
+        }
+    }
+}
+
+/// Title at the left, the account-style button at the right, 20pt margins.
+private struct DiscoverTitleRow<Trailing: View>: View {
+
+    let title: String
+    let trailing: Trailing
+
+    var body: some View {
+        HStack(alignment: .center) {
+            Text(title)
+                .font(.largeTitle.bold())
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            trailing
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color(.tertiarySystemFill)))
+        }
+        .padding(.horizontal, AppStoreMetrics.margin)
+        .frame(minHeight: 54)
     }
 }
