@@ -683,6 +683,6 @@ private struct DiscoverTitleRow<Trailing: View>: View {
                 .background(Circle().fill(Color(.tertiarySystemFill)))
         }
         .padding(.horizontal, AppStoreMetrics.margin)
-        .frame(minHeight: 54)
+        .frame(minHeight: 52)
     }
 }

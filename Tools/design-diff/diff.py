@@ -15,9 +15,10 @@ import metrics
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASELINE = os.path.join(HERE, "..", "..", "docs", "appstore-metrics.json")
 
-# Not comparable: the App Store reports a Get button as its whole tap area, the
-# full height of the row, where Rubidium reports the drawn pill. Shown, not counted.
-INFO_ONLY = {"offer.height"}
+# Not comparable by frame. The App Store reports a Get button as its whole tap area,
+# and a header's frame does not say where its title is drawn (checked by pixels in
+# ink_rhythm instead); the Search bar is the system's. Shown, not counted.
+INFO_ONLY = {"offer.height", "shelfHeader.height", "shelfHeader.toContent", "navbar.height"}
 
 # Rubidium screen -> the App Store screen it answers.
 PAIRS = {
@@ -47,7 +48,6 @@ CONSTANTS = {
     "shelfItemSubComponent.title.height": "lockup.title.height",
     "shelfItemSubComponent.subtitle.height": "lockup.subtitle.height",
     "offerButton.width": "offer.width",
-    "shelf.header.height.withSubtitle": "shelfHeader.height",
     "shelf.header.x": "shelfHeader.x",
     "shelfItem.ribbonBar.height": "chip.height",
     "gap.horizontal.shelfItem.ribbonBar": "chip.gap",
@@ -81,6 +81,35 @@ def constants(tolerance):
     return bad
 
 
+def ink_rhythm(shot):
+    """Last icon bottom -> next shelf title's ink top, from the screenshot.
+
+    The App Store's header frames do not say where its title is drawn, so the
+    distance that matters is read off the pixels.
+    """
+    import png
+    path = os.path.join(HERE, "data", "rubidium", shot)
+    xml, img = path + ".xml", path + ".png"
+    if not (os.path.exists(xml) and os.path.exists(img)):
+        return None
+    im, s = png.read(img), None
+    s = im[0] / metrics.SCREEN_W
+    icons = sorted([e for e in metrics.load(xml) if e.type == "Image" and 58 <= e.w <= 66
+                    and abs(e.w - e.h) <= 3 and e.x == 20 and 0 < e.y < 800], key=lambda e: e.y)
+    for a, b in zip(icons, icons[1:]):
+        if b.y - a.y > 100:
+            bg = png.pixel(im, int(4 * s), int((a.maxy + 2) * s))
+            for y in range(int((a.maxy + 4) * s), int(b.y * s)):
+                if any(sum(abs(p - q) for p, q in zip(png.pixel(im, x, y), bg)) > 120
+                       for x in range(int(20 * s), int(260 * s), 2)):
+                    return round(y / s - a.maxy, 1)
+    return None
+
+
+# Measured from the App Store's own screenshots: icon bottom to the next title's ink.
+APPLE_ICON_TO_TITLE_INK = 45.5
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tolerance", type=float, default=1.0)
@@ -112,6 +141,12 @@ def main():
                 side = "apple only" if key in a else "rubidium only"
                 print(f"  {key:26} {a.get(key, ''):>8} {r.get(key, ''):>9}   ({side})")
     bad += constants(args.tolerance)
+    mine = ink_rhythm("discover_scroll1")
+    if mine is not None:
+        d = round(mine - APPLE_ICON_TO_TITLE_INK, 1)
+        flag = "  <--" if abs(d) > args.tolerance else ""
+        bad += bool(flag)
+        print(f"  {'last icon -> next title ink':44} {APPLE_ICON_TO_TITLE_INK:>7} {'':>6} {mine:>9} {d:>+7}{flag}")
     print(f"\n{bad} metric(s) off by more than {args.tolerance}pt")
     return 1 if bad else 0
 
