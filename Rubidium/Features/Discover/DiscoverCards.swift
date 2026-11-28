@@ -260,6 +260,9 @@ struct FeaturedAppCard: View {
         VStack(spacing: 0) {
             art
                 .frame(height: Self.artHeight)
+                // After the frame: the blown-up icon is taller than the art
+                // area and would otherwise show through the bar under it.
+                .clipped()
                 .overlay(alignment: .topLeading) { headline }
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
