@@ -674,11 +674,26 @@ private struct DiscoverTitleRow<Trailing: View>: View {
                 .font(.largeTitle.bold())
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
+            circleButton
+        }
+        .padding(.horizontal, AppStoreMetrics.margin)
+        .frame(minHeight: 52)
+    }
+
+    /// The button sits in content rather than in a toolbar, so it does not
+    /// get the bar's glass for free: on iOS 26 it gets its own interactive
+    /// glass circle, like the bar buttons beside it in other apps.
+    @ViewBuilder private var circleButton: some View {
+        if #available(iOS 26, *) {
+            trailing
+                .font(.title3)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .glassEffect(.regular.interactive(), in: .circle)
+        } else {
             trailing
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(Color(.tertiarySystemFill)))
         }
-        .padding(.horizontal, AppStoreMetrics.margin)
-        .frame(minHeight: 52)
     }
 }
