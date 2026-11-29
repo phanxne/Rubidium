@@ -101,14 +101,9 @@ struct DiscoverTab: View {
                     } else if feed.all.count < Self.smallCatalogue {
                         smallCatalogueList
                     } else if #available(iOS 26.0, *) {
-                        // Under the bar, so the title row sits where the App Store's
-                        // does - the bar is transparent over it until the page moves.
                         content
-                            .ignoresSafeArea(.container, edges: .top)
-                            // No blur over the title while it is still on the page; the
-                            // bar gets its edge back once the title has gone under it.
-                            .scrollEdgeEffectHidden(!titleIsUnderBar, for: .top)
-                            // The App Store's soft fade, not a hard-edged band.
+                            // The App Store's soft fade under the status bar only,
+                            // not a hard-edged band.
                             .scrollEdgeEffectStyle(.soft, for: .top)
                     } else {
                         content
@@ -120,7 +115,6 @@ struct DiscoverTab: View {
             // scroll, an account-style button at its trailing edge, and the
             // system search field.
             .modifier(DiscoverTitleBar(title: "Discover",
-                                       collapsed: titleIsUnderBar,
                                        trailing: repositoriesButton))
             .modifier(InTabSearch(text: $searchText))
             .sheet(isPresented: $showingRepositories) { RepositoriesSheet() }
@@ -186,32 +180,14 @@ struct DiscoverTab: View {
 
     // MARK: Feed
 
-    /// True once the large title row has scrolled up under the bar, which is
-    /// when the bar's own small title fades in.
-    @State private var titleIsUnderBar = false
-
-    /// Height of the status bar, which the scroll view now runs under.
-    private static var statusBarInset: CGFloat {
-        UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
-            .first?.safeAreaInsets.top ?? 48
-    }
-
     private var content: some View {
         ScrollView {
             VStack(spacing: 0) {
             if #available(iOS 26.0, *) {
                 // The App Store's own title row: the title and the account-style
-                // button on one line, scrolling away with the page. The bar above
-                // it is the plain inline one.
+                // button on one line, scrolling away with the page under the
+                // status bar. There is no bar above it.
                 DiscoverTitleRow(title: "Discover", trailing: repositoriesButton)
-                    .padding(.top, Self.statusBarInset)
-                    .background(GeometryReader { proxy in
-                        let bottom = proxy.frame(in: .global).maxY
-                        Color.clear
-                            .onAppear { titleIsUnderBar = bottom < 70 }
-                            .onChange(of: bottom) { titleIsUnderBar = $0 < 70 }
-                    })
             }
             // Every threshold is "enough to fill the shape this section draws"
             // rather than "more than nothing": a three-row paged rail holding
@@ -631,30 +607,24 @@ private struct InTabSearch: ViewModifier {
 
 /// The App Store's top of page: on iOS 26 and later the title and the button
 /// share one 54pt row, which is not something the system large title does -
-/// its buttons sit in the bar above the title. So the bar is the plain inline
-/// one, the row is the first thing in the scroll view, and the bar shows its
-/// own small title once the row has gone under it. Earlier systems keep the
+/// its buttons sit in the bar above the title. So the bar is hidden and the
+/// row is the first thing in the scroll view. Earlier systems keep the
 /// system large title.
 private struct DiscoverTitleBar<Trailing: View>: ViewModifier {
 
     let title: String
-    let collapsed: Bool
     let trailing: Trailing
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
+            // The App Store shows no bar at all on its front pages: the row
+            // scrolls away and content runs up under the status bar. The
+            // title is still set so pushed pages get "Discover" as their
+            // back button.
             content
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        Text(title)
-                            .font(.headline)
-                            .opacity(collapsed ? 1 : 0)
-                            .animation(.easeInOut(duration: 0.15), value: collapsed)
-                            .accessibilityHidden(true)
-                    }
-                }
+                .toolbar(.hidden, for: .navigationBar)
         } else {
             content
                 .navigationTitle(title)
