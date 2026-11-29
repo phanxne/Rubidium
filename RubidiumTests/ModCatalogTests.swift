@@ -89,3 +89,40 @@ final class ModCatalogTests: XCTestCase {
         XCTAssertNil(ModCatalog.firstLine(of: nil))
     }
 }
+
+/// The byte-level keyword search that replaced `String.contains` for speed has
+/// to give the same answers the grapheme-level search did.
+final class TextMatchTests: XCTestCase {
+
+    func testUnlockTiersReadTheSameAsBefore() {
+        XCTAssertEqual(ModUnlock.detect(in: "Subscription unlocked, Pro too"), .subscription)
+        XCTAssertEqual(ModUnlock.detect(in: "PREMIUM features"), .premium)
+        XCTAssertEqual(ModUnlock.detect(in: "Injected with Pro"), .pro)
+        XCTAssertEqual(ModUnlock.detect(in: "pro"), .pro)
+        XCTAssertEqual(ModUnlock.detect(in: "(Pro) build"), .pro)
+        // "pro" inside a word is not the Pro tier.
+        XCTAssertNil(ModUnlock.detect(in: "provides better protection for your profile"))
+        XCTAssertNil(ModUnlock.detect(in: "improved"))
+        XCTAssertEqual(ModUnlock.detect(in: "Đã mở khoá"), .unlocked)
+        // Decomposed accents still match the composed needle.
+        XCTAssertEqual(ModUnlock.detect(in: "mua ha\u{0300}ng"), .iap)
+        XCTAssertNil(ModUnlock.detect(in: ""))
+        XCTAssertNil(ModUnlock.detect(in: nil))
+    }
+
+    func testCategoryGuessesReadTheSameAsBefore() {
+        XCTAssertEqual(AppCategorizer.guess(name: "Super Puzzle", subtitle: nil, description: nil), "Games")
+        XCTAssertEqual(AppCategorizer.guess(name: "Snap", subtitle: "Photo editor", description: nil), "Photo & Video")
+        XCTAssertEqual(AppCategorizer.guess(name: "Thing", subtitle: nil, description: "A VPN for everyone"), "Utilities")
+        XCTAssertEqual(AppCategorizer.guess(name: "Thing", subtitle: nil, description: nil), AppCategorizer.fallback)
+    }
+
+    func testWordMatchBoundaries() {
+        let word = TextMatch.bytes("pro")
+        XCTAssertTrue(TextMatch.containsWord(TextMatch.bytes("go pro now"), word))
+        XCTAssertTrue(TextMatch.containsWord(TextMatch.bytes("pro"), word))
+        XCTAssertTrue(TextMatch.containsWord(TextMatch.bytes("apro pro"), word))
+        XCTAssertFalse(TextMatch.containsWord(TextMatch.bytes("approve"), word))
+        XCTAssertFalse(TextMatch.containsWord(TextMatch.bytes("pr"), word))
+    }
+}

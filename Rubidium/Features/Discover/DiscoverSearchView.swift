@@ -76,8 +76,23 @@ struct DiscoverSearchView: View {
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
             .onChange(of: query) { _ in runSearch() }
-            .task(id: LandingKey(apps: sources.apps.count, resolved: categories.revision)) {
+            .task(id: landingKey) {
+                // `.task` runs again every time the tab appears, not only when
+                // its id changes, so without this every visit to Search
+                // re-sorted the whole catalogue it had already sorted.
+                guard landingKey != builtLandingKey else { return }
+                // Until the catalogue has been read, what Discover saved last
+                // time is a truer landing than the "nothing here" state an
+                // empty catalogue would draw.
+                if builtLandingKey == nil, suggested.isEmpty, browse.isEmpty,
+                   let saved = await DiscoverFeedSnapshot.loaded(),
+                   suggested.isEmpty, browse.isEmpty {
+                    suggested = Array(saved.essentials.prefix(5))
+                    browse = saved.categories
+                }
+                guard sources.hasLoadedApps else { return }
                 await buildLanding()
+                if !Task.isCancelled { builtLandingKey = landingKey }
             }
             // Hopped: `@Published` fires on `willSet`, so `sources.apps` still
             // holds the previous array inside this closure.
@@ -115,8 +130,17 @@ struct DiscoverSearchView: View {
 
     private struct LandingKey: Equatable {
         let apps: Int
+        let revision: Int
         let resolved: Int
     }
+
+    private var landingKey: LandingKey {
+        LandingKey(apps: sources.apps.count, revision: sources.revision,
+                   resolved: categories.revision)
+    }
+
+    /// The key the landing was last built for. See the `.task` above.
+    @State private var builtLandingKey: LandingKey?
 
     private func buildLanding() async {
         let apps = sources.apps
@@ -181,7 +205,7 @@ struct DiscoverSearchView: View {
                 }
             }
 
-            let tiles = preferences.chipCategories(browse, name: \.name, count: { $0.apps.count })
+            let tiles = preferences.chipCategories(browse, name: \.name, count: { $0.count })
             if !tiles.isEmpty {
                 Section {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())],
@@ -190,7 +214,7 @@ struct DiscoverSearchView: View {
                             Button {
                                 openedCategory = bucket
                             } label: {
-                                CategoryTile(name: bucket.name, count: bucket.apps.count)
+                                CategoryTile(name: bucket.name, count: bucket.count)
                             }
                             .buttonStyle(.plain)
                         }
@@ -214,7 +238,8 @@ struct DiscoverSearchView: View {
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets())
 
-            if recents.isEmpty && suggested.isEmpty && browse.isEmpty && !sources.apps.isEmpty {
+            if recents.isEmpty && suggested.isEmpty && browse.isEmpty
+                && (!sources.apps.isEmpty || (!sources.sources.isEmpty && !sources.hasLoadedApps)) {
                 // The catalogue is being sorted; say so rather than showing an
                 // empty state that is untrue a few seconds later.
                 HStack {

@@ -24,6 +24,31 @@ actor IconPalette {
 
     private init() {}
 
+    /// Everything already sampled, readable without awaiting the actor, so a
+    /// card that comes back on screen is drawn in its colours straight away
+    /// instead of in the fallback hue and then faded across. Written only
+    /// from the actor, read from anywhere, guarded by a lock.
+    private final class Settled: @unchecked Sendable {
+        private let lock = NSLock()
+        private var colors: [URL: Color] = [:]
+        private var meshes: [URL: [Color]] = [:]
+
+        func color(_ url: URL) -> Color? { lock.withLock { colors[url] } }
+        func mesh(_ url: URL) -> [Color]? { lock.withLock { meshes[url] } }
+        func set(_ color: Color, for url: URL) { lock.withLock { colors[url] = color } }
+        func set(_ mesh: [Color], for url: URL) { lock.withLock { meshes[url] = mesh } }
+    }
+
+    private nonisolated let settled = Settled()
+
+    nonisolated func cachedColor(for url: URL?) -> Color? {
+        url.flatMap { settled.color($0) }
+    }
+
+    nonisolated func cachedMeshColors(for url: URL?) -> [Color]? {
+        url.flatMap { settled.mesh($0) }
+    }
+
     /// The icon's dominant colour, or nil when there is no icon to sample.
     ///
     /// Coalesced per URL the same way `ImageCache` coalesces downloads: a feed
@@ -41,7 +66,10 @@ actor IconPalette {
 
         let result = await task.value
         inFlight[url] = nil
-        if let result { cache[url] = result }
+        if let result {
+            cache[url] = result
+            settled.set(result, for: url)
+        }
         return result
     }
 
@@ -69,6 +97,7 @@ actor IconPalette {
         guard let image = await ImageCache.shared.image(for: url),
               let colors = Self.gridColors(of: image) else { return nil }
         meshCache[url] = colors
+        settled.set(colors, for: url)
         return colors
     }
 
@@ -231,6 +260,12 @@ struct IconTint: ViewModifier {
 
     func body(content: Content) -> some View {
         content.task(id: iconURL) {
+            // Already sampled: set it without the fade, which is for colour
+            // arriving, not for colour that was here all along.
+            if let known = IconPalette.shared.cachedColor(for: iconURL) {
+                tint = known
+                return
+            }
             if let sampled = await IconPalette.shared.color(for: iconURL) {
                 withAnimation(.easeInOut(duration: 0.25)) { tint = sampled }
             }

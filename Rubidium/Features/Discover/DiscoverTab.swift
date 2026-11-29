@@ -21,8 +21,14 @@ struct DiscoverTab: View {
     @EnvironmentObject private var preferences: Preferences
 
     @State private var searchText = ""
-    @State private var feed = Feed()
+    @State private var feed = FeedValue()
     @State private var hasBuilt = false
+    /// Where what is on screen came from. Until a feed exists the page shows
+    /// only its title row, never a half-built or empty feed; a saved feed
+    /// from the last launch stands in until this launch's own is built.
+    private enum FeedOrigin { case none, saved, live }
+    @State private var feedOrigin = FeedOrigin.none
+    private var feedIsReady: Bool { feedOrigin != .none }
     @State private var showingRepositories = false
 
     /// The in-flight rebuilds, held so the next one can cancel them.
@@ -57,7 +63,7 @@ struct DiscoverTab: View {
     /// Bucketing by category means asking AppCategoryStore about every app in
     /// what can be a 15,000-row repository; doing that on each body pass would
     /// make every scroll frame pay for it.
-    private struct Feed {
+    struct FeedValue {
         var all: [BrowseApp] = []
         var featured: [BrowseApp] = []
         var recent: [BrowseApp] = []
@@ -72,13 +78,23 @@ struct DiscoverTab: View {
         var categories: [CategoryBucket] = []
     }
 
-    struct CategoryBucket: Identifiable {
+    struct CategoryBucket: Identifiable, Codable {
         let name: String
         let apps: [BrowseApp]
+        /// How many apps the category holds. Usually `apps.count`; a saved
+        /// feed keeps only the first few apps but the true count, so chips
+        /// order the same before the fresh build as after it.
+        let count: Int
         var id: String { name }
+
+        init(name: String, apps: [BrowseApp], count: Int? = nil) {
+            self.name = name
+            self.apps = apps
+            self.count = count ?? apps.count
+        }
     }
 
-    struct UnlockBucket: Identifiable {
+    struct UnlockBucket: Identifiable, Codable {
         let unlock: ModUnlock
         let apps: [BrowseApp]
         var id: String { unlock.rawValue }
@@ -98,6 +114,8 @@ struct DiscoverTab: View {
                         emptyState
                     } else if !trimmedQuery.isEmpty {
                         searchResults
+                    } else if !feedIsReady {
+                        loadingFeed
                     } else if feed.all.count < Self.smallCatalogue {
                         smallCatalogueList
                     } else if #available(iOS 26.0, *) {
@@ -133,9 +151,11 @@ struct DiscoverTab: View {
         // switched off, or refreshed into new builds. Without this the
         // catalogue is whatever it was at launch, and switching a repository
         // off leaves its apps on screen until the app is killed.
-        .onChange(of: sources.revision) { _ in rebuildCatalog() }
+        // `sources.revision` moves only together with `sources.apps`, which
+        // is subscribed below; reacting to both built every feed twice.
         .onChange(of: trimmedQuery) { _ in runSearch() }
         .onAppear {
+            if feedOrigin == .none { restoreSavedFeed() }
             if !hasBuilt { rebuildCatalog() }
         }
         // Hopped rather than run inline: `@Published` fires on `willSet`, so
@@ -196,7 +216,7 @@ struct DiscoverTab: View {
             LazyVStack(alignment: .leading, spacing: AppStoreMetrics.shelfGap - AppStoreMetrics.lockupRowInset) {
                 // One card is a whole section here, unlike the three-row
                 // rails below - so this gates on "any" rather than "enough".
-                if !preferences.chipCategories(feed.categories, name: \.name, count: { $0.apps.count }).isEmpty {
+                if !preferences.chipCategories(feed.categories, name: \.name, count: { $0.count }).isEmpty {
                     // 12 under the chips against 31 between shelves, as the App Store has it.
                     categoryChips.padding(.bottom, AppStoreMetrics.chipsToContent - (AppStoreMetrics.shelfGap - AppStoreMetrics.lockupRowInset))
                 }
@@ -328,7 +348,7 @@ struct DiscoverTab: View {
                 // falls into when nothing placed it, so it is never a chip.
                 ForEach(preferences.chipCategories(feed.categories,
                                                    name: \.name,
-                                                   count: { $0.apps.count })) { bucket in
+                                                   count: { $0.count })) { bucket in
                     NavigationLink {
                         CategoryAppsView(title: bucket.name, apps: bucket.apps)
                     } label: {
@@ -489,7 +509,71 @@ struct DiscoverTab: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// What the page shows for the second or so before its first feed is
+    /// built: the title row where it will be, and nothing under it to jump.
+    @ViewBuilder private var loadingFeed: some View {
+        if #available(iOS 26.0, *) {
+            VStack(spacing: 0) {
+                DiscoverTitleRow(title: "Discover", trailing: repositoriesButton)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else {
+            Color.clear
+        }
+    }
+
     // MARK: Building
+
+    /// Shows the feed saved at the end of the last launch while this one's is
+    /// built, so the page opens full instead of blank for a second or two.
+    private func warmFirstScreen(of saved: DiscoverFeedSnapshot) async {
+        let firstScreen = saved.hero.prefix(2) + saved.essentials.prefix(3)
+            + saved.recent.prefix(3) + saved.unlocked.prefix(1).flatMap { $0.apps.prefix(3) }
+        let icons = Array(Set(firstScreen.compactMap { categories.iconURL(for: $0.app) }))
+        let heroIcons = saved.hero.prefix(2).compactMap { categories.iconURL(for: $0.app) }
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await withTaskGroup(of: Void.self) { loads in
+                    for url in icons { loads.addTask { _ = await ImageCache.shared.image(for: url) } }
+                    for url in heroIcons {
+                        loads.addTask {
+                            _ = await IconPalette.shared.color(for: url)
+                            _ = await IconPalette.shared.meshColors(for: url)
+                        }
+                    }
+                }
+            }
+            group.addTask { try? await Task.sleep(nanoseconds: 400_000_000) }
+            // Whichever finishes first.
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
+    static func preloadSavedFeed() {
+        DiscoverFeedSnapshot.preload()
+    }
+
+    private func restoreSavedFeed() {
+        Task { @MainActor in
+            guard let saved = await DiscoverFeedSnapshot.loaded(),
+                  feedOrigin == .none else { return }
+            // The icons on the first screen, into memory before the feed is
+            // shown, so it opens with its artwork rather than placeholders
+            // that fill in a moment later. Bounded: a slow disk shows the feed
+            // anyway.
+            await warmFirstScreen(of: saved)
+            guard feedOrigin == .none else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                saved.apply(to: &feed)
+                feedOrigin = .saved
+            }
+        }
+    }
 
     /// The slices that only move when the catalogue itself does: deduping
     /// every repository's apps and re-sorting the result is the expensive
@@ -499,21 +583,46 @@ struct DiscoverTab: View {
 
         // Snapshotted on the main actor, built off it. See
         // `DiscoverFeedBuilder.catalogue`.
+        // Nothing to build from until the store has read its listings once;
+        // building now would publish an empty feed and flash it.
+        guard sources.hasLoadedApps else { return }
+
         let apps = sources.apps
         let featuredIDs = sources.sources.map(\.featuredAppIDs)
+        let resolved = categories.resolved
+        let chartPositions = categories.chartPositions
 
         catalogueRebuild?.cancel()
         catalogueRebuild = Task { @MainActor in
-            let catalogue = await Task.detached(priority: .userInitiated) {
-                DiscoverFeedBuilder.catalogue(apps: apps, featuredIDs: featuredIDs)
+            // The catalogue and the slices derived from it are built together
+            // and published in one go. Publishing the catalogue first drew the
+            // shelves, and the chips and featured card landed a beat later
+            // above them, pushing the whole page down.
+            let (catalogue, slices) = await Task.detached(priority: .userInitiated) {
+                let catalogue = DiscoverFeedBuilder.catalogue(apps: apps, featuredIDs: featuredIDs)
+                let slices = DiscoverFeedBuilder.build(
+                    DiscoverFeedInputs(all: catalogue.all,
+                                       featured: catalogue.featured,
+                                       resolved: resolved,
+                                       chartPositions: chartPositions))
+                return (catalogue, slices)
             }.value
 
             guard !Task.isCancelled else { return }
 
-            feed.all = catalogue.all
-            feed.featured = catalogue.featured
-            feed.recent = catalogue.recent
-            feed.unlocked = catalogue.unlocked
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                feed.all = catalogue.all
+                feed.featured = catalogue.featured
+                feed.recent = catalogue.recent
+                feed.unlocked = catalogue.unlocked
+                apply(slices)
+                feedOrigin = .live
+            }
+            DiscoverFeedSnapshot.save(feed: feed)
+
+            // Anything that resolved while this was building.
             rebuildDerived()
 
             // Seed the metadata every section below is built out of. The whole
@@ -536,7 +645,20 @@ struct DiscoverTab: View {
     /// Split from `rebuildCatalog` so a batch of resolutions costs a dictionary
     /// lookup per app and a sort over the few that survive it, rather than a
     /// fresh dedupe and a 15,000-element re-sort.
+    private func apply(_ slices: DiscoverFeedSlices) {
+        feed.hero = slices.hero
+        feed.popular = slices.popular
+        feed.essentials = slices.essentials
+        feed.healthFitness = slices.healthFitness
+        feed.social = slices.social
+        feed.categories = slices.categories
+    }
+
     private func rebuildDerived() {
+        // Nothing to derive from until this launch's own feed exists. A saved
+        // feed holds only a slice of the catalogue, and slices derived from
+        // that would be wrong.
+        guard feedOrigin == .live else { return }
         // Snapshotted here, on the main actor, and handed to a pure builder.
         // Reading the store from the background task instead would hop right
         // back onto the thread this exists to keep free.
@@ -571,12 +693,7 @@ struct DiscoverTab: View {
                 DiscoverFeedBuilder.build(inputs)
             }.value
 
-            feed.hero = slices.hero
-            feed.popular = slices.popular
-            feed.essentials = slices.essentials
-            feed.healthFitness = slices.healthFitness
-            feed.social = slices.social
-            feed.categories = slices.categories
+            apply(slices)
 
             isRebuildingDerived = false
             if derivedRebuildIsPending {
@@ -667,5 +784,110 @@ private struct DiscoverTitleRow<Trailing: View>: View {
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(Color(.tertiarySystemFill)))
         }
+    }
+}
+
+// MARK: - Saved feed
+
+/// The Discover feed as it last stood, kept on disk between launches.
+///
+/// Building the feed means reading every listing of every repository and
+/// sorting them - over a second on a phone with a large repository - and the
+/// page was blank for all of it on every launch. This is what was on screen
+/// last time, shown until the fresh build replaces it. Lists are trimmed to
+/// what the page itself draws; the full catalogue arrives with the build.
+struct DiscoverFeedSnapshot: Codable {
+
+    /// Bumped whenever the shape changes, so an old file is ignored rather
+    /// than decoded wrongly.
+    static let version = 1
+
+    struct Ranked: Codable {
+        let app: BrowseApp
+        let position: Int
+    }
+
+    var version = Self.version
+    var all: [BrowseApp]
+    var featured: [BrowseApp]
+    var recent: [BrowseApp]
+    var hero: [BrowseApp]
+    var essentials: [BrowseApp]
+    var popular: [Ranked]
+    var healthFitness: [BrowseApp]
+    var social: [BrowseApp]
+    var unlocked: [DiscoverTab.UnlockBucket]
+    var categories: [DiscoverTab.CategoryBucket]
+
+    /// Enough for every rail, which draws fifteen. Anything longer - a
+    /// "See All" list, a category's full page - waits for the build, which is
+    /// a second or two behind. Saving more made this file slower to read
+    /// than the build it stands in for.
+    private static let railLimit = 15
+    /// A category's chip needs only its name and count; a few apps keep its
+    /// page from opening empty in the moment before the build lands.
+    private static let categoryLimit = 6
+
+    private static var file: URL {
+        Paths.caches.appendingPathComponent("DiscoverFeed.json")
+    }
+
+    static func save(feed: DiscoverTab.FeedValue) {
+        let snapshot = DiscoverFeedSnapshot(
+            all: Array(feed.all.prefix(railLimit)),
+            featured: Array(feed.featured.prefix(railLimit)),
+            recent: feed.recent,
+            hero: feed.hero,
+            essentials: Array(feed.essentials.prefix(railLimit)),
+            popular: feed.popular.prefix(railLimit).map { Ranked(app: $0.app, position: $0.position) },
+            healthFitness: Array(feed.healthFitness.prefix(railLimit)),
+            social: Array(feed.social.prefix(railLimit)),
+            unlocked: feed.unlocked.map {
+                DiscoverTab.UnlockBucket(unlock: $0.unlock, apps: Array($0.apps.prefix(railLimit)))
+            },
+            categories: feed.categories.map {
+                DiscoverTab.CategoryBucket(name: $0.name, apps: Array($0.apps.prefix(categoryLimit)),
+                                           count: $0.count)
+            })
+        Task.detached(priority: .utility) {
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            try? data.write(to: file, options: .atomic)
+        }
+    }
+
+    /// The read started by `preload`, so the launch reads the file once.
+    @MainActor private static var pending: Task<DiscoverFeedSnapshot?, Never>?
+
+    @MainActor static func preload() {
+        guard pending == nil else { return }
+        pending = Task.detached(priority: .userInitiated) { load() }
+    }
+
+    /// The saved feed, read once per launch and then let go: it is only for
+    /// the first second or two.
+    @MainActor static func loaded() async -> DiscoverFeedSnapshot? {
+        preload()
+        let result = await pending?.value
+        return result
+    }
+
+    static func load() -> DiscoverFeedSnapshot? {
+        guard let data = try? Data(contentsOf: file),
+              let snapshot = try? JSONDecoder().decode(DiscoverFeedSnapshot.self, from: data),
+              snapshot.version == version else { return nil }
+        return snapshot
+    }
+
+    func apply(to feed: inout DiscoverTab.FeedValue) {
+        feed.all = all
+        feed.featured = featured
+        feed.recent = recent
+        feed.hero = hero
+        feed.essentials = essentials
+        feed.popular = popular.map { (app: $0.app, position: $0.position) }
+        feed.healthFitness = healthFitness
+        feed.social = social
+        feed.unlocked = unlocked
+        feed.categories = categories
     }
 }

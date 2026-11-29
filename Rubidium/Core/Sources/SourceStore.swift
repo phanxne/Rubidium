@@ -32,7 +32,7 @@ struct StoredSource: Identifiable, Equatable {
 }
 
 /// An app together with the repository it came from.
-struct BrowseApp: Identifiable, Equatable {
+struct BrowseApp: Identifiable, Equatable, Codable {
     let app: AltApp
     let sourceID: UUID
     let sourceName: String
@@ -89,6 +89,12 @@ final class SourceStore: ObservableObject {
     /// Counting `apps` is not enough: switching one repository off and another
     /// on can leave the count where it was.
     @Published private(set) var revision = 0
+
+    /// False until the first background build of `apps` has landed. Before
+    /// that an empty `apps` means "not read yet", not "no apps", and a screen
+    /// that drew an empty or tiny catalogue then would flash a state that is
+    /// untrue a second later.
+    @Published private(set) var hasLoadedApps = false
 
     private let stack: CoreDataStack
     private let fetcher: SourceFetcher
@@ -181,6 +187,10 @@ final class SourceStore: ObservableObject {
             let built: [BrowseApp] = await context.perform {
                 let request = CDSource.fetchRequest()
                 request.sortDescriptors = [NSSortDescriptor(key: "sortIndex", ascending: true)]
+                // Every app and every version is read below. Without this each
+                // relationship faults on first touch: one SQL round trip per
+                // app and another per app's versions, tens of thousands at launch.
+                request.relationshipKeyPathsForPrefetching = ["apps", "apps.versions"]
                 let rows = (try? context.fetch(request)) ?? []
                 return rows.filter { !disabled.contains($0.id) }.flatMap { row -> [BrowseApp] in
                     let name = row.name ?? row.url
@@ -193,6 +203,7 @@ final class SourceStore: ObservableObject {
             await MainActor.run {
                 guard let self, generation == self.loadGeneration else { return }
                 self.apps = built
+                self.hasLoadedApps = true
                 self.revision &+= 1
             }
         }

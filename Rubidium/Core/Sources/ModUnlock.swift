@@ -24,7 +24,7 @@ import Foundation
 /// Not a promise: this reflects the repository's own words, which are
 /// occasionally wrong or aspirational. It is a browsing axis, not a guarantee,
 /// and nothing in signing or installation reads it.
-enum ModUnlock: String, CaseIterable, Identifiable, Hashable {
+enum ModUnlock: String, CaseIterable, Identifiable, Hashable, Codable {
     case subscription = "Subscription"
     case premium      = "Premium"
     case pro          = "Pro"
@@ -94,13 +94,13 @@ enum ModUnlock: String, CaseIterable, Identifiable, Hashable {
     /// and matching it loosely put half the catalogue in the Pro bucket.
     static func detect(in text: String?) -> ModUnlock? {
         guard let text, !text.isEmpty else { return nil }
-        let haystack = text.lowercased()
+        let haystack = TextMatch.bytes(text)
 
-        for matcher in matchers {
+        for matcher in byteMatchers {
             for needle in matcher.needles {
-                if needle == "pro" {
-                    if haystack.matchesWord("pro") { return matcher.unlock }
-                } else if haystack.contains(needle) {
+                if needle == proBytes {
+                    if TextMatch.containsWord(haystack, needle) { return matcher.unlock }
+                } else if TextMatch.contains(haystack, needle) {
                     return matcher.unlock
                 }
             }
@@ -108,30 +108,17 @@ enum ModUnlock: String, CaseIterable, Identifiable, Hashable {
         return nil
     }
 
+    /// `matchers` in the form `TextMatch` searches, built once rather than
+    /// for each of the thousands of descriptions a feed build reads.
+    private static let byteMatchers: [(unlock: ModUnlock, needles: [[UInt8]])] =
+        matchers.map { ($0.unlock, $0.needles.map(TextMatch.bytes)) }
+    private static let proBytes = TextMatch.bytes("pro")
+
     /// The tier for a listing, read from its newest version's notes.
     static func detect(in app: AltApp) -> ModUnlock? {
         for version in app.versions {
             if let unlock = detect(in: version.localizedDescription) { return unlock }
         }
         return detect(in: app.subtitle) ?? detect(in: app.localizedDescription)
-    }
-}
-
-private extension String {
-    /// Whether the word appears delimited by something other than a letter,
-    /// so "pro" matches "injected with pro" and "pro unlocked" but not
-    /// "provides" or "improved".
-    func matchesWord(_ word: String) -> Bool {
-        var searchRange = startIndex..<endIndex
-        while let found = range(of: word, range: searchRange) {
-            let beforeOK = found.lowerBound == startIndex
-                || !self[index(before: found.lowerBound)].isLetter
-            let afterOK = found.upperBound == endIndex
-                || !self[found.upperBound].isLetter
-            if beforeOK && afterOK { return true }
-            guard found.upperBound < endIndex else { return false }
-            searchRange = found.upperBound..<endIndex
-        }
-        return false
     }
 }

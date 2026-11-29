@@ -18,7 +18,9 @@ actor ImageCache {
 
     static let shared = ImageCache()
 
-    private let memory = NSCache<NSString, UIImage>()
+    /// NSCache is thread-safe, which is what lets a view read it synchronously
+    /// while it builds - see `cachedImage(for:)`.
+    private nonisolated(unsafe) let memory = NSCache<NSString, UIImage>()
     private var inFlight: [URL: Task<UIImage?, Never>] = [:]
 
     private init() {
@@ -26,6 +28,16 @@ actor ImageCache {
         // Icons and screenshots are small; cap by cost so a few large
         // screenshots cannot evict every icon.
         memory.totalCostLimit = 64 * 1024 * 1024
+    }
+
+    /// The image if it is already decoded in memory, without waiting.
+    ///
+    /// A view that reads this as it is created draws the icon in its first
+    /// frame. Going through `image(for:)` instead always drew the placeholder
+    /// first and the icon a hop later, so every row that scrolled back into
+    /// view, and every page opened, re-"loaded" icons it already had.
+    nonisolated func cachedImage(for url: URL) -> UIImage? {
+        memory.object(forKey: Self.cacheKey(for: url) as NSString)
     }
 
     func image(for url: URL) async -> UIImage? {
@@ -52,10 +64,13 @@ actor ImageCache {
         return result
     }
 
-    private func load(url: URL, key: String) async -> UIImage? {
+    /// Nonisolated so disk reads and decodes for different icons run side by
+    /// side. Isolated to the actor, a screen of icons read and decoded one
+    /// after another.
+    private nonisolated func load(url: URL, key: String) async -> UIImage? {
         let fileURL = Paths.imageCache.appendingPathComponent(key)
 
-        if let data = try? Data(contentsOf: fileURL), let image = UIImage(data: data) {
+        if let data = try? Data(contentsOf: fileURL), let image = Self.decoded(data) {
             memory.setObject(image, forKey: key as NSString, cost: Self.decodedCost(of: image))
             return image
         }
@@ -63,11 +78,19 @@ actor ImageCache {
         guard let (data, response) = try? await URLSession.shared.data(from: url),
               let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode),
-              let image = UIImage(data: data) else { return nil }
+              let image = Self.decoded(data) else { return nil }
 
         try? data.write(to: fileURL, options: .atomic)
         memory.setObject(image, forKey: key as NSString, cost: Self.decodedCost(of: image))
         return image
+    }
+
+    /// Decoded here, off the main thread. `UIImage(data:)` alone defers the
+    /// decode to the first time the image is drawn, which is on the main
+    /// thread in the middle of a scroll.
+    private nonisolated static func decoded(_ data: Data) -> UIImage? {
+        guard let image = UIImage(data: data) else { return nil }
+        return image.preparingForDisplay() ?? image
     }
 
     /// Decoded bitmap size, which is what the cache actually holds. The
@@ -101,6 +124,15 @@ struct RemoteImage<Placeholder: View>: View {
 
     @State private var image: UIImage?
 
+    init(url: URL?, contentMode: ContentMode = .fill,
+         @ViewBuilder placeholder: @escaping () -> Placeholder) {
+        self.url = url
+        self.contentMode = contentMode
+        self.placeholder = placeholder
+        // Already in memory: draw it in the first frame, no placeholder.
+        _image = State(initialValue: url.flatMap { ImageCache.shared.cachedImage(for: $0) })
+    }
+
     var body: some View {
         Group {
             if let image {
@@ -128,6 +160,14 @@ struct RemoteImage<Placeholder: View>: View {
         // task bail while the cancelled old load was still suspended in the
         // cache, so the new url's image never loaded.
         guard let url else { return }
+
+        // In memory: swap it in now, with no fade - it is not arriving, it
+        // was already here. This is also the path for a reused view whose
+        // url changed.
+        if let cached = ImageCache.shared.cachedImage(for: url) {
+            if image !== cached { image = cached }
+            return
+        }
 
         let loaded = await ImageCache.shared.image(for: url)
         if !Task.isCancelled {

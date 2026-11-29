@@ -57,6 +57,10 @@ struct RubidiumApp: App {
     @StateObject private var expiry = ExpiryNotifier()
 
     init() {
+        // Start reading the saved Discover feed now, before the first view
+        // exists, so it is ready by the time the tab asks for it.
+        DiscoverTab.preloadSavedFeed()
+
         // A sign that was killed mid-run leaves an extracted IPA behind, which
         // can be gigabytes. Clear those before doing anything else.
         Paths.purgeStaleScratchDirectories()

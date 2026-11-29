@@ -49,17 +49,74 @@ enum AppCategorizer {
     static let fallback = "Other"
 
     static func guess(name: String, subtitle: String?, description: String?) -> String {
-        let haystack = [name, subtitle ?? "", description ?? ""]
-            .joined(separator: " ")
-            .lowercased()
+        let haystack = TextMatch.bytes([name, subtitle ?? "", description ?? ""]
+            .joined(separator: " "))
 
-        for bucket in buckets where bucket.keywords.contains(where: { haystack.contains($0) }) {
+        for bucket in byteBuckets
+        where bucket.keywords.contains(where: { TextMatch.contains(haystack, $0) }) {
             return bucket.category
         }
         return fallback
     }
 
+    /// `buckets` with each keyword already in the form `TextMatch` searches.
+    private static let byteBuckets: [(category: String, keywords: [[UInt8]])] =
+        buckets.map { ($0.category, $0.keywords.map(TextMatch.bytes)) }
+
     static func guess(_ app: AltApp) -> String {
         guess(name: app.name, subtitle: app.subtitle, description: app.localizedDescription)
+    }
+}
+
+/// Keyword search over UTF-8 bytes.
+///
+/// `String.contains` compares by grapheme cluster, which is correct and slow:
+/// matching a few dozen keywords against every description in an 18,000-listing
+/// catalogue took over a second at launch. Lowercasing and normalising once,
+/// then searching bytes with `memmem`, gives the same answers for these
+/// keywords at a small fraction of the cost.
+enum TextMatch {
+
+    /// Lowercased, canonically composed UTF-8, so a keyword and a description
+    /// that spell an accented letter differently still compare equal.
+    static func bytes(_ text: String) -> [UInt8] {
+        Array(text.lowercased().precomposedStringWithCanonicalMapping.utf8)
+    }
+
+    static func contains(_ haystack: [UInt8], _ needle: [UInt8]) -> Bool {
+        guard !needle.isEmpty else { return true }
+        guard haystack.count >= needle.count else { return false }
+        return haystack.withUnsafeBytes { hay in
+            needle.withUnsafeBytes { word in
+                memmem(hay.baseAddress, hay.count, word.baseAddress, word.count) != nil
+            }
+        }
+    }
+
+    /// Whether `word` appears with no letter directly before or after it.
+    /// Any non-ASCII byte counts as part of a letter, which errs towards no
+    /// match - the safe side for a word as short as "pro".
+    static func containsWord(_ haystack: [UInt8], _ word: [UInt8]) -> Bool {
+        guard !word.isEmpty, haystack.count >= word.count else { return false }
+        func isLetter(_ byte: UInt8) -> Bool {
+            byte >= 0x80 || (byte >= 0x61 && byte <= 0x7A) || (byte >= 0x41 && byte <= 0x5A)
+        }
+        return haystack.withUnsafeBytes { hay -> Bool in
+            word.withUnsafeBytes { needle -> Bool in
+                guard let base = hay.baseAddress else { return false }
+                var offset = 0
+                while offset <= hay.count - needle.count,
+                      let found = memmem(base + offset, hay.count - offset,
+                                         needle.baseAddress, needle.count) {
+                    let start = base.distance(to: UnsafeRawPointer(found))
+                    let end = start + needle.count
+                    let beforeOK = start == 0 || !isLetter(hay[start - 1])
+                    let afterOK = end == hay.count || !isLetter(hay[end])
+                    if beforeOK && afterOK { return true }
+                    offset = start + 1
+                }
+                return false
+            }
+        }
     }
 }

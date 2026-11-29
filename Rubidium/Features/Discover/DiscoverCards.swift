@@ -248,8 +248,12 @@ struct FeaturedAppCard: View {
         self.ratingCount = ratingCount
         self.iconURL = iconURL
         self.onOpen = onOpen
-        _tint = State(initialValue: DiscoverTint.color(for: browseApp.app.bundleIdentifier,
-                                                       saturation: 0.62, brightness: 0.78))
+        // Colours already sampled are used from the first frame; the hashed
+        // hue is only for an icon that has never been seen.
+        _tint = State(initialValue: IconPalette.shared.cachedColor(for: iconURL)
+                      ?? DiscoverTint.color(for: browseApp.app.bundleIdentifier,
+                                            saturation: 0.62, brightness: 0.78))
+        _meshColors = State(initialValue: IconPalette.shared.cachedMeshColors(for: iconURL))
     }
 
     /// The App Store's editorial card: art above, a lockup bar below, both in
@@ -281,6 +285,10 @@ struct FeaturedAppCard: View {
                            fallbackKey: app.bundleIdentifier,
                            tint: $tint))
         .task(id: iconURL) {
+            if let known = IconPalette.shared.cachedMeshColors(for: iconURL) {
+                meshColors = known
+                return
+            }
             let colors = await IconPalette.shared.meshColors(for: iconURL)
             withAnimation(.easeInOut(duration: 0.25)) { meshColors = colors }
         }
