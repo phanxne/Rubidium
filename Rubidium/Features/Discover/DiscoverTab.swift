@@ -108,6 +108,8 @@ struct DiscoverTab: View {
                             // No blur over the title while it is still on the page; the
                             // bar gets its edge back once the title has gone under it.
                             .scrollEdgeEffectHidden(!titleIsUnderBar, for: .top)
+                            // The App Store's soft fade, not a hard-edged band.
+                            .scrollEdgeEffectStyle(.soft, for: .top)
                     } else {
                         content
                     }
