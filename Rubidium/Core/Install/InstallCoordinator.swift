@@ -339,6 +339,8 @@ final class InstallCoordinator: ObservableObject {
         // Fetched before the guard, not after it: there is exactly one
         // certificate and it is not the user's to supply, so "not configured
         // yet" is a thing to fix silently rather than an error to report.
+        // The simulator never serves anything, so it needs no certificate.
+        #if !targetEnvironment(simulator)
         await tls.ensureCertificate()
 
         guard tls.isConfigured else {
@@ -346,6 +348,7 @@ final class InstallCoordinator: ObservableObject {
             job.set(stage: .failed(TLSIdentityError.notConfigured.localizedDescription))
             return job
         }
+        #endif
 
         // ------------------------------------------------------------------
         // Sign
@@ -406,6 +409,18 @@ final class InstallCoordinator: ObservableObject {
             discardUnrecorded()
             return job
         }
+
+        #if targetEnvironment(simulator)
+        let installedInSimulator = await installInSimulator(
+            ipa: outputIPA, bundleIdentifier: bundleIdentifier, version: version, title: title,
+            job: job, installed: installed, sourceName: sourceName ?? item.sourceName,
+            certificateID: certificate.id, libraryItemID: item.id)
+        if installedInSimulator, let signedItem, options.deleteSignedAfterInstall {
+            library.delete(signedItem)
+        }
+        if !installedInSimulator { discardUnrecorded() }
+        return job
+        #endif
 
         do {
             let handoff = try await startServing(ipa: outputIPA,
@@ -654,6 +669,7 @@ final class InstallCoordinator: ObservableObject {
         // until the app is force-quit.
         guard claimServer(for: job) else { return job }
 
+        #if !targetEnvironment(simulator)
         await context.tls.ensureCertificate()
 
         guard context.tls.isConfigured else {
@@ -661,6 +677,7 @@ final class InstallCoordinator: ObservableObject {
             job.set(stage: .failed(TLSIdentityError.notConfigured.localizedDescription))
             return job
         }
+        #endif
 
         guard item.fileExists else {
             let message = "The signed IPA is no longer in the Library."
@@ -676,6 +693,16 @@ final class InstallCoordinator: ObservableObject {
             job.set(stage: .failed(message))
             return job
         }
+
+        #if targetEnvironment(simulator)
+        let installedInSimulator = await installInSimulator(
+            ipa: item.fileURL, bundleIdentifier: bundleIdentifier,
+            version: item.version ?? "1.0", title: item.displayName,
+            job: job, installed: context.installed, sourceName: item.sourceName,
+            certificateID: item.certificateID, libraryItemID: item.originalItemID)
+        if installedInSimulator, deletingAfterInstall { context.library.delete(item) }
+        return job
+        #endif
 
         job.set(stage: .serving)
         job.set(fraction: 0.1, detail: "Starting local server")
@@ -734,6 +761,53 @@ final class InstallCoordinator: ObservableObject {
 
         return job
     }
+
+    // MARK: Simulator
+
+    #if targetEnvironment(simulator)
+    /// The simulator's stand-in for serve-and-hand-off: `sim-installd` on the
+    /// Mac checks the IPA as installd would and installs it on this simulator.
+    /// Unlike the real handoff, it answers, so the row is confirmed or never
+    /// written.
+    private func installInSimulator(ipa: URL,
+                                    bundleIdentifier: String,
+                                    version: String,
+                                    title: String,
+                                    job: InstallJob,
+                                    installed: InstalledStore,
+                                    sourceName: String?,
+                                    certificateID: UUID?,
+                                    libraryItemID: UUID?) async -> Bool {
+        job.set(stage: .awaitingSystem)
+        job.set(fraction: 0.9, detail: "Installing in the simulator")
+        do {
+            let result = try await SimulatorInstall.install(
+                ipa: ipa, bundleIdentifier: bundleIdentifier, version: version, title: title,
+                log: { [weak job] line in job?.log(line) })
+            for line in result.log { job.log(line) }
+            guard result.ok else {
+                job.log("FAILED: \(result.message)")
+                job.set(stage: .failed(result.message))
+                return false
+            }
+            let id = installed.record(bundleIdentifier: bundleIdentifier,
+                                      displayName: title,
+                                      version: version,
+                                      sourceName: sourceName,
+                                      certificateID: certificateID,
+                                      libraryItemID: libraryItemID)
+            installed.confirm(id: id)
+            job.log(result.message)
+            job.set(stage: .handedOff)
+            job.set(fraction: 1, detail: result.message)
+            return true
+        } catch {
+            job.log("FAILED: \(error.localizedDescription)")
+            job.set(stage: .failed(error.localizedDescription))
+            return false
+        }
+    }
+    #endif
 
     // MARK: Serving
 
