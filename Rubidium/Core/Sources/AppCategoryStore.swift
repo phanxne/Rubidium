@@ -57,7 +57,7 @@ final class AppCategoryStore: ObservableObject {
     @Published private(set) var revision = 0
 
     private let lookup: AppCategoryLookup
-    private let cacheFile = Paths.appCategories.appendingPathComponent("metadata.json")
+    private let cacheFile: URL
     /// genreId -> (bundleIdentifier -> 1-based chart position). One fetch
     /// covers every app in that genre, so this is keyed by genre rather than
     /// by app. In-memory: charts move daily and are cheap to re-fetch.
@@ -73,9 +73,47 @@ final class AppCategoryStore: ObservableObject {
     private var isCoalescing = false
     private var cacheIsDirty = false
 
-    init(lookup: AppCategoryLookup = .shared) {
+    init(lookup: AppCategoryLookup = .shared,
+         cacheFile: URL = Paths.appCategories.appendingPathComponent("metadata.json")) {
         self.lookup = lookup
-        loadCache()
+        self.cacheFile = cacheFile
+        // Off the main thread. This ran inline, and decoding a few thousand
+        // entries held the first frame for over 100ms in Release and seconds
+        // in Debug - long enough that taps in the first moments after launch
+        // went nowhere.
+        cacheLoad = Task { [cacheFile] in
+            let cached = await Task.detached(priority: .userInitiated) {
+                Self.readCache(cacheFile)
+            }.value
+            // Anything resolved while the file was being read is newer.
+            resolvedStorage = cached.merging(resolvedStorage) { _, newer in newer }
+            isCacheLoaded = true
+            revision &+= 1
+            let deferred = deferredUntilLoaded
+            deferredUntilLoaded = []
+            for work in deferred { work() }
+        }
+    }
+
+    private var cacheLoad: Task<Void, Never>?
+    private var isCacheLoaded = false
+    /// Lookups asked for before the cache was read. Run once it is, so an app
+    /// already in the cache is not fetched again just because the request
+    /// arrived first.
+    private var deferredUntilLoaded: [() -> Void] = []
+
+    /// Returns once the cached metadata is in `resolved`. Whatever snapshots
+    /// `resolved` to build something that will not rebuild on `revision`
+    /// should wait for this.
+    func cacheLoaded() async {
+        await cacheLoad?.value
+    }
+
+    /// True, after deferring `work`, while the cache is still being read.
+    private func deferWhileLoading(_ work: @escaping () -> Void) -> Bool {
+        guard !isCacheLoaded else { return false }
+        deferredUntilLoaded.append(work)
+        return true
     }
 
     /// Best category available right now: the real App Store genre if
@@ -123,6 +161,7 @@ final class AppCategoryStore: ObservableObject {
     ///   batched, so the cost is `limit / 100` requests rather than `limit`.
     func ensureResolving(_ apps: [BrowseApp], limit: Int = 2_000) {
         guard usesAppStoreInfo else { return }
+        if deferWhileLoading({ [weak self] in self?.ensureResolving(apps, limit: limit) }) { return }
         // Deduped before the limit is applied, not after. One bundle
         // identifier routinely carries hundreds of separate mod listings
         // (356 for Instagram alone), so taking the first N *listings* spent
@@ -190,6 +229,9 @@ final class AppCategoryStore: ObservableObject {
     /// Convenience for a single-app screen (AppDetailView) - same
     /// dedup/in-flight guarantees as the batch form.
     func ensureResolving(bundleIdentifier: String) {
+        if deferWhileLoading({ [weak self] in self?.ensureResolving(bundleIdentifier: bundleIdentifier) }) {
+            return
+        }
         guard usesAppStoreInfo,
               resolvedStorage[bundleIdentifier] == nil,
               permanentMisses.contains(bundleIdentifier) == false,
@@ -222,6 +264,9 @@ final class AppCategoryStore: ObservableObject {
     /// would just spend the budget for a chart nobody scrolls to.
     func ensureResolvingCharts(for apps: [BrowseApp], genreLimit: Int = 8) {
         guard usesAppStoreInfo else { return }
+        if deferWhileLoading({ [weak self] in self?.ensureResolvingCharts(for: apps, genreLimit: genreLimit) }) {
+            return
+        }
         var appsPerGenre: [Int: Int] = [:]
         for app in apps {
             guard let genreId = resolvedStorage[app.app.bundleIdentifier]?.primaryGenreId else { continue }
@@ -242,6 +287,9 @@ final class AppCategoryStore: ObservableObject {
     /// (and therefore its genre) is known. One fetch serves every app in that
     /// genre, so repeat calls across a browse session are nearly free.
     func ensureResolvingChart(bundleIdentifier: String) {
+        if deferWhileLoading({ [weak self] in self?.ensureResolvingChart(bundleIdentifier: bundleIdentifier) }) {
+            return
+        }
         guard usesAppStoreInfo,
               let genreId = resolvedStorage[bundleIdentifier]?.primaryGenreId else { return }
         ensureResolvingChart(genreId: genreId)
@@ -310,10 +358,10 @@ final class AppCategoryStore: ObservableObject {
 
     // MARK: Persistence
 
-    private func loadCache() {
+    private nonisolated static func readCache(_ cacheFile: URL) -> [String: AppStoreMetadata] {
         guard let data = try? Data(contentsOf: cacheFile),
               let decoded = try? JSONDecoder().decode([String: AppStoreMetadata].self, from: data)
-        else { return }
+        else { return [:] }
         // Entries cached before a field was added decode with that field nil
         // and would never gain it, since a cache hit skips the lookup
         // entirely. Dropping them lets the next view re-resolve them whole.
@@ -321,7 +369,7 @@ final class AppCategoryStore: ObservableObject {
         // Each new field checked here invalidates every older entry, so the
         // list is deliberately short: only fields a screen genuinely cannot
         // work without belong in it.
-        resolvedStorage = decoded.filter { $0.value.primaryGenreId != nil && $0.value.trackName != nil }
+        return decoded.filter { $0.value.primaryGenreId != nil && $0.value.trackName != nil }
     }
 
     /// Encoded and written off the main thread. The dictionary holds thousands

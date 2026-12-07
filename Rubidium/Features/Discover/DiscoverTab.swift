@@ -589,11 +589,16 @@ struct DiscoverTab: View {
 
         let apps = sources.apps
         let featuredIDs = sources.sources.map(\.featuredAppIDs)
-        let resolved = categories.resolved
-        let chartPositions = categories.chartPositions
 
         catalogueRebuild?.cancel()
         catalogueRebuild = Task { @MainActor in
+            // The metadata cache is read off the main thread at launch; a feed
+            // built before it lands would publish without ratings or genres
+            // and then reshuffle when they arrive.
+            await categories.cacheLoaded()
+            guard !Task.isCancelled else { return }
+            let resolved = categories.resolved
+            let chartPositions = categories.chartPositions
             // The catalogue and the slices derived from it are built together
             // and published in one go. Publishing the catalogue first drew the
             // shelves, and the chips and featured card landed a beat later
