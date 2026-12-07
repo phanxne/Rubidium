@@ -162,13 +162,33 @@ struct RubidiumApp: App {
                 .task {
                     await tweakCatalog.refreshIfStale()
                 }
-                #if DEBUG && targetEnvironment(simulator)
+                #if targetEnvironment(simulator)
                 .task {
+                    // Simulator only - these builds never ship.
                     // `-RubidiumImportSigned <path to IPA>`: adds an IPA that is
                     // already signed to the Library as a signed copy, so the
                     // simulator install path can be exercised without a
                     // signing certificate in the simulator.
                     let arguments = ProcessInfo.processInfo.arguments
+                    // `-RubidiumImportIdentity <key or PEM> <profile>`: imports
+                    // a signing identity once, so signing can run in the
+                    // simulator without driving the file pickers.
+                    if let flag = arguments.firstIndex(of: "-RubidiumImportIdentity"),
+                       arguments.indices.contains(flag + 2) {
+                        let profileURL = URL(fileURLWithPath: arguments[flag + 2])
+                        let name = (try? ProvisioningProfile.parse(data: Data(contentsOf: profileURL)))?.name
+                        if !certificates.certificates.contains(where: { $0.name == name }) {
+                            do {
+                                try certificates.importIdentity(
+                                    identityURL: URL(fileURLWithPath: arguments[flag + 1]),
+                                    password: "",
+                                    profileURL: profileURL)
+                                print("-RubidiumImportIdentity: imported \(name ?? "identity")")
+                            } catch {
+                                print("-RubidiumImportIdentity failed: \(error)")
+                            }
+                        }
+                    }
                     if let flag = arguments.firstIndex(of: "-RubidiumImportSigned"),
                        arguments.indices.contains(flag + 1) {
                         let source = URL(fileURLWithPath: arguments[flag + 1])
