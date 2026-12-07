@@ -99,6 +99,17 @@ struct InstallSheet: View {
     /// claiming an outcome Rubidium cannot observe.
     private var handoffExplanation: some View {
         VStack(alignment: .leading, spacing: 10) {
+            #if targetEnvironment(simulator)
+            // sim-installd answers, unlike iOS, so this is an outcome.
+            Label("Installed", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .font(.subheadline.weight(.medium))
+
+            Text(job.detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            #else
             Label("Handed off to iOS", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
                 .font(.subheadline.weight(.medium))
@@ -108,6 +119,7 @@ struct InstallSheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            #endif
 
             if job.serverGraceRemaining > 0 {
                 VStack(alignment: .leading, spacing: 5) {

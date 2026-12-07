@@ -43,7 +43,11 @@ final class InstallJob: ObservableObject, Identifiable {
             case .signing:        return "Signing"
             case .serving:        return "Preparing install"
             case .awaitingSystem: return "Waiting for iOS"
+            #if targetEnvironment(simulator)
+            case .handedOff:      return "Installed"
+            #else
             case .handedOff:      return "Handed off"
+            #endif
             case .failed:         return "Failed"
             }
         }
