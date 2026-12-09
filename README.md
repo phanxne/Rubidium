@@ -10,7 +10,9 @@ first time — use Xcode or an existing AltStore/SideStore for the initial insta
 
 ## Status
 
-**All four phases are implemented.** What works today:
+Rubidium works but has not had a release yet. See the [roadmap](docs/ROADMAP.md),
+the [full feature list](docs/FEATURES.md) and the [changelog](CHANGELOG.md).
+What works today:
 
 - zsign vendored and bridged to Swift, with full log capture
 - Certificate + provisioning profile import (`.p12`, PEM bundle or bare private
@@ -56,7 +58,7 @@ Set your development team on the `Rubidium` target before building to a device.
 ### Run the bridge tests first
 
 ```bash
-xcodebuild test -scheme Rubidium -destination 'platform=iOS Simulator,name=iPhone 15'
+xcodebuild test -scheme Rubidium -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
 `BridgeTests.testZsignRespondsToVersionFlag` is the one that matters. If it
@@ -65,7 +67,7 @@ downstream can work. Fix it before looking at anything else.
 
 ### Likely first-build fixes
 
-I could not compile this project while writing it, so budget time for these:
+If the first build fails, look here:
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -199,52 +201,53 @@ Installing on-device means handing a manifest to `itms-services://`, which is
 processed by iOS's own installer — not by Rubidium. That imposes constraints
 worth understanding before setting it up.
 
-**HTTPS from a publicly trusted certificate is mandatory.** Apps cannot add
-roots to the system trust store (`SecTrustSettingsSetTrustSettings` is macOS
-only) and the installer ignores user-installed configuration profiles, so a
-self-signed certificate cannot be made to work. The arrangement that does work:
+iOS only accepts the manifest over HTTPS from a certificate the device trusts.
+There are two ways to provide that, chosen in Settings › Installation.
 
-1. Point a domain you control at loopback — an A record for, say,
-   `install.example.com` with the value `127.0.0.1`.
-2. Get a real certificate for it from any public CA. A DNS-01 challenge issues
-   one for a domain that does not resolve to a reachable server.
-3. Bundle it as PKCS#12:
-   `openssl pkcs12 -export -out server.p12 -inkey privkey.pem -in fullchain.pem`
-4. Import it in Settings › Installation and run diagnostics.
+**Fully Local** serves everything from the phone. Rubidium makes its own
+certificate authority on the device, and you trust it once:
 
-Rubidium's listener binds to `127.0.0.1`, so no traffic leaves the device — DNS
-is only used to steer the installer back to loopback.
+1. In Settings › Installation, tap Save trust profile and save it to Files.
+2. Open the file, then install it from Settings › Profile Downloaded.
+3. In Settings › General › About › Certificate Trust Settings, switch on
+   Rubidium Local Install.
+4. Run diagnostics in Rubidium. Allow Local Network access when iOS asks.
+
+Installs are served from the phone's own `.local` name, so Wi-Fi is needed. The
+installer refuses a bare IP address.
+
+**Semi Local** serves only the app from the phone, and an HTTPS endpoint you run
+builds the manifest. There is nothing to trust on the phone, but the endpoint
+sees the app's identifier, name and version and the phone's local address. None
+is set by default. [Tools/manifest-endpoint](Tools/manifest-endpoint/README.md)
+is one you can deploy.
 
 **Two limits are structural, not bugs:**
 
 - *The handoff is one-way.* There is no completion callback and no error
-  channel. Rubidium knows it handed the URL to iOS; it cannot know whether the
-  install succeeded. The Installed tab is a log of handoffs, not a verified
-  inventory, and it says so.
+  channel. Rubidium can see what iOS fetched from its server, but not whether the
+  install succeeded. The Installed tab checks for each app afterwards as well as
+  iOS allows.
 - *The server must outlive the handoff.* Opening the URL backgrounds Rubidium,
-  and a backgrounded app stops being scheduled — which would kill the server the
-  installer is downloading from. A background task assertion buys roughly 30
-  seconds. That is enough for a loopback transfer of most IPAs, but it is a
-  ceiling rather than a margin; the install sheet counts it down and offers to
-  extend it.
+  and iOS suspends background apps, which would stop the server mid-download.
+  Rubidium plays silent audio during an install to stay running, and stops when
+  the install ends.
 
-**Diagnostics exist because every failure here looks identical.** DNS pointing
-at the wrong address, an expired certificate, a missing intermediate, DNS
-rebinding protection on your router — iOS reports all of them as "Unable to
-Install". The diagnostics screen tests each link separately and finishes with a
-real TLS handshake against Rubidium's own listener using the system trust store,
-which is exactly what the installer does. Passing it means the certificate,
-chain, hostname match and expiry are all genuinely acceptable.
-
-Certificates from public CAs expire every 90 days or so. When yours does,
-installs stop and diagnostics will name the reason.
+**Diagnostics exist because every failure here looks identical.** An untrusted
+certificate, a name that does not resolve, a server that cannot be reached: iOS
+reports all of them as "Unable to Install". The diagnostics screen tests each
+link separately and finishes with a real TLS handshake against Rubidium's own
+server.
 
 ---
 
 ## Licensing
 
-Rubidium is MIT-compatible and shares no code with Feather, which is GPL-3.0.
-Feather was an architectural reference only.
+Rubidium is licensed under the [GNU General Public License v3.0](LICENSE). If you
+distribute a changed version, you have to share its source under the same licence.
+
+It shares no code with Feather, which was an architectural reference only. It
+builds on:
 
 | Component | License |
 |---|---|

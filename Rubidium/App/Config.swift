@@ -37,7 +37,7 @@ enum Config {
             license: "Apache-2.0"
         )
         /// Rubidium follows Feather's architecture but shares no code with it -
-        /// Feather is GPL-3.0 and Rubidium is not a derivative work.
+        /// Rubidium is not a derivative work.
         static let inspiration = (
             name: "Feather",
             url: URL(string: "https://github.com/khcrysalis/Feather")!,

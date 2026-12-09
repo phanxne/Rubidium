@@ -1,0 +1,68 @@
+# Decisions
+
+Choices that shape Rubidium, newest first. Add new entries at the top and leave old ones as they are. If a decision is replaced, add a new entry and note "Replaced by" with its date on the old one.
+
+## 2026-12-09: GPL-3.0 licence
+
+**Decision:** Rubidium is licensed under GPL-3.0.
+**Why:** anyone who distributes a changed version has to share their source too.
+**Rejected:** MIT, which allows closed-source copies. No licence, which would leave nobody able to reuse the code legally.
+
+## 2026-12-09: Public repository, with `main` always current
+
+**Decision:** the repository is public. Work happens on short branches that merge into `main` once they build and pass tests.
+**Why:** the public page should show the app as it is. `main` had fallen 158 commits behind a long-lived branch.
+**Rejected:** a `main` that moves only on releases.
+
+## 2026-12-09: Direction in files, tasks in Issues
+
+**Decision:** `ROADMAP.md` holds direction, GitHub Issues hold every open task and bug, and `bugs.md` is a record of fixed ones. The files are updated in the same commit as the change they describe.
+**Why:** each item has one home, so the copies can't disagree.
+**Rejected:** keeping open bugs in both a file and Issues. Updating the files in occasional batches.
+
+## 2026-12-07: Test in the simulator with a stand-in installer
+
+**Decision:** everyday testing runs in the simulator. `Tools/sim-installd` checks each signed IPA as a phone would and installs it with `simctl`. These runs use Release builds.
+**Why:** the simulator cannot install IPAs itself, and testing every change on a phone is slow. Debug builds take seconds to load before the app starts, which hides real launch problems.
+**Limits:** a real over-the-air install and certificate trust still have to be tested on a phone.
+
+## 2026-11-26: Match the App Store by measuring it
+
+**Decision:** sizes and spacing come from measurements of the App Store on a phone, taken with `Tools/design-diff`.
+**Why:** matching by eye kept producing layouts that were nearly right.
+**Rejected:** copying from screenshots by eye.
+
+## 2026-10-26: Detect installed apps with marker URL schemes
+
+**Decision:** each signed app is given one of a fixed set of URL schemes that Rubidium can ask iOS about.
+**Why:** iOS does not give a sideloaded app the list of installed apps, and the installer never reports back.
+**Limits:** iOS honours 50 declared schemes, so the slots are reused.
+**Rejected:** relying only on the private installed-app list. It is still tried first, but it often returns nothing.
+
+## 2026-10-25: No default Semi Local endpoint
+
+**Decision:** Semi Local does nothing until you enter a manifest endpoint. `Tools/manifest-endpoint` is one you can deploy yourself.
+**Why:** the endpoint sees which apps you install and your device's local address. Nobody should send that to a third party without choosing to.
+**Rejected:** shipping with someone else's endpoint as the default.
+
+## 2026-10-19: Fully Local uses a certificate authority made on the device
+
+**Decision:** Rubidium creates its own root certificate, which you trust once, and serves installs from the device's `.local` name.
+**Why:** it needs no domain, no purchased certificate and no outside server.
+**Learned:** the system installer refuses a bare IP address even when Safari accepts it, and iOS has to be allowed to ask for Local Network access.
+**Rejected:** a shared public certificate for a name that points at the device.
+
+## 2026-09-12: Delete code nothing uses
+
+**Decision:** two modules that nothing called were deleted instead of finished.
+**Why:** four open bugs existed only inside them.
+
+## From the start
+
+These predate this file.
+
+- **zsign does all signing.** Rubidium contains no Mach-O or code-signature code of its own. Getting that wrong produces apps that fail in ways that are hard to trace.
+- **The Core Data model is written in code**, so the compiler checks it. A model file fails only at runtime.
+- **Repository data is decoded by hand.** Real repositories differ from the documented format, and one bad entry must not lose the rest.
+- **Signing keys can only be read while the device is unlocked.** This limits background signing, and that is accepted to protect the key.
+- **No telemetry.**

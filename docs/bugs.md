@@ -1,8 +1,10 @@
-# Bug Report — Rubidium — 2026-11-12
+# Bug record
+
+Past reviews and the bugs they fixed. Open bugs are in [GitHub Issues](https://github.com/phanxne/Rubidium/issues); do not add new ones here. Some commit hashes below are from before the history was rewritten and no longer resolve.
 
 ## Pass of 2026-11-12
 
-**Scope:** every authored Swift and C++ source file under `Rubidium/` (7 areas, 147 reader and skeptic passes). Each candidate was handed to two independent verifiers told to refute it; 70 candidates, 63 survived, 7 were refuted. All 63 were fixed the same day (commit `5a884a3`) and the 270-test suite passes.
+**Scope:** every authored Swift and C++ source file under `Rubidium/` (7 areas, 147 reader and skeptic passes). Each candidate was handed to two independent verifiers told to refute it; 70 candidates, 63 survived, 7 were refuted. All 63 were fixed the same day (commit `0cb1e41`) and the 270-test suite passes.
 
 | Severity | Found | Fixed |
 |---|---|---|

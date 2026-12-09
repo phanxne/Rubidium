@@ -1,0 +1,63 @@
+# Features
+
+What Rubidium does and how finished each part is.
+
+- **Shipped**: built and in the app
+- **Partial**: works, with the gap described
+- **Planned**: not built yet
+
+## Finding apps
+
+| Feature | Status | Notes |
+|---|---|---|
+| Repositories | Shipped | AltStore and SideStore formats. Add, reorder, refresh, remove |
+| Discover | Partial | Featured cards, shelves and category chips. Empty until a repository is added ([#2](https://github.com/phanxne/Rubidium/issues/2)) |
+| Category order and visibility | Shipped | Settings › Discover Categories |
+| Search | Shipped | Suggested apps, category tiles, recent searches |
+| App pages | Shipped | Screenshots, version history, privacy details, App Store ratings |
+| Choosing between builds | Shipped | Pick a version, then a build. The last source used is remembered |
+| Filters and sorting | Shipped | Rules saved as presets |
+| Get | Partial | Can fail without showing an error ([#1](https://github.com/phanxne/Rubidium/issues/1)) |
+| Background downloads | Shipped | Continue while Rubidium is closed |
+
+## Signing
+
+| Feature | Status | Notes |
+|---|---|---|
+| Certificate import | Shipped | `.p12`, PEM or bare private key, with a provisioning profile |
+| Expiry warnings | Shipped | In the app, and as notifications two days and twelve hours before |
+| App ID budget | Shipped | Estimates the weekly limit on free accounts from what Rubidium installed |
+| Signing options | Shipped | Global defaults, presets and per-app settings |
+| Entitlements | Shipped | View, compare, or replace with your own file |
+| Tweaks | Partial | `.dylib` and `.deb`, in a chosen order, plus a hosted catalogue. `.deb` files compressed with bzip2 are rejected, and large ones freeze the app while they unpack ([#6](https://github.com/phanxne/Rubidium/issues/6)) |
+| ElleKit swap | Shipped | Replaces a CydiaSubstrate the app already contains |
+| Signing logs | Shipped | Can be exported |
+
+## Installing
+
+| Feature | Status | Notes |
+|---|---|---|
+| Fully Local | Shipped | Everything stays on the device. Needs Wi-Fi and a one-time trust step |
+| Semi Local | Shipped | Needs a manifest endpoint that you run |
+| Diagnostics | Shipped | Tests each step of the install path separately |
+| Install queue | Shipped | Downloads and signs everything first, then shows the prompts one at a time |
+| Simulator installs | Shipped | For development only, through `Tools/sim-installd` |
+
+## After installing
+
+| Feature | Status | Notes |
+|---|---|---|
+| Library | Shipped | Import, sign, install and export. An app that is both imported and signed takes two rows ([#5](https://github.com/phanxne/Rubidium/issues/5)) |
+| Installed | Partial | iOS gives no full list, so detection is best effort. The empty screen has no next step ([#2](https://github.com/phanxne/Rubidium/issues/2)) |
+| Updates | Shipped | Matched by repository and listing, one at a time or all together |
+| Re-sign after a certificate change | Shipped | Uses the kept originals |
+| Signing ahead in the background | Partial | Only while the device is unlocked, and only for apps whose original was kept |
+
+## The app itself
+
+| Feature | Status | Notes |
+|---|---|---|
+| Appearance | Shipped | Accent colours and alternate app icons |
+| Storage management | Shipped | |
+| Guided first run | Planned | [#2](https://github.com/phanxne/Rubidium/issues/2) |
+| Public release | Planned | [#4](https://github.com/phanxne/Rubidium/issues/4) |
