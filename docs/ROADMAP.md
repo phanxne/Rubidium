@@ -4,7 +4,7 @@ Where Rubidium is going. Each item links to the issue that holds its details. Op
 
 ## Now
 
-- **Getting an app works, or says why it didn't.** Get can fail without an error. Fix it, then run the whole path from Get to installed in the simulator. ([#1](https://github.com/phanxne/Rubidium/issues/1))
+- **Get leads to the next step.** Get downloads an app into Library, but the button then goes back to Get as if nothing happened. Show that the app is in Library and continue to signing. ([#1](https://github.com/phanxne/Rubidium/issues/1))
 - **A new user knows what to do first.** First run and the empty screens each lead to one next step. ([#2](https://github.com/phanxne/Rubidium/issues/2))
 - **The whole app has been checked.** Accessibility, Dynamic Type, iOS 15, and the sign and install flows. ([#3](https://github.com/phanxne/Rubidium/issues/3))
 

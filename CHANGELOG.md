@@ -25,5 +25,6 @@ Nothing has been released yet, so this section covers everything the first versi
 
 ### Fixed
 
+- Signing logs no longer contain stray colour codes such as `[33m`.
 - The app no longer holds up its first screen at launch while it reads saved App Store details.
 - 63 problems found in a full review of the code, including three that could crash the app or let a malicious IPA write outside its folder.

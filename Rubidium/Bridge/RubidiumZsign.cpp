@@ -65,6 +65,26 @@ struct LogPump {
     std::string     partial;
 };
 
+/// Removes the terminal colour codes zsign puts in its messages (ESC [ ... m)
+/// and any trailing CR, so a line reads as plain text.
+std::string plainLine(const std::string &raw) {
+    std::string line;
+    line.reserve(raw.size());
+    for (size_t i = 0; i < raw.size(); ++i) {
+        if (raw[i] == '\x1B' && i + 1 < raw.size() && raw[i + 1] == '[') {
+            size_t end = i + 2;
+            while (end < raw.size() && (raw[end] < '@' || raw[end] > '~')) ++end;
+            i = end;
+            continue;
+        }
+        line.push_back(raw[i]);
+    }
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\0')) {
+        line.pop_back();
+    }
+    return line;
+}
+
 void *logPumpMain(void *raw) {
     LogPump *pump = static_cast<LogPump *>(raw);
     char buffer[kPipeChunk];
@@ -79,11 +99,7 @@ void *logPumpMain(void *raw) {
                 size_t nl = pump->partial.find('\n', start);
                 if (nl == std::string::npos) break;
 
-                std::string line = pump->partial.substr(start, nl - start);
-                // zsign colourises with ANSI escapes; strip trailing CR too.
-                while (!line.empty() && (line.back() == '\r' || line.back() == '\0')) {
-                    line.pop_back();
-                }
+                std::string line = plainLine(pump->partial.substr(start, nl - start));
                 if (pump->callback) {
                     pump->callback(line.c_str(), pump->context);
                 }
@@ -106,7 +122,9 @@ void *logPumpMain(void *raw) {
     }
 
     if (!pump->partial.empty() && pump->callback) {
-        pump->callback(pump->partial.c_str(), pump->context);
+        // The reset code after the last message arrives here on its own.
+        std::string line = plainLine(pump->partial);
+        if (!line.empty()) pump->callback(line.c_str(), pump->context);
         pump->partial.clear();
     }
     return nullptr;

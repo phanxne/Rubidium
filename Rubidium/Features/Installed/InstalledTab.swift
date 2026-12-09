@@ -427,7 +427,7 @@ struct InstalledTab: View {
                                            origin: .update(update.installed, update.build, update.newVersion))])
         queueCertificateID = Self.usableCertificate(for: update.installed,
                                                     in: certificates.certificates)?.id
-        autoStartQueue = queueCertificateID != nil && tls.isConfigured
+        autoStartQueue = queueCertificateID != nil && tls.isReadyToInstall
         showingQueue = true
     }
 
@@ -553,7 +553,7 @@ struct InstalledAppDetailView: View {
     }
 
     private var canResign: Bool {
-        original?.fileExists == true && selectedCertificate != nil && tls.isConfigured
+        original?.fileExists == true && selectedCertificate != nil && tls.isReadyToInstall
     }
 
     var body: some View {
@@ -863,7 +863,7 @@ struct InstalledAppDetailView: View {
                 }
                 .disabled(isResigning || !canResign)
 
-                if !tls.isConfigured {
+                if !tls.isReadyToInstall {
                     Text("Set up the install server in Settings › Installation first.")
                         .font(.caption)
                         .foregroundStyle(.orange)

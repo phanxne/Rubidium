@@ -168,7 +168,7 @@ struct CertificateRolloverView: View {
             SheetActionButton(title: selected.isEmpty
                                 ? "Select apps to re-sign"
                                 : "Re-sign \(selected.count) app\(selected.count == 1 ? "" : "s")",
-                              isEnabled: !selected.isEmpty && certificate != nil && tls.isConfigured,
+                              isEnabled: !selected.isEmpty && certificate != nil && tls.isReadyToInstall,
                               action: begin)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)

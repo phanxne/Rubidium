@@ -44,6 +44,17 @@ final class BridgeTests: XCTestCase {
                        + "-Dmain=zsign_main rename is not working.")
     }
 
+    /// zsign colours its messages for a terminal. The log is shown as plain text,
+    /// where the colour codes read as stray "[33m" characters.
+    func testLogLinesHaveNoTerminalColourCodes() async throws {
+        let log = ZsignLog()
+        let missing = scratch.appendingPathComponent("missing.ipa").path
+        try? await ZsignBridge.run(arguments: [missing], log: log)
+
+        XCTAssertFalse(log.text.isEmpty)
+        XCTAssertFalse(log.text.contains("\u{1B}"), "colour codes reached the log: \(log.text.debugDescription)")
+    }
+
     /// Two runs in a row must both parse their arguments. This catches a stale
     /// getopt `optind`, which silently makes every sign after the first a no-op.
     func testZsignArgumentParsingResetsBetweenRuns() async throws {

@@ -70,7 +70,7 @@ struct InstallQueueView: View {
                     Button("Stop", role: .destructive) { queue.cancel() }
                 } else if queue.remaining > 0 {
                     Button("Start") { start() }
-                        .disabled(certificate == nil || !tls.isConfigured)
+                        .disabled(certificate == nil || !tls.isReadyToInstall)
                 }
             }
         }
@@ -121,7 +121,7 @@ struct InstallQueueView: View {
                 }
             }
 
-            if !tls.isConfigured {
+            if !tls.isReadyToInstall {
                 Text("Set up the install server in Settings › Installation first.")
                     .font(.caption)
                     .foregroundStyle(.orange)

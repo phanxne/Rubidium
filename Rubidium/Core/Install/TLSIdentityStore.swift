@@ -212,6 +212,16 @@ final class TLSIdentityStore: ObservableObject {
 
     var isConfigured: Bool { commonName != nil }
 
+    /// Whether an install can be started. The simulator installs through
+    /// sim-installd, which needs no certificate to serve with.
+    var isReadyToInstall: Bool {
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        return isConfigured
+        #endif
+    }
+
     /// The profile that installs this device's root certificate.
     ///
     /// Not tracked as a "done" flag anywhere: whether the device actually

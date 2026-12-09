@@ -288,7 +288,7 @@ struct PrepareSignSheet: View {
     // MARK: Actions
 
     private var willInstall: Bool {
-        options.installAfterSigning && !options.dryRun && tls.isConfigured
+        options.installAfterSigning && !options.dryRun && tls.isReadyToInstall
     }
 
     private func start() {

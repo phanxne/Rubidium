@@ -8,8 +8,8 @@
 //  happen there. What it can do is everything else: sign exactly as on a
 //  phone, then give the signed IPA to `Tools/sim-installd`, a small daemon on
 //  the Mac. That daemon runs the checks installd runs on a device (signature,
-//  entitlements, embedded profile, application identifier, expiry, and
-//  whether a target device's UDID is provisioned), then rewrites the binary
+//  entitlements, embedded profile, expiry, and whether a target device's UDID
+//  is provisioned), then rewrites the binary
 //  for the simulator and installs it with `simctl`, so the app appears on the
 //  simulator's home screen and launches.
 //

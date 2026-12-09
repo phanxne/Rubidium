@@ -9,10 +9,11 @@ a device:
 
   1. Checks the signature (codesign --verify --deep --strict).
   2. Checks the embedded provisioning profile: not expired, issued for the
-     certificate that signed the app, an application identifier matching the
-     bundle, entitlements the profile allows, and (with --device) that the
-     device's UDID is provisioned.
-  3. Checks every app extension the same way.
+     certificate that signed the app, entitlements the profile allows, and
+     (with --device) that the device's UDID is provisioned. The bundle
+     identifier may differ from the profile's App ID, as it may on a phone.
+  3. Checks every app extension the same way, against the app's profile if it
+     has none of its own.
 
 If those pass, it rewrites the Mach-O binaries for the simulator platform,
 signs them ad hoc and installs the app with `simctl install`, so it appears on
@@ -24,6 +25,7 @@ Usage:
 --device     Also require this device UDID to be in the profile, as installd
              on that phone would. Defaults to $RUBIDIUM_DEVICE_UDID if set.
 --launch     Launch the app after installing, and report whether it stays up.
+             An app that quits still counts as installed.
 --check-only Run the checks but do not install.
 """
 
@@ -114,7 +116,7 @@ def allowed(value, pattern):
     return value == pattern
 
 
-def check_bundle(bundle, scratch, device, log, main_id=None):
+def check_bundle(bundle, scratch, device, log, main_id=None, main_profile=None):
     info = plistlib.loads((bundle / "Info.plist").read_bytes())
     bundle_id = info.get("CFBundleIdentifier", "")
     name = bundle.name
@@ -124,7 +126,14 @@ def check_bundle(bundle, scratch, device, log, main_id=None):
         raise Rejected(f"{name}: extension identifier {bundle_id} is not prefixed by the app's "
                        f"{main_id} (installd: AppexBundleIDNotPrefixed).")
 
-    profile = read_profile(bundle)
+    # zsign puts the profile in the app only, so an extension is checked against
+    # that one. Not yet confirmed on a phone: issue #9.
+    if main_profile is not None and not (bundle / "embedded.mobileprovision").exists():
+        profile = main_profile
+        log("  no profile of its own, checked against the app's "
+            "(not confirmed on a phone)")
+    else:
+        profile = read_profile(bundle)
     now = datetime.datetime.now(datetime.timezone.utc)
     expiry = profile["ExpirationDate"]
     if expiry.tzinfo is None:
@@ -155,9 +164,13 @@ def check_bundle(bundle, scratch, device, log, main_id=None):
     ents = read_entitlements(bundle)
     app_identifier = ents.get("application-identifier", "")
     prefix = (profile.get("ApplicationIdentifierPrefix") or [""])[0]
+    if not app_identifier:
+        raise Rejected(f"{name}: no application-identifier entitlement.")
+    # Not a rejection: iOS installs an app whose bundle identifier differs from
+    # the profile's App ID, and signing a whole library with one exact-ID
+    # profile relies on it. See AppIDBudget.swift.
     if app_identifier != f"{prefix}.{bundle_id}":
-        raise Rejected(f"{name}: application-identifier {app_identifier or '(none)'} does not match "
-                       f"{prefix}.{bundle_id} (installd: MismatchedApplicationIdentifierEntitlement).")
+        log(f"  signed as {app_identifier}, which differs from the bundle identifier (allowed)")
     for key, value in ents.items():
         if key not in granted:
             raise Rejected(f"{name}: entitlement {key} is not in the profile "
@@ -166,7 +179,7 @@ def check_bundle(bundle, scratch, device, log, main_id=None):
             raise Rejected(f"{name}: entitlement {key}={value!r} is outside the profile's "
                            f"{granted[key]!r}.")
     log(f"  {len(ents)} entitlements, all allowed by the profile")
-    return bundle_id
+    return bundle_id, profile
 
 
 def check_app(app, scratch, device, log):
@@ -176,9 +189,9 @@ def check_app(app, scratch, device, log):
         raise Rejected(f"Signature does not verify: {detail}")
     log("Signature verifies (codesign --verify --deep --strict).")
 
-    main_id = check_bundle(app, scratch, device, log)
+    main_id, main_profile = check_bundle(app, scratch, device, log)
     for appex in sorted(app.glob("PlugIns/*.appex")) + sorted(app.glob("Extensions/*.appex")):
-        check_bundle(appex, scratch, device, log, main_id=main_id)
+        check_bundle(appex, scratch, device, log, main_id=main_id, main_profile=main_profile)
     return main_id
 
 
@@ -239,6 +252,32 @@ def convert_for_simulator(app, scratch, log):
 # Requests
 # --------------------------------------------------------------------------
 
+def launch_problem(udid, bundle_id, log):
+    """Launches the app. Returns what went wrong, or None if it stays up."""
+    launched = run("xcrun", "simctl", "launch", udid, bundle_id, check=False)
+    if launched.returncode != 0:
+        return "It would not launch: " + launched.stderr.decode(errors="replace").strip()
+    pid = launched.stdout.decode().split(":")[-1].strip()
+    time.sleep(3)
+    alive = run("xcrun", "simctl", "spawn", udid, "launchctl", "list", check=False).stdout.decode()
+    if pid in [line.split("\t")[0] for line in alive.splitlines()]:
+        log(f"Launched (pid {pid}) and still running after three seconds.")
+        return None
+
+    # dyld names the missing library on the console and nowhere easier to read.
+    try:
+        again = subprocess.run(["xcrun", "simctl", "launch", "--console", udid, bundle_id],
+                               capture_output=True, timeout=10)
+        output = (again.stdout + again.stderr).decode(errors="replace")
+    except subprocess.TimeoutExpired:
+        output = ""
+    missing = [line.split("Library not loaded:")[1].strip()
+               for line in output.splitlines() if "Library not loaded:" in line]
+    if missing:
+        return f"It quit on launch because the simulator could not load {missing[0]}."
+    return "It quit within three seconds of launching."
+
+
 def handle(folder, args):
     lines = []
 
@@ -271,18 +310,14 @@ def handle(folder, args):
             log(f"Installed on simulator {udid}.")
             message = f"Installed {request.get('title')} in the simulator."
             if args.launch:
-                launched = run("xcrun", "simctl", "launch", udid, bundle_id, check=False)
-                if launched.returncode != 0:
-                    raise Rejected("Installed, but it would not launch: "
-                                   + launched.stderr.decode(errors="replace").strip())
-                pid = launched.stdout.decode().split(":")[-1].strip()
-                time.sleep(3)
-                alive = run("xcrun", "simctl", "spawn", udid, "launchctl", "list",
-                            check=False).stdout.decode()
-                if pid and pid not in alive:
-                    raise Rejected("Installed, but it quit within three seconds of launching.")
-                log(f"Launched (pid {pid}) and still running after three seconds.")
-                message = f"Installed and launched {request.get('title')} in the simulator."
+                problem = launch_problem(udid, bundle_id, log)
+                if problem:
+                    # Installed all the same. An app built for a phone can need
+                    # libraries the simulator does not have.
+                    log(problem)
+                    message += f" {problem}"
+                else:
+                    message = f"Installed and launched {request.get('title')} in the simulator."
             ok = True
     except Rejected as e:
         message = str(e)

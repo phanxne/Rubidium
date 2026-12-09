@@ -2,6 +2,12 @@
 
 Choices that shape Rubidium, newest first. Add new entries at the top and leave old ones as they are. If a decision is replaced, add a new entry and note "Replaced by" with its date on the old one.
 
+## 2026-12-09: sim-installd accepts what zsign produces
+
+**Decision:** sim-installd accepts an app whose bundle identifier differs from the profile's App ID, and checks an extension without its own profile against the app's. An app that installs but quits on launch counts as installed, with the reason shown.
+**Why:** iPhones install apps whose identifier differs from the App ID, and signing many apps with one profile depends on it. Apps built for a phone can need libraries the simulator lacks, which says nothing about the signature.
+**Limits:** installing extensions without their own profile is not yet confirmed on a phone ([#9](https://github.com/phanxne/Rubidium/issues/9)).
+
 ## 2026-12-09: GPL-3.0 licence
 
 **Decision:** Rubidium is licensed under GPL-3.0.
