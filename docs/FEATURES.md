@@ -17,7 +17,7 @@ What Rubidium does and how finished each part is.
 | App pages | Shipped | Screenshots, version history, privacy details, App Store ratings |
 | Choosing between builds | Shipped | Pick a version, then a build. The last source used is remembered |
 | Filters and sorting | Shipped | Rules saved as presets |
-| Get | Partial | Downloads into Library, but the button then goes back to Get ([#1](https://github.com/phanxne/Rubidium/issues/1)) |
+| Get | Shipped | Downloads into Library. The button then becomes Sign for that exact listing and opens signing |
 | Background downloads | Shipped | Continue while Rubidium is closed |
 
 ## Signing

@@ -119,6 +119,7 @@ struct AppGetButton: View {
 
     @State private var errorMessage: String?
     @State private var isPicking = false
+    @State private var signing: LibraryItem?
 
     private var app: AltApp { browseApp.app }
     private var version: AltAppVersion? { app.latestCompatibleVersion }
@@ -129,8 +130,19 @@ struct AppGetButton: View {
                        bundleIdentifier: app.bundleIdentifier)
     }
 
+    /// This listing's build, once Get has put it in the Library.
+    private var downloaded: LibraryItem? {
+        library.downloadedOriginal(forListing: app.name,
+                                   sourceName: browseApp.sourceName,
+                                   bundleIdentifier: app.bundleIdentifier,
+                                   version: version?.version)
+    }
+
     var body: some View {
         content
+            .sheet(item: $signing) { item in
+                PrepareSignSheet(item: item)
+            }
             .alert("Download failed",
                    isPresented: Binding(get: { errorMessage != nil },
                                         set: { if !$0 { errorMessage = nil } })) {
@@ -151,6 +163,13 @@ struct AppGetButton: View {
             GetProgressRing(fraction: job.fraction) {
                 downloader.cancel(job)
             }
+        } else if let downloaded {
+            // The download already worked. Going back to Get looked like it
+            // had failed silently; the next step is signing it.
+            Button { signing = downloaded } label: {
+                Text("Sign").fontWeight(.bold)
+            }
+            .getPillStyle(solidFill: solidFill, solidForeground: solidForeground)
         } else if version != nil {
             Button { beginGet() } label: {
                 Text("Get").fontWeight(.bold)

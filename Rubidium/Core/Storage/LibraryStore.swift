@@ -233,6 +233,38 @@ final class LibraryStore: ObservableObject {
         }
     }
 
+    /// The unsigned original a listing's Get button counts as already
+    /// downloaded: that listing's build at the repository's version if there is
+    /// one, otherwise its newest build. The repository's declared version and
+    /// the IPA's own often disagree, and offering a second download because of
+    /// that is worse than signing the build that is already here.
+    func downloadedOriginal(forListing listingName: String,
+                            sourceName: String,
+                            bundleIdentifier: String,
+                            version: String?) -> LibraryItem? {
+        Self.downloadedOriginal(in: unsigned,
+                                forListing: listingName,
+                                sourceName: sourceName,
+                                bundleIdentifier: bundleIdentifier,
+                                version: version)
+    }
+
+    nonisolated static func downloadedOriginal(in items: [LibraryItem],
+                                   forListing listingName: String,
+                                   sourceName: String,
+                                   bundleIdentifier: String,
+                                   version: String?) -> LibraryItem? {
+        let candidates = items
+            .filter {
+                $0.kind == .unsigned
+                    && $0.bundleIdentifier == bundleIdentifier
+                    && $0.sourceAppName == listingName
+                    && $0.sourceName == sourceName
+            }
+            .sorted { $0.createdAt > $1.createdAt }
+        return candidates.first { version != nil && $0.version == version } ?? candidates.first
+    }
+
     var totalBytesOnDisk: Int64 {
         (unsigned + signed).reduce(0) { $0 + $1.fileSize }
     }

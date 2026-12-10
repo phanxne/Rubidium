@@ -72,10 +72,10 @@ struct AppDetailView: View {
     /// real CFBundleShortVersionString often disagree, and offering a redundant
     /// re-download because of that is worse than being slightly imprecise.
     private var existingDownload: LibraryItem? {
-        let candidates = library.unsignedOriginals(forListing: app.name,
-                                                   sourceName: browseApp.sourceName,
-                                                   bundleIdentifier: app.bundleIdentifier)
-        return candidates.first { $0.version == version?.version } ?? candidates.first
+        library.downloadedOriginal(forListing: app.name,
+                                   sourceName: browseApp.sourceName,
+                                   bundleIdentifier: app.bundleIdentifier,
+                                   version: version?.version)
     }
 
     private var activeJob: AppDownloader.Job? {
@@ -380,8 +380,8 @@ struct AppDetailView: View {
             GetProgressRing(fraction: job.fraction, onStop: { downloader.cancel(job) })
                 .frame(width: 28, height: 28)
         } else {
-            Button { beginGet() } label: {
-                Text("Get")
+            Button { getOrSign() } label: {
+                Text(existingDownload != nil ? "Sign" : "Get")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
@@ -398,8 +398,9 @@ struct AppDetailView: View {
         if let job = activeJob, job.state == .downloading {
             GetProgressRing(fraction: job.fraction, onStop: { downloader.cancel(job) })
         } else {
-            storeButton(title: "Get", enabled: version != nil) {
-                beginGet()
+            storeButton(title: existingDownload != nil ? "Sign" : "Get",
+                        enabled: version != nil || existingDownload != nil) {
+                getOrSign()
             }
         }
     }
@@ -1034,6 +1035,16 @@ struct AppDetailView: View {
             return
         }
         isPickingVariant = true
+    }
+
+    /// Once this listing is in the Library, the button's next step is signing
+    /// it, not downloading it again.
+    private func getOrSign() {
+        if let existing = existingDownload {
+            pendingModifiedSign = ModifiedSignRequest(item: existing, tweakIDs: [])
+        } else {
+            beginGet()
+        }
     }
 
     private func download() {
