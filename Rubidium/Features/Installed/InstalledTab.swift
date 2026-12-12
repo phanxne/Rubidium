@@ -25,7 +25,9 @@ struct InstalledTab: View {
     @EnvironmentObject private var queue: InstallQueue
     @EnvironmentObject private var expiry: ExpiryNotifier
 
+    @EnvironmentObject private var router: TabRouter
     @State private var activeJob: InstallJob?
+    @State private var addingRepository = false
     @State private var searchText = ""
     @State private var showingRollover = false
     @State private var showingQueue = false
@@ -117,12 +119,32 @@ struct InstalledTab: View {
         }
     }
 
+    /// One button, to whatever comes next: what is already in Library before
+    /// anything that needs downloading.
+    @ViewBuilder private var emptyStateAction: some View {
+        switch GetStarted.installedNextStep(libraryCount: library.unsigned.count + library.signed.count,
+                                            repositoryCount: sources.sources.count) {
+        case .library:
+            Button("Open Library") { router.selected = .library }
+                .buttonStyle(.borderedProminent)
+        case .discover:
+            Button("Find Apps") { router.selected = .discover }
+                .buttonStyle(.borderedProminent)
+        case .addRepository:
+            Button("Add a Repository") { addingRepository = true }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
     @ViewBuilder private var content: some View {
         if installed.apps.isEmpty && deviceApps.sideloaded.isEmpty {
             EmptyStateView(icon: "iphone",
                            title: "Nothing installed yet",
                            message: "Get an app in Discover, then install it from Library. It shows up "
-                                  + "here so it can be re-signed before the certificate expires.")
+                                  + "here so it can be re-signed before the certificate expires.") {
+                emptyStateAction
+            }
+            .sheet(isPresented: $addingRepository) { AddSourceSheet() }
         } else if filteredApps.isEmpty && !searchText.isEmpty
                     && !deviceApps.sideloaded.contains(where: {
                         $0.name.localizedCaseInsensitiveContains(searchText)

@@ -23,7 +23,7 @@ struct AddSourceSheet: View {
                         .autocorrectionDisabled()
                         .disabled(isAdding)
                 } header: {
-                    Text("Source URL")
+                    Text("Repository URL")
                 } footer: {
                     Text("Paste the raw JSON URL. AltStore and SideStore sources both work "
                        + "without modification, and altstore:// links are accepted too.")
@@ -47,7 +47,7 @@ struct AddSourceSheet: View {
                     }
                 }
             }
-            .navigationTitle("Add Source")
+            .navigationTitle("Add Repository")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -64,20 +64,59 @@ enum DeviceChassis {
     }
 }
 
+/// The tabs, so a screen can send someone to another one.
+enum AppTab: Hashable {
+    /// Discover, or Sources in Dumb Mode: whichever tab finds apps.
+    case discover
+    case library
+    case installed
+    case settings
+    case search
+}
+
+@MainActor
+final class TabRouter: ObservableObject {
+    @Published var selected: AppTab = .discover
+}
+
 struct RootTabView: View {
 
     @EnvironmentObject private var preferences: Preferences
+    @EnvironmentObject private var sources: SourceStore
+    @EnvironmentObject private var certificates: CertificateStore
+    @EnvironmentObject private var tls: TLSIdentityStore
+
+    @StateObject private var router = TabRouter()
+    @AppStorage(GetStarted.seenKey) private var hasSeenGetStarted = false
+    @State private var showingGetStarted = false
 
     var body: some View {
+        tabView
+            .environmentObject(router)
+            .sheet(isPresented: $showingGetStarted) { GetStartedSheet() }
+            .onAppear {
+                let state = SetupState(sources: sources, certificates: certificates, tls: tls,
+                                       method: InstallMethod.current,
+                                       endpoint: InstallMethod.manifestEndpoint?.absoluteString)
+                guard GetStarted.showsOnLaunch(hasSeen: hasSeenGetStarted, state: state) else { return }
+                // Seen as soon as it appears: skipping it, or swiping it away,
+                // means it does not come back on its own. Settings keeps it.
+                hasSeenGetStarted = true
+                showingGetStarted = true
+            }
+    }
+
+    @ViewBuilder private var tabView: some View {
         if #available(iOS 26.0, *), !preferences.isDumbMode {
             // The App Store's arrangement: search is a tab of its own, at the
             // trailing end of the bar.
-            TabView {
-                Tab("Discover", systemImage: "text.rectangle.page") { DiscoverTab() }
-                Tab("Library", systemImage: "square.grid.2x2.fill") { LibraryTab() }
-                Tab("Installed", systemImage: DeviceChassis.current.symbolName) { InstalledTab() }
-                Tab("Settings", systemImage: "gearshape") { SettingsTab() }
-                Tab(role: .search) { DiscoverSearchView() }
+            TabView(selection: $router.selected) {
+                Tab("Discover", systemImage: "text.rectangle.page", value: AppTab.discover) { DiscoverTab() }
+                Tab("Library", systemImage: "square.grid.2x2.fill", value: AppTab.library) { LibraryTab() }
+                Tab("Installed", systemImage: DeviceChassis.current.symbolName,
+                    value: AppTab.installed) { InstalledTab() }
+                Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsTab() }
+                Tab(value: AppTab.search, role: .search) { DiscoverSearchView() }
             }
         } else {
             tabs
@@ -85,7 +124,7 @@ struct RootTabView: View {
     }
 
     private var tabs: some View {
-        TabView {
+        TabView(selection: $router.selected) {
             // One tab for finding an app, not two. Browse used to sit beside
             // this one with the same catalogue arranged systematically, which
             // in practice meant a second search field and a second set of
@@ -100,19 +139,24 @@ struct RootTabView: View {
             if preferences.isDumbMode {
                 SourcesTab()
                     .tabItem { Label("Sources", systemImage: "globe.desk") }
+                    .tag(AppTab.discover)
             } else {
                 DiscoverTab()
                     .tabItem { Label("Discover", systemImage: "text.rectangle.page") }
+                    .tag(AppTab.discover)
             }
 
             LibraryTab()
                 .tabItem { Label("Library", systemImage: "square.grid.2x2.fill") }
+                .tag(AppTab.library)
 
             InstalledTab()
                 .tabItem { Label("Installed", systemImage: DeviceChassis.current.symbolName) }
+                .tag(AppTab.installed)
 
             SettingsTab()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(AppTab.settings)
         }
     }
 }

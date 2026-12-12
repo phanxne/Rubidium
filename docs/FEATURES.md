@@ -11,7 +11,7 @@ What Rubidium does and how finished each part is.
 | Feature | Status | Notes |
 |---|---|---|
 | Repositories | Shipped | AltStore and SideStore formats. Add, reorder, refresh, remove |
-| Discover | Partial | Featured cards, shelves and category chips. Empty until a repository is added ([#2](https://github.com/phanxne/Rubidium/issues/2)) |
+| Discover | Shipped | Featured cards, shelves and category chips. With no repository, it offers a button that adds one |
 | Category order and visibility | Shipped | Settings › Discover Categories |
 | Search | Shipped | Suggested apps, category tiles, recent searches |
 | App pages | Shipped | Screenshots, version history, privacy details, App Store ratings |
@@ -48,7 +48,7 @@ What Rubidium does and how finished each part is.
 | Feature | Status | Notes |
 |---|---|---|
 | Library | Shipped | Import, sign, install and export. An app that is both imported and signed takes two rows ([#5](https://github.com/phanxne/Rubidium/issues/5)) |
-| Installed | Partial | iOS gives no full list, so detection is best effort. The empty screen has no next step ([#2](https://github.com/phanxne/Rubidium/issues/2)) |
+| Installed | Partial | iOS gives no full list, so detection is best effort. The empty screen offers the next step: Library, Discover or adding a repository |
 | Updates | Shipped | Matched by repository and listing, one at a time or all together |
 | Re-sign after a certificate change | Shipped | Uses the kept originals |
 | Signing ahead in the background | Partial | Only while the device is unlocked, and only for apps whose original was kept |
@@ -59,5 +59,5 @@ What Rubidium does and how finished each part is.
 |---|---|---|
 | Appearance | Shipped | Accent colours and alternate app icons |
 | Storage management | Shipped | |
-| Guided first run | Planned | [#2](https://github.com/phanxne/Rubidium/issues/2) |
+| Get Started | Shipped | Shown once on first launch: add a repository, import a certificate, set up installing. Each step can be skipped, and the list stays in Settings until all three are done |
 | Public release | Planned | [#4](https://github.com/phanxne/Rubidium/issues/4) |

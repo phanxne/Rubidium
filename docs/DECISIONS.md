@@ -2,6 +2,12 @@
 
 Choices that shape Rubidium, newest first. Add new entries at the top and leave old ones as they are. If a decision is replaced, add a new entry and note "Replaced by" with its date on the old one.
 
+## 2026-12-12: First run is a checklist, not a tour
+
+**Decision:** first launch shows a Get Started sheet listing the three things Rubidium needs: a repository, a certificate and a way to install. Each row opens the screen that does it, and any can be skipped. The sheet appears once, only when nothing is set up yet, and the list stays at the top of Settings until all three are done. Empty Discover and Installed screens each offer one button for the next step. The screens for adding and managing repositories call them repositories, not sources. Dumb Mode's Sources tab keeps its name.
+**Why:** a sideloader can do nothing until all three exist, and a person who already knows that should not be made to sit through pages. The checklist reflects the real state, so it is also useful after the first launch.
+**Rejected:** a paged welcome tour, which teaches nothing that the checklist doesn't and cannot be skipped one step at a time. Showing the sheet on every launch until setup is done, which nags.
+
 ## 2026-12-09: sim-installd accepts what zsign produces
 
 **Decision:** sim-installd accepts an app whose bundle identifier differs from the profile's App ID, and checks an extension without its own profile against the app's. An app that installs but quits on launch counts as installed, with the reason shown.

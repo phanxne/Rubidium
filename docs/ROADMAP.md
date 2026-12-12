@@ -4,7 +4,6 @@ Where Rubidium is going. Each item links to the issue that holds its details. Op
 
 ## Now
 
-- **A new user knows what to do first.** First run and the empty screens each lead to one next step. ([#2](https://github.com/phanxne/Rubidium/issues/2))
 - **The whole app has been checked.** Accessibility, Dynamic Type, iOS 15, and the sign and install flows. ([#3](https://github.com/phanxne/Rubidium/issues/3))
 
 ## Next

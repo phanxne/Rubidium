@@ -30,6 +30,7 @@ struct DiscoverTab: View {
     @State private var feedOrigin = FeedOrigin.none
     private var feedIsReady: Bool { feedOrigin != .none }
     @State private var showingRepositories = false
+    @State private var addingRepository = false
 
     /// The in-flight rebuilds, held so the next one can cancel them.
     @State private var catalogueRebuild: Task<Void, Never>?
@@ -488,25 +489,25 @@ struct DiscoverTab: View {
 
     private var emptyState: some View {
         VStack(spacing: 0) {
+            // iOS 26 has no bar above the page: the title row is the page's
+            // own, and without it the empty page had no title and no
+            // Repositories button.
+            if #available(iOS 26.0, *) {
+                DiscoverTitleRow(title: "Discover", trailing: repositoriesButton)
+            }
             emptyStateBody
             Spacer(minLength: 0)
         }
     }
 
     private var emptyStateBody: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "text.rectangle.page")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-            Text("Nothing to Discover Yet")
-                .font(.title3.bold())
-            Text("Add a source from the button above and its apps show up here.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+        EmptyStateView(icon: "text.rectangle.page",
+                       title: "Nothing to Discover Yet",
+                       message: "The apps here come from repositories you add.") {
+            Button("Add a Repository") { addingRepository = true }
+                .buttonStyle(.borderedProminent)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(isPresented: $addingRepository) { AddSourceSheet() }
     }
 
     /// What the page shows for the second or so before its first feed is

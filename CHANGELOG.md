@@ -16,15 +16,19 @@ Nothing has been released yet, so this section covers everything the first versi
 - Re-sign everything after replacing a certificate, with reminders before one expires.
 - Tweak injection from `.dylib` and `.deb` files or from the tweak catalogue.
 - Installation diagnostics that name the step that is failing.
+- A Get Started list on first launch that leads through adding a repository, importing a certificate and setting up installing. Any step can be skipped, and the list stays in Settings until all three are done.
+- Empty Discover and Installed screens offer a button for the next step.
 
 ### Changed
 
 - Rubidium is licensed under GPL-3.0.
 - Fully Local uses a certificate made on your device that you trust once. It no longer needs a domain or a purchased certificate.
 - Semi Local has no default endpoint, so nothing contacts a third party until you set one.
+- The screens for adding and managing repositories say repositories instead of sources. Dumb Mode's Sources tab keeps its name.
 
 ### Fixed
 
+- The repositories sheet no longer goes blank after the last repository is deleted.
 - After Get downloads an app, its button changes to Sign and opens signing, instead of going back to Get as if nothing happened.
 - Signing logs no longer contain stray colour codes such as `[33m`.
 - The app no longer holds up its first screen at launch while it reads saved App Store details.

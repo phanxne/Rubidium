@@ -10,6 +10,9 @@ struct SettingsTab: View {
     @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var tls: TLSIdentityStore
+    @EnvironmentObject private var sources: SourceStore
+    @AppStorage(InstallMethod.defaultsKey) private var methodRaw = InstallMethod.fullyLocal.rawValue
+    @AppStorage(InstallMethod.manifestEndpointKey) private var manifestEndpoint = ""
     @EnvironmentObject private var tweaks: TweakStore
     @EnvironmentObject private var signingOptions: SigningOptionsStore
 
@@ -26,16 +29,29 @@ struct SettingsTab: View {
     /// Green only when something here could actually sign right now: a stored
     /// certificate that has not expired. A red seal is the honest state for an
     /// empty list, which otherwise looks identical to a working one.
-    private var hasUsableCertificate: Bool {
-        certificates.certificates.contains { status in
-            if case .expired = status.status { return false }
-            return true
-        }
+    private var hasUsableCertificate: Bool { certificates.hasUsableCertificate }
+
+    /// The setup list stays here while anything on it is left to do.
+    private var setupIsIncomplete: Bool {
+        SetupState(sources: sources, certificates: certificates, tls: tls,
+                   method: InstallMethod(rawValue: methodRaw) ?? .fullyLocal,
+                   endpoint: manifestEndpoint)
+            .nextStep != nil
     }
 
     var body: some View {
         NavStack {
             List {
+                if setupIsIncomplete {
+                    Section {
+                        NavigationLink {
+                            GetStartedView()
+                        } label: {
+                            settingsLabel("Get Started", "checklist", .blue)
+                        }
+                    }
+                }
+
                 Section {
                     NavigationLink {
                         CertificatesView()

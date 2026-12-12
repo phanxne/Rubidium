@@ -29,14 +29,17 @@ struct RepositoriesSheet: View {
 
     var body: some View {
         NavStack {
-            Group {
+            // The list stays in the hierarchy and the empty state is laid over
+            // it. Swapping the list out for the empty state while a swipe to
+            // delete was still animating left the sheet blank until it was
+            // closed and opened again.
+            list
+            .overlay {
                 if sources.sources.isEmpty {
                     emptyState
-                } else {
-                    list
                 }
             }
-            .navigationTitle("Sources")
+            .navigationTitle("Repositories")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -56,7 +59,7 @@ struct RepositoriesSheet: View {
                         Image(systemName: "plus")
                             .font(.body.weight(.semibold))
                     }
-                    .accessibilityLabel("Add Source")
+                    .accessibilityLabel("Add Repository")
                 }
             }
             .sheet(isPresented: $addingSource) { AddSourceSheet() }
@@ -131,14 +134,14 @@ struct RepositoriesSheet: View {
             Image(systemName: "globe.desk")
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
-            Text("No Sources")
+            Text("No Repositories")
                 .font(.title3.bold())
             Text("Add one and its whole catalogue shows up in Discover.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
-            Button("Add Source") { addingSource = true }
+            Button("Add a Repository") { addingSource = true }
                 .buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
