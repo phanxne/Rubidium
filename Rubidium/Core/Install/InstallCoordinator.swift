@@ -318,7 +318,8 @@ final class InstallCoordinator: ObservableObject {
                         certificate: StoredCertificate,
                         options: SigningOptions,
                         sourceName: String? = nil,
-                        context: InstallContext) async -> InstallJob {
+                        context: InstallContext,
+                        onStart: ((InstallJob) -> Void)? = nil) async -> InstallJob {
 
         let tls = context.tls
         let library = context.library
@@ -326,6 +327,10 @@ final class InstallCoordinator: ObservableObject {
 
         let job = InstallJob(displayName: item.displayName)
         jobs.append(job)
+        // The run is only returned once it is over, and signing alone takes
+        // seconds. Handing the job out now lets the caller show its progress
+        // the whole way through.
+        onStart?(job)
 
         // There is exactly one server and exactly one grace timer, and
         // starting a second one calls `LocalHTTPSServer.start()`, which

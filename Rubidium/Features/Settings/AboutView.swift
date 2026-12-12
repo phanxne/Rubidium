@@ -68,7 +68,7 @@ struct AboutView: View {
         Link(destination: url) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).foregroundStyle(.primary)
+                    Text(name).foregroundStyle(Color.primary)
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)

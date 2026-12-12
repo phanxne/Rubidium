@@ -99,7 +99,7 @@ struct SourcesTab: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(DiscoverTint.color(for: source.name, saturation: 0.5, brightness: 0.65))
                     .overlay(
-                        Image(systemName: "globe.desk.fill")
+                        Image(systemName: CompatibleSymbol.name("globe.desk.fill"))
                             .font(.headline)
                             .foregroundStyle(.white)
                     )
@@ -145,7 +145,7 @@ struct SourcesTab: View {
                          actionTitle: String,
                          action: @escaping () -> Void) -> some View {
         VStack(spacing: 10) {
-            Image(systemName: "globe.desk")
+            Image(systemName: CompatibleSymbol.name("globe.desk"))
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
             Text(title)

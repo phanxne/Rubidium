@@ -26,6 +26,8 @@ struct RepositoriesSheet: View {
 
     @State private var addingSource = false
     @State private var query = ""
+    /// The repository whose page is pushed, if any. See the `pushDestination` on the list.
+    @State private var openedSource: StoredSource?
 
     var body: some View {
         NavStack {
@@ -94,7 +96,7 @@ struct RepositoriesSheet: View {
 
             List {
                 ForEach(filtered) { source in
-                    RepositoryRow(source: source)
+                    RepositoryRow(source: source) { openedSource = source }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
                                 sources.delete(source)
@@ -127,11 +129,20 @@ struct RepositoriesSheet: View {
             .listStyle(.insetGrouped)
             .refreshable { await sources.refreshAll(force: true) }
         }
+        // One destination for every row, on the list rather than in each
+        // row: a destination inside a `List` row is inside a lazy container,
+        // and tapping a repository highlighted the row and opened nothing.
+        .pushDestination(isPresented: Binding(get: { openedSource != nil },
+                                              set: { if !$0 { openedSource = nil } })) {
+            if let openedSource {
+                SourceDetailView(source: openedSource)
+            }
+        }
     }
 
     private var emptyState: some View {
         VStack(spacing: 14) {
-            Image(systemName: "globe.desk")
+            Image(systemName: CompatibleSymbol.name("globe.desk"))
                 .font(.system(size: 40))
                 .foregroundStyle(.secondary)
             Text("No Repositories")
@@ -152,81 +163,90 @@ struct RepositoriesSheet: View {
 
 /// A repository, its switch, and a way into it.
 ///
-/// The navigation is a hidden link in the row's background, driven by a tap
-/// gesture on the row's own content, rather than a `NavigationLink` wrapping
-/// that content. Siblings were tried first and do not work: a link and a
-/// control side by side in one row still contend for the same touches, and
-/// the link wins every one of them - the switch here could not be flipped at
-/// all, at any point along its length. `navigationDestination` would express
-/// this directly and is iOS 16; this is its iOS 15 equivalent.
+/// The row's content is a plain button that asks the list to push, rather
+/// than a `NavigationLink` wrapping that content. Siblings were tried first and
+/// do not work: a link and a control side by side in one row still contend for
+/// the same touches, and the link wins every one of them - the switch here
+/// could not be flipped at all, at any point along its length.
 private struct RepositoryRow: View {
 
     let source: StoredSource
+    /// Pushes this repository's page. The destination itself lives on the
+    /// list - see `RepositoriesSheet.list`.
+    let open: () -> Void
 
     @EnvironmentObject private var sources: SourceStore
 
-    @State private var isShowingDetail = false
-
     private var isEnabled: Bool { sources.isEnabled(source) }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(spacing: 12) {
-            Button {
-                isShowingDetail = true
+        // The switch goes under the row at the accessibility sizes, for the
+        // same reason the row itself stacks - see `AdaptiveLockup`.
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) { content }
+            } else {
+                HStack(spacing: 12) { content }
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        Button(action: open) {
+            AdaptiveLockup(spacing: 12) {
+                icon
             } label: {
-                HStack(spacing: 12) {
-                    icon
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(source.name)
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(isEnabled ? .primary : .secondary)
-                                .lineLimit(1)
-                            if source.isNSFW {
-                                Text("18+")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(Capsule().fill(Color.red))
-                            }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(source.name)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(isEnabled ? .primary : .secondary)
+                            .lockupLineLimit(1)
+                        if source.isNSFW {
+                            Text("18+")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Capsule().fill(Color.red))
                         }
+                    }
 
-                        HStack(spacing: 4) {
-                            Text("\(source.appCount) build\(source.appCount == 1 ? "" : "s")")
-                            if sources.refreshingSourceIDs.contains(source.id) {
-                                Text("· Refreshing…")
-                            } else if let lastRefreshed = source.lastRefreshed {
-                                Text("· Updated \(lastRefreshed, format: repositoryDateStyle)")
-                            }
-                        }
+                    status
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-
+                        .lockupLineLimit(1)
+                }
+            } accessory: {
+                // On a line of its own when stacked, a chevron points at
+                // nothing in particular; the whole row is the button.
+                if !typeSize.isAccessibilitySize {
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.tertiary)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-
-            Toggle("", isOn: Binding(get: { isEnabled },
-                                     set: { sources.setEnabled($0, for: source) }))
-                .labelsHidden()
+            .contentShape(Rectangle())
         }
-        .background(
-            NavigationLink(isActive: $isShowingDetail) {
-                SourceDetailView(source: source)
-            } label: {
-                EmptyView()
-            }
-            .opacity(0)
-        )
+        .buttonStyle(.plain)
+
+        Toggle(source.name, isOn: Binding(get: { isEnabled },
+                                 set: { sources.setEnabled($0, for: source) }))
+            .labelsHidden()
+    }
+
+    /// How many builds, and when it was last refreshed, as one run of text so
+    /// it wraps as a sentence would at the accessibility sizes.
+    private var status: Text {
+        let count = Text("\(source.appCount) build\(source.appCount == 1 ? "" : "s")")
+        if sources.refreshingSourceIDs.contains(source.id) {
+            return count + Text(" · Refreshing…")
+        } else if let lastRefreshed = source.lastRefreshed {
+            return count + Text(" · Updated \(lastRefreshed, format: repositoryDateStyle)")
+        }
+        return count
     }
 
     private var icon: some View {
@@ -237,7 +257,7 @@ private struct RepositoryRow: View {
                                      startPoint: .topLeading,
                                      endPoint: .bottomTrailing))
                 .overlay(
-                    Image(systemName: "globe.desk.fill")
+                    Image(systemName: CompatibleSymbol.name("globe.desk.fill"))
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.white)
                 )

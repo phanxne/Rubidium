@@ -69,27 +69,36 @@ struct SigningCertificatePicker: View {
                         onSelect()
                         dismiss()
                     } label: {
-                        HStack(spacing: 12) {
+                        // Colours are spelled out: inside a list button the
+                        // hierarchical .primary and .secondary resolve to
+                        // the tint, which drew the name in red.
+                        AdaptiveLockup(spacing: 12) {
+                            EmptyView()
+                        } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(certificate.name)
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
+                                    .foregroundStyle(Color.primary)
+                                    .lockupLineLimit(1)
                                 if let pattern = certificate.bundleIdentifierPattern {
-                                    Text(pattern)
+                                    Text(identifier: pattern)
                                         .font(.caption.monospaced())
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                                        .foregroundStyle(Color.secondary)
+                                        .lockupLineLimit(1)
                                 }
                             }
-                            Spacer(minLength: 8)
-                            ExpiryBadge(status: certificate.status)
-                            if certificate.id == selection?.id {
-                                Image(systemName: "checkmark")
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(.tint)
+                        } accessory: {
+                            HStack(spacing: 12) {
+                                ExpiryBadge(status: certificate.status)
+                                if certificate.id == selection?.id {
+                                    Image(systemName: "checkmark")
+                                        .font(.body.weight(.semibold))
+                                        .foregroundStyle(.tint)
+                                        .accessibilityHidden(true)
+                                }
                             }
                         }
                     }
+                    .accessibilityAddTraits(certificate.id == selection?.id ? .isSelected : [])
                 }
             }
         }

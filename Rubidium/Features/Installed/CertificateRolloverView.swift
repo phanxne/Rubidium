@@ -134,7 +134,7 @@ struct CertificateRolloverView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.displayName)
                         .font(.headline)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
                     Text(subtitle(for: app))
                         .font(.caption)

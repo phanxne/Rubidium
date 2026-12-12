@@ -2,6 +2,25 @@
 
 Choices that shape Rubidium, newest first. Add new entries at the top and leave old ones as they are. If a decision is replaced, add a new entry and note "Replaced by" with its date on the old one.
 
+## 2026-12-12: Symbols newer than iOS 15 go through one stand-in table
+
+**Decision:** any SF Symbol added after iOS 15 is written as `CompatibleSymbol.name("…")`, which returns the symbol where the running iOS has it and an older stand-in where it doesn't. `CompatibleSymbolTests` reads the app's source and fails on any symbol written straight into `systemName:`, `systemImage:` or `icon:` that the test's iOS cannot draw, so running the tests on the oldest installed runtime catches a new one.
+**Why:** a missing symbol draws nothing at all. The Discover tab had no icon on iOS 17, and seven more symbols were blank on iOS 15, none of which showed on the current simulator.
+**Limits:** iOS 15 and 16 runtimes are not installed, so the stand-ins were checked against the availability list that ships with the SF Symbols app.
+**Rejected:** `#available` at every call site, which repeats the same version check in a dozen places and is easy to forget.
+
+## 2026-12-12: Views never read UIKit window geometry while drawing
+
+**Decision:** nothing called from a SwiftUI `body` reads `UIWindow` or `UIScreen` layout values such as `safeAreaInsets`. The Installed tab's device symbol, which depends on the device's shape, is worked out once in `onAppear` and kept in state.
+**Why:** reading `safeAreaInsets` during a body update makes UIKit lay out in the middle of SwiftUI's update. On iOS 26 and later, after that every push inside every sheet did nothing: tapping a repository in Repositories or a link in the sign sheet left the row highlighted and the page unchanged. Reading the window list or the key window alone was harmless; only the geometry read broke it.
+**Rejected:** caching the value in a static on first read. The first read still happened inside a body.
+
+## 2026-12-12: Identifiers wrap at dots, except where they can be copied
+
+**Decision:** bundle identifiers shown as plain text use `Text(identifier:)`, which joins the letters of each part so lines break only after a dot. Text that can be selected and copied keeps the plain string.
+**Why:** at large text sizes the system hyphenated identifiers, so `com.example.app` could read as `com.exam-ple.app`, which is a different identifier. The joining characters are invisible but would be copied along with the text, so selectable text cannot use them.
+**Rejected:** shrinking identifiers to fit on one line, which makes them unreadable at the sizes where people need them most.
+
 ## 2026-12-12: First run is a checklist, not a tour
 
 **Decision:** first launch shows a Get Started sheet listing the three things Rubidium needs: a repository, a certificate and a way to install. Each row opens the screen that does it, and any can be skipped. The sheet appears once, only when nothing is set up yet, and the list stays at the top of Settings until all three are done. Empty Discover and Installed screens each offer one button for the next step. The screens for adding and managing repositories call them repositories, not sources. Dumb Mode's Sources tab keeps its name.

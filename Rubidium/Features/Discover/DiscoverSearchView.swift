@@ -71,7 +71,11 @@ struct DiscoverSearchView: View {
             }
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.large)
-            .searchable(text: $searchText, prompt: "Search")
+            // Always shown: on a tab that exists to search, a field hidden
+            // until the list is pulled down looked like no field at all.
+            .searchable(text: $searchText,
+                        placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Search")
             .onSubmit(of: .search) { remember(searchText) }
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
@@ -173,7 +177,7 @@ struct DiscoverSearchView: View {
                             searchText = term
                         } label: {
                             Label(term, systemImage: "clock")
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Color.primary)
                         }
                     }
                     .onDelete(perform: forget)

@@ -31,7 +31,7 @@ struct DiscoverSectionHeader<Destination: View>: View {
                     Text(title)
                         .font(.title2.bold())
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lockupLineLimit(1)
                     Image(systemName: "chevron.right")
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.secondary)
@@ -40,7 +40,7 @@ struct DiscoverSectionHeader<Destination: View>: View {
                     Text(subtitle)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lockupLineLimit(1)
                 }
             }
             // Inside the link, so the tap target is the whole header. 50pt for a
@@ -289,6 +289,9 @@ struct FeaturedAppCard: View {
                 .overlay(alignment: .topLeading) { headline }
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onOpen() }
 
             bar
         }
@@ -303,6 +306,12 @@ struct FeaturedAppCard: View {
         .modifier(IconTint(iconURL: iconURL,
                            fallbackKey: app.bundleIdentifier,
                            tint: $tint))
+        // The card is fixed-size artwork that the rail pages on, so its text
+        // stops growing at the largest standard size. Past that the headline
+        // ran over the icon and the name was cut to a few letters. The app's
+        // page, one tap away, has all of it at full size, and VoiceOver reads
+        // the card whole.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .task(id: iconURL) {
             if let known = IconPalette.shared.cachedMeshColors(for: iconURL) {
                 meshColors = known
@@ -352,6 +361,9 @@ struct FeaturedAppCard: View {
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: onOpen)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onOpen() }
 
             Spacer(minLength: 8)
             // White on the card's own colour, as the App Store's editorial
@@ -454,24 +466,22 @@ struct RailAppRow: View {
     var iconURL: URL?
 
     var body: some View {
-        HStack(spacing: AppStoreMetrics.lockupIconGap) {
+        AdaptiveLockup(spacing: AppStoreMetrics.lockupIconGap) {
             RemoteAppIconView(url: iconURL, size: AppStoreMetrics.lockupIcon)
-
+        } label: {
             VStack(alignment: .leading, spacing: AppStoreMetrics.lockupTitleToSubtitle) {
                 Text(title)
                     .font(.body)
                     .foregroundStyle(.primary)
-                    .lineLimit(2)
+                    .lockupLineLimit(2)
                 if let detail {
                     Text(detail)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lockupLineLimit(1)
                 }
             }
             .padding(.vertical, 2)
-
-            Spacer(minLength: 2)
         }
         .contentShape(Rectangle())
     }
@@ -500,20 +510,35 @@ struct RailAppEntry: View {
     var iconURL: URL?
     var onOpen: () -> Void
 
-    var body: some View {
-        HStack(spacing: 2) {
-            RailAppRow(browseApp: browseApp,
-                       title: title,
-                       detail: detail,
-                       iconURL: iconURL)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-            AppGetButton(browseApp: browseApp)
+    var body: some View {
+        // Get goes under the row at the accessibility sizes, for the same
+        // reason the row itself stacks - see `AdaptiveLockup`.
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) { entry }
+            } else {
+                HStack(spacing: 2) { entry }
+            }
         }
         // One row is one app, so the Get on it is one of that app's own
         // actions - see `AppAccentModifier`.
         .appAccent(iconURL: iconURL)
+    }
+
+    @ViewBuilder private var entry: some View {
+        RailAppRow(browseApp: browseApp,
+                   title: title,
+                   detail: detail,
+                   iconURL: iconURL)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpen)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onOpen() }
+
+        AppGetButton(browseApp: browseApp)
     }
 }
 
@@ -562,7 +587,7 @@ enum CategorySymbol {
     ]
 
     static func name(for category: String) -> String {
-        symbols[category] ?? "square.grid.2x2.fill"
+        CompatibleSymbol.name(symbols[category] ?? "square.grid.2x2.fill")
     }
 }
 

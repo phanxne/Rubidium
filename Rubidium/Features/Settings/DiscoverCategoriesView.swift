@@ -18,11 +18,12 @@ struct DiscoverCategoriesView: View {
         List {
             Section {
                 ForEach(order, id: \.self) { name in
-                    HStack(spacing: 12) {
+                    AdaptiveLockup(spacing: 12) {
                         CategoryIcon(category: name, size: 20, columnWidth: 40)
+                    } label: {
                         Text(name)
-                        Spacer()
-                        Toggle("", isOn: visibility(of: name))
+                    } accessory: {
+                        Toggle(name, isOn: visibility(of: name))
                             .labelsHidden()
                     }
                 }

@@ -116,7 +116,7 @@ struct GetStartedView: View {
 
     private func symbol(for step: GetStartedStep) -> String {
         switch step {
-        case .repository:   return "globe.desk"
+        case .repository:   return CompatibleSymbol.name("globe.desk")
         case .certificate:  return "checkmark.seal.fill"
         case .installation: return "arrow.down.circle.fill"
         }

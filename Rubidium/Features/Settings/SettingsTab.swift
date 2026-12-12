@@ -19,11 +19,13 @@ struct SettingsTab: View {
     /// A settings row's label, in the form Settings itself uses: a white glyph
     /// on a rounded colour tile, with the title beside it in the label colour.
     private func settingsLabel(_ title: String, _ symbol: String, _ tile: Color) -> some View {
-        Label {
-            Text(title).foregroundStyle(Color.primary)
-        } icon: {
-            SettingsIconTile(symbol: symbol, tile: tile)
-        }
+        SettingsRowLabel(title: title, symbol: symbol, tile: tile) { EmptyView() }
+    }
+
+    /// The same, with a value after it: a count, a size, a badge.
+    private func settingsLabel<Value: View>(_ title: String, _ symbol: String, _ tile: Color,
+                                            @ViewBuilder value: @escaping () -> Value) -> some View {
+        SettingsRowLabel(title: title, symbol: symbol, tile: tile, value: value)
     }
 
     /// Green only when something here could actually sign right now: a stored
@@ -56,12 +58,10 @@ struct SettingsTab: View {
                     NavigationLink {
                         CertificatesView()
                     } label: {
-                        HStack {
-                            settingsLabel("Certificates",
-                                          hasUsableCertificate ? "checkmark.seal.fill"
-                                                               : "xmark.seal.fill",
-                                          hasUsableCertificate ? .green : .red)
-                            Spacer()
+                        settingsLabel("Certificates",
+                                      hasUsableCertificate ? "checkmark.seal.fill"
+                                                           : "xmark.seal.fill",
+                                      hasUsableCertificate ? .green : .red) {
                             if let attention = certificates.certificatesNeedingAttention.first {
                                 ExpiryBadge(status: attention.status)
                             } else {
@@ -82,9 +82,7 @@ struct SettingsTab: View {
                     NavigationLink {
                         TweaksView()
                     } label: {
-                        HStack {
-                            settingsLabel("Tweaks", "puzzlepiece.extension.fill", .purple)
-                            Spacer()
+                        settingsLabel("Tweaks", "puzzlepiece.extension.fill", .purple) {
                             Text("\(tweaks.tweaks.count)")
                                 .foregroundStyle(.secondary)
                         }
@@ -133,9 +131,7 @@ struct SettingsTab: View {
                     NavigationLink {
                         StorageView()
                     } label: {
-                        HStack {
-                            settingsLabel("Storage", "internaldrive.fill", .gray)
-                            Spacer()
+                        settingsLabel("Storage", "internaldrive.fill", .gray) {
                             Text(ByteCountFormatter.string(fromByteCount: library.totalBytesOnDisk,
                                                            countStyle: .file))
                                 .foregroundStyle(.secondary)
@@ -151,10 +147,8 @@ struct SettingsTab: View {
                     }
 
                     Link(destination: Config.repositoryURL) {
-                        HStack {
-                            settingsLabel("GitHub Repository",
-                                          "chevron.left.forwardslash.chevron.right", .black)
-                            Spacer()
+                        settingsLabel("GitHub Repository",
+                                      "chevron.left.forwardslash.chevron.right", .black) {
                             Image(systemName: "arrow.up.right")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -163,6 +157,46 @@ struct SettingsTab: View {
                 }
             }
             .navigationTitle("Settings")
+        }
+    }
+}
+
+// MARK: - Row label
+
+/// A Settings row: tile, title, and an optional value at the trailing edge.
+///
+/// At the accessibility sizes the tile, the title and the value stack, the
+/// way list rows do in the Settings app. Beside the tile, and with a badge
+/// such as "3d left" beside it too, the title was left a column a few letters
+/// wide and "Certificates" broke mid-word.
+struct SettingsRowLabel<Value: View>: View {
+
+    let title: String
+    let symbol: String
+    let tile: Color
+    @ViewBuilder var value: () -> Value
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsIconTile(symbol: symbol, tile: tile)
+                Text(title).foregroundStyle(Color.primary)
+                value()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack {
+                Label {
+                    Text(title).foregroundStyle(Color.primary)
+                } icon: {
+                    SettingsIconTile(symbol: symbol, tile: tile)
+                }
+                Spacer()
+                value()
+            }
         }
     }
 }
@@ -180,11 +214,18 @@ struct SettingsIconTile: View {
     let symbol: String
     let tile: Color
 
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 29
+    @ScaledMetric(relativeTo: .body) private var scaledSide: CGFloat = 29
+
+    /// Grows with the text up to the largest standard size and no further,
+    /// as the Settings app's own tiles do. Unbounded, a tile reached the size
+    /// of an app icon at the accessibility sizes and squeezed the row's title
+    /// down to a few letters a line.
+    private var side: CGFloat { min(scaledSide, 39) }
 
     var body: some View {
         Image(systemName: symbol)
             .font(.subheadline.weight(.medium))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(.white)
             .frame(width: side, height: side)
             .background(tile, in: RoundedRectangle(cornerRadius: side * 0.225,

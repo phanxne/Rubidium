@@ -194,7 +194,7 @@ struct DiscoverTab: View {
     /// the App Store keeps its account button.
     private var repositoriesButton: some View {
         Button { showingRepositories = true } label: {
-            Image(systemName: "globe.desk")
+            Image(systemName: CompatibleSymbol.name("globe.desk"))
         }
         .accessibilityLabel("Repositories")
     }
@@ -361,7 +361,11 @@ struct DiscoverTab: View {
                                 .lineLimit(1)
                         }
                         .padding(.horizontal, 14)
-                        .frame(height: 38)
+                        // At least 38, and taller when the text is: a fixed
+                        // height left accessibility-size names spilling out
+                        // of the capsule.
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 38)
                         .background(Capsule().fill(Color(.secondarySystemFill)))
                         .contentShape(Capsule())
                     }
@@ -501,7 +505,7 @@ struct DiscoverTab: View {
     }
 
     private var emptyStateBody: some View {
-        EmptyStateView(icon: "text.rectangle.page",
+        EmptyStateView(icon: CompatibleSymbol.name("text.rectangle.page"),
                        title: "Nothing to Discover Yet",
                        message: "The apps here come from repositories you add.") {
             Button("Add a Repository") { addingRepository = true }

@@ -223,7 +223,7 @@ struct EntitlementDiffView: View {
                 Section("Changed") {
                     ForEach(comparison.changed, id: \.self) { key in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(key)
+                            Text(identifier: key)
                                 .font(.caption.monospaced())
                             Text(EntitlementComparison.describe(profile.entitlements[key]))
                                 .font(.caption2.monospaced())
@@ -331,7 +331,7 @@ private struct EntitlementRow: View {
                 .font(.caption)
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
-                Text(key)
+                Text(identifier: key)
                     .font(.caption.monospaced())
                 Text(value)
                     .font(.caption2.monospaced())

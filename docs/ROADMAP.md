@@ -4,11 +4,10 @@ Where Rubidium is going. Each item links to the issue that holds its details. Op
 
 ## Now
 
-- **The whole app has been checked.** Accessibility, Dynamic Type, iOS 15, and the sign and install flows. ([#3](https://github.com/phanxne/Rubidium/issues/3))
+- **First public release.** 0.1.0 with an IPA on GitHub Releases. ([#4](https://github.com/phanxne/Rubidium/issues/4))
 
 ## Next
 
-- **First public release.** 0.1.0 with an IPA on GitHub Releases. ([#4](https://github.com/phanxne/Rubidium/issues/4))
 - **One Library row per app.** ([#5](https://github.com/phanxne/Rubidium/issues/5))
 - **Importing a large tweak doesn't freeze the app.** ([#6](https://github.com/phanxne/Rubidium/issues/6))
 

@@ -182,7 +182,7 @@ struct SigningOptionsEditor: View {
                              options: $options)
             } label: {
                 HStack {
-                    Label("Injector", systemImage: "syringe")
+                    Label("Injector", systemImage: CompatibleSymbol.name("syringe"))
                     Spacer()
                     Text(injectorSummary)
                         .font(.caption)
@@ -198,9 +198,7 @@ struct SigningOptionsEditor: View {
                           + "main executable before signing.",
                     values: $options.removedDylibNames)
             } label: {
-                HStack {
-                    Text("Remove dylibs")
-                    Spacer()
+                ValueRowLabel(title: "Remove dylibs") {
                     Text(options.removedDylibNames.isEmpty
                          ? "None" : "\(options.removedDylibNames.count)")
                         .foregroundStyle(.secondary)
@@ -224,9 +222,7 @@ struct SigningOptionsEditor: View {
             NavigationLink {
                 PlistOverrideEditor(overrides: $options.plistOverrides)
             } label: {
-                HStack {
-                    Text("Set keys")
-                    Spacer()
+                ValueRowLabel(title: "Set keys") {
                     Text(options.plistOverrides.isEmpty
                          ? "None" : "\(options.plistOverrides.count)")
                         .foregroundStyle(.secondary)
@@ -242,9 +238,7 @@ struct SigningOptionsEditor: View {
                           + "a first one.",
                     values: $options.removedPlistKeys)
             } label: {
-                HStack {
-                    Text("Remove keys")
-                    Spacer()
+                ValueRowLabel(title: "Remove keys") {
                     Text(options.removedPlistKeys.isEmpty
                          ? "None" : "\(options.removedPlistKeys.count)")
                         .foregroundStyle(.secondary)

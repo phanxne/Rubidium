@@ -79,6 +79,7 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
     @EnvironmentObject private var categories: AppCategoryStore
     @Environment(\.themeAccent) private var themeAccent
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Derived from `items` on every pass rather than held.
     ///
@@ -98,13 +99,36 @@ struct PagedRail<Item: Identifiable, RowContent: View>: View {
     var body: some View {
         let columns = makeColumns()
         return Group {
-            if #available(iOS 17.0, *) {
+            if typeSize.isAccessibilitySize && rowsPerColumn > 1 {
+                accessibleColumn(columns.first ?? [])
+            } else if #available(iOS 17.0, *) {
                 nativeRail(columns)
+                    .frame(height: railHeight)
             } else {
                 legacyRail(columns)
+                    .frame(height: railHeight)
             }
         }
-        .frame(height: railHeight)
+    }
+
+    /// At the accessibility sizes a row no longer fits the fixed height the
+    /// rail pages on - names were cut to a few letters and each row's text
+    /// ran into the row below - and a column of stacked rows would be taller
+    /// than the screen. So the first column is shown as a plain list, each
+    /// row as tall as its text needs, and the section's See All has the rest.
+    private func accessibleColumn(_ column: [Item]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(column) { item in
+                row(item)
+                    .padding(.vertical, 12)
+                    .overlay(alignment: .bottom) {
+                        if separatorInset != nil, item.id != column.last?.id {
+                            Divider()
+                        }
+                    }
+            }
+        }
+        .padding(.horizontal, horizontalPadding)
     }
 
     /// One column of stacked rows, with the App Store's hairline between them.

@@ -18,7 +18,13 @@ struct AddSourceSheet: View {
         NavStack {
             Form {
                 Section {
-                    TextField("https://example.com/apps.json", text: $urlText)
+                    // The placeholder is verbatim: as a plain literal it is
+                    // read as Markdown and drawn as a blue link, which looks
+                    // like a value already filled in.
+                    TextField("Repository URL", text: $urlText,
+                              prompt: Text(verbatim: "https://example.com/apps.json"))
+                        .keyboardType(.URL)
+                        .textContentType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .disabled(isAdding)

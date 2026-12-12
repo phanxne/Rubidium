@@ -36,6 +36,7 @@ struct PrepareSignSheet: View {
     @EnvironmentObject private var theme: ThemeManager
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var selectedCertificate: StoredCertificate?
     @State private var bundleIdentifier: String = ""
@@ -44,8 +45,8 @@ struct PrepareSignSheet: View {
     @State private var startSigning = false
     @State private var pickingIcon = false
     @State private var installJob: InstallJob?
-    /// A sign-and-install run is in flight. `installJob` is only set once the
-    /// whole run returns, so nothing else covers the form while it signs.
+    /// A sign-and-install run is in flight. Stops a second tap from starting
+    /// another run before the install sheet has covered the form.
     @State private var isStarting = false
     /// Whether `prefill` has already run.
     ///
@@ -174,15 +175,34 @@ struct PrepareSignSheet: View {
                                           placeholder: String,
                                           monospaced: Bool = false,
                                           @ViewBuilder destination: () -> Destination) -> some View {
-        NavigationLink(destination: destination()) {
-            HStack {
-                Text(label)
-                Spacer(minLength: 8)
-                Text(value.isEmpty ? placeholder : value)
+        let shown = value.isEmpty ? placeholder : value
+        return NavigationLink(destination: destination()) {
+            if typeSize.isAccessibilitySize {
+                // Stacked: side by side the value was cut to "La…er" and the
+                // label broke mid-word.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label)
+                    Group {
+                        if monospaced {
+                            Text(identifier: shown)
+                        } else {
+                            Text(shown)
+                        }
+                    }
                     .font(monospaced ? .callout.monospaced() : .body)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                }
+                .accessibilityElement(children: .combine)
+            } else {
+                HStack {
+                    Text(label)
+                    Spacer(minLength: 8)
+                    Text(shown)
+                        .font(monospaced ? .callout.monospaced() : .body)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
         }
     }
@@ -208,12 +228,10 @@ struct PrepareSignSheet: View {
             NavigationLink {
                 SigningCertificatePicker(selection: $selectedCertificate)
             } label: {
-                HStack {
-                    Text("Certificate")
-                    Spacer(minLength: 8)
+                ValueRowLabel(title: "Certificate") {
                     Text(selectedCertificate?.name ?? "No Certificate")
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lockupLineLimit(1)
                         .truncationMode(.middle)
                 }
             }
@@ -248,13 +266,11 @@ struct PrepareSignSheet: View {
                                       appVersion: item.version,
                                       options: $options)
             } label: {
-                HStack {
-                    Text("Properties")
-                    Spacer(minLength: 8)
+                ValueRowLabel(title: "Properties") {
                     Text(optionsSummary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lockupLineLimit(1)
                 }
             }
         } header: {
@@ -313,11 +329,17 @@ struct PrepareSignSheet: View {
         isStarting = true
         Task { @MainActor in
             defer { isStarting = false }
-            installJob = await installer.signAndInstall(item: item,
-                                                        certificate: certificate,
-                                                        options: resolvedOptions,
-                                                        sourceName: item.sourceName,
-                                                        context: context)
+            // The sheet opens as soon as the job exists, so the signing
+            // stages are visible instead of a greyed-out button for the whole
+            // run. It is not set again at the end: someone who hid the sheet
+            // while it signed should not have it reopen on them.
+            await installer.signAndInstall(item: item,
+                                           certificate: certificate,
+                                           options: resolvedOptions,
+                                           sourceName: item.sourceName,
+                                           context: context) { job in
+                installJob = job
+            }
         }
     }
 

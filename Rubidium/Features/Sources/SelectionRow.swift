@@ -108,7 +108,7 @@ struct SelectionRow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(option.name)
                         .font(nameFont)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.primary)
                         .lineLimit(2)
                     if let caption = option.caption {
                         Text(caption)

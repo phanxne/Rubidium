@@ -136,7 +136,7 @@ struct InjectorView: View {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(definition.name)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Color.primary)
                                 if let summary = definition.summary {
                                     Text(summary)
                                         .font(.caption)

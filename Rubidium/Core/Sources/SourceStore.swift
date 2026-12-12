@@ -488,9 +488,22 @@ final class SourceStore: ObservableObject {
             }
             stack.saveViewContext()
             reload()
+        } catch where Self.isCancellation(error) {
+            // A pull to refresh is cancelled when its view goes away, for
+            // example when a sheet opens over it. Nothing failed, and an alert
+            // saying "cancelled" blamed the repository for it.
+            return
         } catch {
             lastError = "\(source.name): \(error.localizedDescription)"
         }
+    }
+
+    /// Whether `error` only says the work was stopped, rather than that it went
+    /// wrong.
+    nonisolated static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        return false
     }
 
     func refreshAll(force: Bool = false) async {

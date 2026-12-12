@@ -202,6 +202,10 @@ struct LibraryTab: View {
         LibraryRow(item: item, isUnified: preferences.usesUnifiedInstall)
             .contentShape(Rectangle())
             .onTapGesture { handleTap(item) }
+            // The row is one action, so VoiceOver reads it as one button.
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { handleTap(item) }
             .swipeActions(edge: .trailing) {
                 Button(role: .destructive) {
                     library.delete(item)
@@ -291,24 +295,23 @@ private struct LibraryRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 18) {
+        AdaptiveLockup {
             LibraryItemIconView(item: item)
-
+        } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.displayName)
                     .font(.body.weight(.semibold))
-                    .lineLimit(1)
+                    .lockupLineLimit(1)
 
-                Text(subtitle)
+                Text(verbatim: displayedSubtitle)
                     .font(.subheadline)
                     .foregroundStyle(item.fileExists ? AnyShapeStyle(.secondary)
                                                      : AnyShapeStyle(Color.red))
-                    .lineLimit(1)
+                    .lockupLineLimit(1)
                     .truncationMode(.middle)
+                    .accessibilityLabel(Text(verbatim: subtitle))
             }
-
-            Spacer(minLength: 8)
-
+        } accessory: {
             // A label, not a Button: the whole row already carries this
             // action through its tap gesture, and a real Button inside it
             // fires alongside that gesture rather than instead of it.
@@ -316,6 +319,8 @@ private struct LibraryRow: View {
             Text(actionLabel)
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.tint)
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 16)
                 .frame(minWidth: 74, minHeight: 32)
                 .background(Capsule().fill(Color(.tertiarySystemFill)))
@@ -329,6 +334,15 @@ private struct LibraryRow: View {
     private var subtitle: String {
         guard item.fileExists else { return "File missing" }
         return [item.version, item.bundleIdentifier]
+            .compactMap { $0 }
+            .joined(separator: " \u{2022} ")
+    }
+
+    /// `subtitle` with the identifier breaking only after its dots, so at
+    /// the accessibility sizes it is not hyphenated like a word.
+    private var displayedSubtitle: String {
+        guard item.fileExists else { return subtitle }
+        return [item.version, item.bundleIdentifier.map(Text.wrappingAtDots)]
             .compactMap { $0 }
             .joined(separator: " \u{2022} ")
     }

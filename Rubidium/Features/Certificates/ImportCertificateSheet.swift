@@ -22,6 +22,7 @@ struct ImportCertificateSheet: View {
     @EnvironmentObject private var theme: ThemeManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var identityURL: URL?
     @State private var profileURL: URL?
@@ -50,7 +51,11 @@ struct ImportCertificateSheet: View {
                                systemImage: "key.fill",
                                url: identityURL) { pickingIdentity = true }
 
-                    SecureField("Password (leave blank if none)", text: $password)
+                    // Short, because a placeholder too long for the field is
+                    // shrunk to fit it, which at the accessibility sizes left
+                    // it smaller than anything else on screen. The footer says
+                    // when a password is needed.
+                    SecureField("Password", text: $password)
                         .textContentType(.password)
                 } header: {
                     Text("Certificate")
@@ -135,25 +140,41 @@ struct ImportCertificateSheet: View {
                             url: URL?,
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack {
-                Label(title, systemImage: systemImage)
-                Spacer()
-                if let url {
-                    Text(url.lastPathComponent)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                } else {
-                    Text("Choose")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            // At the accessibility sizes the file name or "Choose" goes under
+            // the title. Beside it, it left the title a column so narrow that
+            // "Certificate" broke mid-word.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(title, systemImage: systemImage)
+                    filePickerStatus(url: url)
+                }
+            } else {
+                HStack {
+                    Label(title, systemImage: systemImage)
+                    Spacer()
+                    filePickerStatus(url: url)
                 }
             }
         }
         .tint(.primary)
+    }
+
+    @ViewBuilder private func filePickerStatus(url: URL?) -> some View {
+        if let url {
+            HStack(spacing: 6) {
+                Text(url.lastPathComponent)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            }
+        } else {
+            Text("Choose")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 
     // MARK: Import

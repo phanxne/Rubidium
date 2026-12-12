@@ -61,27 +61,30 @@ struct CertificateRow: View {
     let certificate: StoredCertificate
 
     var body: some View {
-        HStack(spacing: 12) {
+        AdaptiveLockup(spacing: 12) {
             Image(systemName: certificate.isDefault ? "checkmark.seal.fill" : "seal")
                 .font(.title3)
                 .foregroundStyle(certificate.isDefault ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
-                .frame(width: 28)
-
+                .frame(minWidth: 28)
+                // The seal is how the default is marked, so it is read out
+                // as that rather than by the symbol's own name.
+                .accessibilityLabel(certificate.isDefault ? "Default" : "")
+                .accessibilityHidden(!certificate.isDefault)
+        } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(certificate.name)
                     .font(.body.weight(.medium))
-                    .lineLimit(1)
+                    .lockupLineLimit(1)
 
                 if let appIdentifier = certificate.appIdentifier {
-                    Text(appIdentifier)
+                    Text(identifier: appIdentifier)
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lockupLineLimit(1)
                         .truncationMode(.middle)
                 }
             }
-
-            Spacer()
+        } accessory: {
             ExpiryBadge(status: certificate.status)
         }
         .padding(.vertical, 3)

@@ -35,3 +35,39 @@ struct NavStack<Content: View>: View {
         }
     }
 }
+
+extension View {
+
+    /// Pushes `destination` while `isPresented` is true: `navigationDestination`
+    /// where the system has it, a hidden `NavigationLink` on iOS 15.
+    ///
+    /// The hidden link alone is not enough from iOS 16. Inside a
+    /// `NavigationStack` it pushed in some places and silently did nothing in
+    /// others - the Repositories sheet set its selection on every tap and never
+    /// opened a repository.
+    func pushDestination<Destination: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) -> some View {
+        modifier(PushDestination(isPresented: isPresented, destination: destination))
+    }
+}
+
+private struct PushDestination<Destination: View>: ViewModifier {
+
+    @Binding var isPresented: Bool
+    let destination: () -> Destination
+
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.navigationDestination(isPresented: $isPresented, destination: destination)
+        } else {
+            content.background(
+                NavigationLink(isActive: $isPresented, destination: destination) {
+                    EmptyView()
+                }
+                .opacity(0)
+            )
+        }
+    }
+}

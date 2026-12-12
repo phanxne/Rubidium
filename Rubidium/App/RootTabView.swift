@@ -15,52 +15,56 @@ import UIKit
 /// off the safe area, which is the thing the cutout actually changes:
 ///
 ///   - no bottom inset          -> a home button
-///   - a tall top inset         -> Dynamic Island
-///   - anything else with a top -> a notch
+///   - a deep cutout inset      -> Dynamic Island
+///   - anything else            -> a notch
 ///
-/// Resolved once and cached on the main actor. It must NOT be a plain
-/// `static let`: that is a global initialised through dispatch_once, and
-/// reaching UIApplication from inside it during the first view body deadlocks
-/// on the once token (EXC_BREAKPOINT in _dispatch_once_wait). A main-actor
-/// cache gets the same read-once behaviour without a global initialiser.
-enum DeviceChassis {
+/// The window must only be read outside a view body. Reading a window's
+/// `safeAreaInsets` while SwiftUI is computing a body makes UIKit lay the
+/// window out in the middle of that update, and after that no navigation
+/// link inside a sheet pushes its screen: every NavigationStack push from a
+/// sheet silently does nothing for the rest of the session. RootTabView
+/// therefore keeps the chassis in state and resolves it once it has appeared.
+///
+/// It must not be a plain `static let` either: that is a global initialised
+/// through dispatch_once, and reaching UIApplication from inside it during
+/// the first view body deadlocks on the once token (EXC_BREAKPOINT in
+/// _dispatch_once_wait).
+enum DeviceChassis: Equatable {
     case homeButton
     case notch
     case dynamicIsland
 
     var symbolName: String {
         switch self {
-        case .homeButton:    return "iphone.gen1"
-        case .notch:         return "iphone.gen2"
-        case .dynamicIsland: return "iphone.gen3"
+        case .homeButton:    return CompatibleSymbol.name("iphone.gen1")
+        case .notch:         return CompatibleSymbol.name("iphone.gen2")
+        case .dynamicIsland: return CompatibleSymbol.name("iphone.gen3")
         }
     }
 
-    @MainActor private static var cached: DeviceChassis?
-
-    @MainActor static var current: DeviceChassis {
-        if let cached { return cached }
-        let resolved = detect()
-        cached = resolved
-        return resolved
-    }
-
-    @MainActor private static func detect() -> DeviceChassis {
-        let insets = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows)
-            .first { $0.isKeyWindow }?
-            .safeAreaInsets
-
-        guard let insets else { return .notch }
-
-        // Every notch/island device has a home indicator; no home-button device
+    /// Classifies a front from a full-screen window's safe-area insets, in
+    /// either orientation.
+    static func classify(_ insets: UIEdgeInsets) -> DeviceChassis {
+        // Every notch/island device has a home indicator, which leaves a
+        // bottom inset in portrait and landscape alike; no home-button device
         // has one. That single bit separates gen1 from the rest.
         guard insets.bottom > 0 else { return .homeButton }
 
-        // Notched devices sit at 44-48pt of top inset; every Dynamic Island
-        // device is 59pt or more. 51 splits them with room on both sides.
-        return insets.top >= 51 ? .dynamicIsland : .notch
+        // The cutout sits on the top edge in portrait and on a side in
+        // landscape. Notched devices inset it by 44-48pt; every Dynamic
+        // Island device by 59pt or more. 51 splits them with room on both
+        // sides.
+        let cutout = max(insets.top, insets.left, insets.right)
+        return cutout >= 51 ? .dynamicIsland : .notch
+    }
+
+    /// Reads the app's window. Never call this from a view body; see above.
+    @MainActor static func detect() -> DeviceChassis? {
+        let windows = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return nil }
+        return classify(window.safeAreaInsets)
     }
 }
 
@@ -89,12 +93,15 @@ struct RootTabView: View {
     @StateObject private var router = TabRouter()
     @AppStorage(GetStarted.seenKey) private var hasSeenGetStarted = false
     @State private var showingGetStarted = false
+    /// Resolved once the window exists; see `DeviceChassis`.
+    @State private var chassis = DeviceChassis.notch
 
     var body: some View {
         tabView
             .environmentObject(router)
             .sheet(isPresented: $showingGetStarted) { GetStartedSheet() }
             .onAppear {
+                if let detected = DeviceChassis.detect() { chassis = detected }
                 let state = SetupState(sources: sources, certificates: certificates, tls: tls,
                                        method: InstallMethod.current,
                                        endpoint: InstallMethod.manifestEndpoint?.absoluteString)
@@ -111,9 +118,9 @@ struct RootTabView: View {
             // The App Store's arrangement: search is a tab of its own, at the
             // trailing end of the bar.
             TabView(selection: $router.selected) {
-                Tab("Discover", systemImage: "text.rectangle.page", value: AppTab.discover) { DiscoverTab() }
+                Tab("Discover", systemImage: CompatibleSymbol.name("text.rectangle.page"), value: AppTab.discover) { DiscoverTab() }
                 Tab("Library", systemImage: "square.grid.2x2.fill", value: AppTab.library) { LibraryTab() }
-                Tab("Installed", systemImage: DeviceChassis.current.symbolName,
+                Tab("Installed", systemImage: chassis.symbolName,
                     value: AppTab.installed) { InstalledTab() }
                 Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsTab() }
                 Tab(value: AppTab.search, role: .search) { DiscoverSearchView() }
@@ -138,11 +145,11 @@ struct RootTabView: View {
             // nothing to show there.
             if preferences.isDumbMode {
                 SourcesTab()
-                    .tabItem { Label("Sources", systemImage: "globe.desk") }
+                    .tabItem { Label("Sources", systemImage: CompatibleSymbol.name("globe.desk")) }
                     .tag(AppTab.discover)
             } else {
                 DiscoverTab()
-                    .tabItem { Label("Discover", systemImage: "text.rectangle.page") }
+                    .tabItem { Label("Discover", systemImage: CompatibleSymbol.name("text.rectangle.page")) }
                     .tag(AppTab.discover)
             }
 
@@ -151,7 +158,7 @@ struct RootTabView: View {
                 .tag(AppTab.library)
 
             InstalledTab()
-                .tabItem { Label("Installed", systemImage: DeviceChassis.current.symbolName) }
+                .tabItem { Label("Installed", systemImage: chassis.symbolName) }
                 .tag(AppTab.installed)
 
             SettingsTab()
@@ -167,6 +174,7 @@ struct RootTabView: View {
 struct CertificateExpiryBanner: View {
 
     @EnvironmentObject private var certificates: CertificateStore
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let attention = certificates.certificatesNeedingAttention
@@ -180,11 +188,18 @@ struct CertificateExpiryBanner: View {
                             Image(systemName: certificate.status.isCritical
                                   ? "exclamationmark.octagon.fill"
                                   : "exclamationmark.triangle.fill")
+                            // The banner stays pinned above the content, so
+                            // at the accessibility sizes its lines are capped
+                            // rather than letting it take half the screen.
+                            // VoiceOver still reads the whole text, and the
+                            // screen it opens spells everything out.
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(certificate.name)
                                     .font(.subheadline.weight(.semibold))
+                                    .lineLimit(typeSize.isAccessibilitySize ? 1 : nil)
                                 Text(message(for: certificate))
                                     .font(.caption)
+                                    .lineLimit(typeSize.isAccessibilitySize ? 2 : nil)
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -200,6 +215,7 @@ struct CertificateExpiryBanner: View {
                     .buttonStyle(.plain)
                 }
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
     }
 

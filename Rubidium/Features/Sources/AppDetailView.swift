@@ -35,6 +35,7 @@ struct AppDetailView: View {
     /// its own, as the App Store's does.
     @State private var headerIsUnderBar = false
     @Environment(\.themeAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var isInstallingModified = false
     @State private var modInstallError: String?
@@ -325,44 +326,74 @@ struct AppDetailView: View {
     /// Icon on the left, and a right column that stacks title, subtitle, then
     /// the action pill - the App Store puts the button *under* the subtitle
     /// inside that column, not opposite the icon.
-    private var header: some View {
-        HStack(alignment: .top, spacing: 16) {
-            RemoteAppIconView(url: appMetadata.iconURL(for: app), size: 118)
+    @ViewBuilder private var header: some View {
+        if typeSize.isAccessibilitySize {
+            // The column beside the icon is too narrow for text this size:
+            // the name, subtitle and Get ran over one another inside the
+            // icon's height. Stacked, each line gets the full width and the
+            // header is as tall as its text.
+            VStack(alignment: .leading, spacing: 12) {
+                RemoteAppIconView(url: appMetadata.iconURL(for: app), size: 118)
 
-            VStack(alignment: .leading, spacing: 0) {
                 Text(appMetadata.displayName(for: app))
                     .font(.title2.bold())
-                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let subtitle = subtitleOptions[safe: subtitleIndex] {
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        // One line, as the App Store keeps it: a two-line name
-                        // plus a two-line subtitle and the pill is taller than
-                        // the icon, and the pill then rode up over the text.
-                        .lineLimit(1)
-                        .padding(.top, 3)
+                        .fixedSize(horizontal: false, vertical: true)
                         .id(subtitle)
                         .transition(.opacity)
                 }
 
-                Spacer(minLength: 4)
-
-                HStack(spacing: 10) {
-                    headerTrailingControl
-
-                    if app.isPatreonGated {
-                        Text("Patreon\nOnly")
-                            // 10pt sat under the 11pt iOS minimum legible size.
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                }
+                headerActions
             }
-            .frame(height: 118, alignment: .topLeading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                RemoteAppIconView(url: appMetadata.iconURL(for: app), size: 118)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(appMetadata.displayName(for: app))
+                        .font(.title2.bold())
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let subtitle = subtitleOptions[safe: subtitleIndex] {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            // One line, as the App Store keeps it: a two-line name
+                            // plus a two-line subtitle and the pill is taller than
+                            // the icon, and the pill then rode up over the text.
+                            .lineLimit(1)
+                            .padding(.top, 3)
+                            .id(subtitle)
+                            .transition(.opacity)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    headerActions
+                }
+                .frame(height: 118, alignment: .topLeading)
+            }
+        }
+    }
+
+    private var headerActions: some View {
+        HStack(spacing: 10) {
+            headerTrailingControl
+
+            if app.isPatreonGated {
+                Text("Patreon\nOnly")
+                    // 10pt sat under the 11pt iOS minimum legible size.
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
         }
     }
 
@@ -411,10 +442,15 @@ struct AppDetailView: View {
     /// to gray rather than losing the shape.
     private func storeButton(title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
+            // At least 74 x 32, and wider when the text needs it: a fixed
+            // width cut "Get" to "G..." at the accessibility sizes.
             Text(title)
                 .font(.headline)
                 .foregroundStyle(.white)
-                .frame(width: 74, height: 32)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 16)
+                .frame(minWidth: 74, minHeight: 32)
                 .background(Capsule().fill(enabled ? AnyShapeStyle(accent.behindWhiteText)
                                                   : AnyShapeStyle(Color.gray)))
         }
@@ -519,7 +555,23 @@ struct AppDetailView: View {
         return columns
     }
 
-    private var statStrip: some View {
+    @ViewBuilder private var statStrip: some View {
+        if typeSize.isAccessibilitySize {
+            // Side by side, the columns ran into one another at these sizes.
+            // One stat per line instead, each as tall as its text.
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
+                    if index > 0 { Divider() }
+                    column(for: stat)
+                }
+            }
+            .padding(.horizontal, 20)
+        } else {
+            columnStrip
+        }
+    }
+
+    private var columnStrip: some View {
         // Not a horizontal ScrollView: with at most four columns everything
         // fits, and equal-width columns spread across the row the way the
         // App Store's do. A ScrollView would left-hug them instead, which
@@ -593,8 +645,8 @@ struct AppDetailView: View {
         Text(text)
             .font(.caption)
             .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            .lockupLineLimit(1)
+            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.75)
     }
 
     /// "3 weeks ago" for the version column's second line.
@@ -604,30 +656,48 @@ struct AppDetailView: View {
         return formatter.localizedString(for: date, relativeTo: Date())
     }
 
-    private var statValueFont: Font { .system(size: 21, weight: .semibold) }
+    /// 21pt in the strip, where the columns share a fixed height; scaled with
+    /// the text once each stat has a line of its own.
+    private var statValueFont: Font {
+        typeSize.isAccessibilitySize ? .title2.weight(.semibold)
+                                     : .system(size: 21, weight: .semibold)
+    }
 
-    private func statColumn<Value: View, Detail: View>(
+    @ViewBuilder private func statColumn<Value: View, Detail: View>(
         label: String,
         @ViewBuilder value: () -> Value,
         @ViewBuilder detail: () -> Detail
     ) -> some View {
-        VStack(spacing: 0) {
-            Text(label)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                value()
+                    .foregroundStyle(.secondary)
+                detail()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        } else {
+            VStack(spacing: 0) {
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
 
-            Spacer(minLength: 4)
+                Spacer(minLength: 4)
 
-            value()
-                .foregroundStyle(.secondary)
+                value()
+                    .foregroundStyle(.secondary)
 
-            Spacer(minLength: 4)
+                Spacer(minLength: 4)
 
-            detail()
+                detail()
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 66)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 66)
     }
 
     private var statDivider: some View {

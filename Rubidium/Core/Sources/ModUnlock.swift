@@ -68,7 +68,7 @@ enum ModUnlock: String, CaseIterable, Identifiable, Hashable, Codable {
         case .pro:          return "star.circle.fill"
         case .iap:          return "cart.fill"
         case .plus:         return "plus.circle.fill"
-        case .gold:         return "medal.fill"
+        case .gold:         return CompatibleSymbol.name("medal.fill")
         case .unlocked:     return "lock.open.fill"
         }
     }

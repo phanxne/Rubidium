@@ -96,7 +96,8 @@ struct InstallationSettingsView: View {
     /// one is chosen here.
     private var endpointSection: some View {
         Section {
-            TextField("https://…/genPlist", text: $manifestEndpoint)
+            TextField("Manifest endpoint", text: $manifestEndpoint,
+                      prompt: Text(verbatim: "https://…/genPlist"))
                 .keyboardType(.URL)
                 .textContentType(.URL)
                 .textInputAutocapitalization(.never)
@@ -120,15 +121,26 @@ struct InstallationSettingsView: View {
 
     private var explanation: some View {
         Section {
-            Text(method == .semiLocal
-                 ? "Installing on-device uses `itms-services://`, which is handled by iOS itself "
-                 + "and needs a manifest from an HTTPS site it trusts. In Semi Local mode that "
-                 + "is your manifest endpoint, so the certificate below is not used."
-                 : "Installing on-device uses `itms-services://`, which is handled by iOS itself "
-                 + "and requires HTTPS from a certificate this device trusts. Rubidium makes "
-                 + "its own for localhost, which you trust once. Nothing leaves the device.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            // One literal per branch: a ternary, or literals joined with +,
+            // hand Text a plain String, which skips Markdown and showed the
+            // backticks.
+            Group {
+                if method == .semiLocal {
+                    Text("""
+                        Installing on-device uses `itms-services://`, which is handled by iOS \
+                        itself and needs a manifest from an HTTPS site it trusts. In Semi Local \
+                        mode that is your manifest endpoint, so the certificate below is not used.
+                        """)
+                } else {
+                    Text("""
+                        Installing on-device uses `itms-services://`, which is handled by iOS \
+                        itself and requires HTTPS from a certificate this device trusts. Rubidium \
+                        makes its own for localhost, which you trust once. Nothing leaves the device.
+                        """)
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -191,7 +203,7 @@ struct InstallationSettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Label(commonName, systemImage: trustIcon)
                         .foregroundStyle(trustColour)
-                    Text(tls.hostname)
+                    Text(identifier: tls.hostname)
                         .font(.caption.monospaced())
                         .foregroundStyle(.secondary)
                     Text(certificateSource)

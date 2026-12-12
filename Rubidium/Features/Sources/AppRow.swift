@@ -26,25 +26,23 @@ struct AppRow: View {
     private var app: AltApp { browseApp.app }
 
     var body: some View {
-        HStack(spacing: 18) {
+        AdaptiveLockup {
             RemoteAppIconView(url: categories.iconURL(for: app), size: 56)
-
+        } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(categories.displayName(for: app))
                     .font(.headline)
-                    .lineLimit(1)
+                    .lockupLineLimit(1)
 
                 // `category(for:)` already falls back to "Other" when the app
                 // has no App Store listing to read a genre from.
                 Text(categories.category(for: app))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lockupLineLimit(1)
             }
             .padding(.vertical, 2)
-
-            Spacer(minLength: 2)
-
+        } accessory: {
             AppGetButton(browseApp: browseApp)
         }
         .padding(.vertical, 3)

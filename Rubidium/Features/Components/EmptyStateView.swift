@@ -79,8 +79,12 @@ struct ExpiryBadge: View {
     let status: StoredCertificate.Status
 
     var body: some View {
+        // One line, always: "3d left" broken over two lines read as "3d"
+        // and "left" at the accessibility sizes.
         Text(label)
             .font(.caption.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(color.opacity(0.15), in: Capsule())
@@ -112,22 +116,39 @@ struct DetailRow: View {
     let value: String
     var monospaced = false
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 12)
-            Text(value)
-                .multilineTextAlignment(.trailing)
-                .font(monospaced ? .callout.monospaced() : .callout)
-                // A long value (a bundle identifier, a repository name) wraps
-                // onto a second line and may shrink a little, instead of being
-                // cut to "com.readdle.ReaddleD…" with the rest unreadable.
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-                .fixedSize(horizontal: false, vertical: true)
-                .layoutPriority(1)
-                .textSelection(.enabled)
+        if typeSize.isAccessibilitySize {
+            // Side by side, the value's priority squeezed the label to one
+            // letter a line at these sizes. Stacked, both get the full width.
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                    .foregroundStyle(.secondary)
+                Text(value)
+                    .font(monospaced ? .callout.monospaced() : .callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                Text(label)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 12)
+                Text(value)
+                    .multilineTextAlignment(.trailing)
+                    .font(monospaced ? .callout.monospaced() : .callout)
+                    // A long value (a bundle identifier, a repository name) wraps
+                    // onto a second line and may shrink a little, instead of being
+                    // cut to "com.readdle.ReaddleD…" with the rest unreadable.
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+                    .textSelection(.enabled)
+            }
         }
     }
 }

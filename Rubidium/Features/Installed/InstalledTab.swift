@@ -17,6 +17,7 @@ struct InstalledTab: View {
     @EnvironmentObject private var tls: TLSIdentityStore
     @EnvironmentObject private var deviceApps: DeviceAppsStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var certificates: CertificateStore
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var sources: SourceStore
@@ -196,16 +197,19 @@ struct InstalledTab: View {
                             row(for: app)
                         }
                     } header: {
-                        HStack {
-                            Text("Needs re-signing")
-                            Spacer()
-                            // The deadline itself, not just that there is one.
-                            // "Needs re-signing" is a state; "stops working
-                            // Friday" is something a person can plan around.
-                            if let deadline = soonestDeadline(among: needingResign) {
-                                Text(deadlineLabel(for: deadline))
-                                    .textCase(nil)
-                                    .foregroundStyle(deadline > Date() ? .orange : .red)
+                        // One above the other at the accessibility sizes,
+                        // where side by side split both into hyphenated
+                        // fragments.
+                        if typeSize.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Needs re-signing")
+                                resignDeadline(for: needingResign)
+                            }
+                        } else {
+                            HStack {
+                                Text("Needs re-signing")
+                                Spacer()
+                                resignDeadline(for: needingResign)
                             }
                         }
                     } footer: {
@@ -218,10 +222,14 @@ struct InstalledTab: View {
                     }
                 }
 
+                // Only when Rubidium installed something: other sideloaded
+                // apps alone left an empty "Installed" heading above them.
+                let installedHere = filteredApps.filter { app in
+                    !needingResign.contains(where: { $0.id == app.id })
+                }
+                if !installedHere.isEmpty || deviceApps.sideloaded.isEmpty {
                 Section {
-                    ForEach(filteredApps.filter { app in
-                        !needingResign.contains(where: { $0.id == app.id })
-                    }) { app in
+                    ForEach(installedHere) { app in
                         row(for: app)
                     }
                 } header: {
@@ -236,6 +244,7 @@ struct InstalledTab: View {
                            + "if you delete an app.")
                     }
                 }
+                }
 
                 let others = deviceApps.sideloaded.filter { app in
                     searchText.isEmpty
@@ -246,11 +255,11 @@ struct InstalledTab: View {
                     Section {
                         ForEach(others) { app in
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(app.name).font(.body.weight(.medium)).lineLimit(1)
-                                Text(app.bundleIdentifier)
+                                Text(app.name).font(.body.weight(.medium)).lockupLineLimit(1)
+                                Text(identifier: app.bundleIdentifier)
                                     .font(.caption.monospaced())
                                     .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                                    .lockupLineLimit(1)
                                     .truncationMode(.middle)
                                 if let version = app.version {
                                     Text("v\(version)").font(.caption2).foregroundStyle(.secondary)
@@ -288,6 +297,16 @@ struct InstalledTab: View {
     }
 
     // MARK: Expiry
+
+    /// The deadline itself, not just that there is one. "Needs re-signing" is
+    /// a state; "stops working Friday" is something a person can plan around.
+    @ViewBuilder private func resignDeadline(for apps: [InstalledApp]) -> some View {
+        if let deadline = soonestDeadline(among: apps) {
+            Text(deadlineLabel(for: deadline))
+                .textCase(nil)
+                .foregroundStyle(deadline > Date() ? .orange : .red)
+        }
+    }
 
     /// When the first of these apps stops launching.
     private func soonestDeadline(among apps: [InstalledApp]) -> Date? {
@@ -490,46 +509,50 @@ private struct InstalledRow: View {
     var iconURL: URL?
 
     var body: some View {
-        HStack(spacing: 12) {
+        AdaptiveLockup(spacing: 12) {
             RemoteAppIconView(url: iconURL, size: 40)
-
+        } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.displayName)
                     .font(.body.weight(.medium))
-                    .lineLimit(1)
+                    .lockupLineLimit(1)
 
-                Text(app.bundleIdentifier)
+                Text(identifier: app.bundleIdentifier)
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lockupLineLimit(1)
                     .truncationMode(.middle)
 
-                HStack(spacing: 6) {
-                    if let version = app.version { Text("v\(version)") }
-                    Text(app.installedAt.formatted(date: .abbreviated, time: .omitted))
-                    if !hasOriginal {
-                        Text("· no original")
-                            .foregroundStyle(.orange)
-                    }
-                    // Said plainly rather than left to the list's footer: this
-                    // row is what Rubidium handed to iOS, and nothing has
-                    // corroborated that it arrived.
-                    if !app.isConfirmed {
-                        Text("· unconfirmed")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                details
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lockupLineLimit(1)
             }
-
-            Spacer()
-
+        } accessory: {
             if let certificate {
                 ExpiryBadge(status: certificate.status)
             }
         }
         .padding(.vertical, 3)
+    }
+
+    /// Version, install date and any caveats, as one run of text so it wraps
+    /// as a sentence would at the accessibility sizes. Separate views in a row
+    /// were each squeezed to an ellipsis there.
+    private var details: Text {
+        var parts: [Text] = []
+        if let version = app.version { parts.append(Text("v\(version)")) }
+        parts.append(Text(app.installedAt.formatted(date: .abbreviated, time: .omitted)))
+        if !hasOriginal {
+            parts.append(Text("no original").foregroundColor(.orange))
+        }
+        // Said plainly rather than left to the list's footer: this row is
+        // what Rubidium handed to iOS, and nothing has corroborated that it
+        // arrived.
+        if !app.isConfirmed {
+            parts.append(Text("unconfirmed"))
+        }
+        return parts.dropFirst().reduce(parts[0]) { $0 + Text(" · ") + $1 }
     }
 }
 
@@ -726,7 +749,7 @@ struct InstalledAppDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(build.app.name)
                                     .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Color.primary)
                                     .lineLimit(1)
                                 HStack(spacing: 4) {
                                     if let version = build.app.latestVersion {

@@ -33,3 +33,15 @@ Nothing has been released yet, so this section covers everything the first versi
 - Signing logs no longer contain stray colour codes such as `[33m`.
 - The app no longer holds up its first screen at launch while it reads saved App Store details.
 - 63 problems found in a full review of the code, including three that could crash the app or let a malicious IPA write outside its folder.
+- Tapping a row inside a sheet, such as a repository in Repositories or a link while preparing to sign, opens its page again. On iOS 26 and later these taps did nothing.
+- Pulling to refresh and then opening a sheet no longer shows a "Refresh failed: cancelled" alert.
+- Text no longer gets cut off at the largest accessibility text sizes on app rows, app pages, Library, Installed, Settings, Certificates, Repositories, the certificate import sheet and the sign sheet. Rows that showed a title and a value side by side now put the value under the title at those sizes.
+- Bundle identifiers that wrap now break after a dot instead of being hyphenated mid-word, so a wrapped identifier still reads as itself.
+- The Installation settings explanation shows formatted text instead of literal backticks.
+- Certificate names in the sign sheet's certificate list are drawn in the normal text colour instead of the accent colour.
+- Icons that were blank on older iOS versions now show: the Discover tab and its empty screen on iOS 17 and earlier, and the Installed tab, repository buttons, the Injector row, the Gold unlock badge and the Kids category on iOS 15.
+- The example address in the Add Repository and Semi Local endpoint fields is grey placeholder text instead of a blue link that looked already filled in.
+- Installed no longer shows an empty "Installed" heading when the only apps it found are ones Rubidium did not install.
+- Icon-only buttons are named for VoiceOver.
+- The search field on the Search tab is always shown, instead of hiding until the list is pulled down.
+- The install sheet opens as soon as Sign and Install is tapped and shows each signing step, instead of a greyed-out button until the whole run is over.
