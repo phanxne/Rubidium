@@ -2,6 +2,12 @@
 
 Choices that shape Rubidium, newest first. Add new entries at the top and leave old ones as they are. If a decision is replaced, add a new entry and note "Replaced by" with its date on the old one.
 
+## 2026-12-13: Library has one row per app
+
+**Decision:** Library groups each imported IPA with every copy signed from it, by the original each signed copy records, and shows that as one row. The row shows the newest signed copy's name and icon, a status line (Signed, Not signed, Certificate expired, Certificate removed, File missing) and one button for the next step. Older signed copies and signed copies whose original was deleted stay inside an entry, so nothing becomes unreachable. Unified Install now only changes the button: Install for every app, signing on the way.
+**Why:** an app that had been signed appeared twice, under Signed and Imported, and a person had to work out which row to tap.
+**Rejected:** grouping by bundle identifier, which would fold separately curated mods of one app into one row. Hiding the original once a signed copy exists, which is what a re-sign after a certificate expires needs.
+
 ## 2026-12-13: Releases are unsigned IPAs built by GitHub Actions from the tag
 
 **Decision:** pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds that tag on GitHub's Xcode 27 image with `Tools/build-ipa.sh` and creates the release with the IPA, its SHA-256 and the version's changelog section. The IPA is not signed. zsign's `__FILE__` paths are cut down to repository-relative ones with `-fmacro-prefix-map`, and the build script fails if the binary still contains the checkout's path. The app ships the full licence texts of Rubidium, zsign and OpenSSL under About › Licences.

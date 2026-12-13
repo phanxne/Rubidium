@@ -47,7 +47,7 @@ What Rubidium does and how finished each part is.
 
 | Feature | Status | Notes |
 |---|---|---|
-| Library | Shipped | Import, sign, install and export. An app that is both imported and signed takes two rows ([#5](https://github.com/phanxne/Rubidium/issues/5)) |
+| Library | Shipped | Import, sign, install and export. One row per app, with its signed state and the next step as its button |
 | Installed | Partial | iOS gives no full list, so detection is best effort. The empty screen offers the next step: Library, Discover or adding a repository |
 | Updates | Shipped | Matched by repository and listing, one at a time or all together |
 | Re-sign after a certificate change | Shipped | Uses the kept originals |

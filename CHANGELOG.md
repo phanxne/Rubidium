@@ -4,6 +4,10 @@ Changes that people using Rubidium would notice. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- Library shows one row per app instead of separate Signed and Imported rows. Each row says whether the app is signed, warns when its certificate has expired or been removed, and its button is the next step: Install when the signed copy is ready, Sign when it isn't. Swipe or touch and hold a row to sign it again, export the signed IPA or delete it. Deleting an app that has both an imported IPA and a signed copy asks first.
+
 ## [0.1.0] - 2026-12-13
 
 The first release. [docs/FEATURES.md](docs/FEATURES.md) has the full list of what Rubidium does.

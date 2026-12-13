@@ -4,11 +4,10 @@ Where Rubidium is going. Each item links to the issue that holds its details. Op
 
 ## Now
 
-- **One Library row per app.** ([#5](https://github.com/phanxne/Rubidium/issues/5))
+- **Importing a large tweak doesn't freeze the app.** ([#6](https://github.com/phanxne/Rubidium/issues/6))
 
 ## Next
 
-- **Importing a large tweak doesn't freeze the app.** ([#6](https://github.com/phanxne/Rubidium/issues/6))
 
 ## Later
 

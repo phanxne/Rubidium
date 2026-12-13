@@ -51,6 +51,36 @@ struct LibraryItem: Identifiable, Equatable, Sendable {
     }
 }
 
+/// One app in the Library: the IPA that came in, and what was signed from it.
+///
+/// The Library used to list these as separate Signed and Imported rows, so an
+/// app that had been signed appeared twice.
+struct LibraryEntry: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let original: LibraryItem?
+    /// Newest first. Never empty when `original` is nil.
+    let signedCopies: [LibraryItem]
+
+    init(id: UUID? = nil, original: LibraryItem?, signedCopies: [LibraryItem]) {
+        precondition(original != nil || !signedCopies.isEmpty, "An entry needs at least one item")
+        self.original = original
+        self.signedCopies = signedCopies.sorted { $0.createdAt > $1.createdAt }
+        self.id = id ?? original?.id ?? self.signedCopies[0].id
+    }
+
+    var latestSigned: LibraryItem? { signedCopies.first }
+
+    /// The copy whose name, version and icon the row shows. The latest signed
+    /// copy, when there is one, because that is what gets installed: signing
+    /// can change the name, identifier or icon.
+    var shown: LibraryItem { latestSigned ?? original! }
+
+    /// Every item in the entry, original first.
+    var items: [LibraryItem] { (original.map { [$0] } ?? []) + signedCopies }
+
+    var lastChanged: Date { items.map(\.createdAt).max() ?? .distantPast }
+}
+
 enum LibraryStoreError: LocalizedError {
     case notAnIPA
     case copyFailed(underlying: Error)
@@ -80,43 +110,54 @@ final class LibraryStore: ObservableObject {
     /// The default is off, and the reason is in this file's header: a
     /// certificate expiring is routine, and keeping the original is what lets
     /// a re-sign happen without re-downloading an app whose source may have
-    /// gone away. Unified Install trades that away for one row per app, which
-    /// is a real trade rather than a tidier default.
+    /// gone away.
     var unifiesInstalls = false
 
     /// Whether an original survives being signed from.
     ///
     /// Separate from `unifiesInstalls` on purpose, though the two arrived
-    /// together. Unified Install is a promise about the *list* - one row per
-    /// app - and `unifiedItems` keeps that promise by pairing an original with
-    /// its signed copy, not by deleting anything. Deleting the original saves
+    /// together. Library shows one row per app either way - `entries` pairs
+    /// an original with its signed copies rather than deleting anything. Deleting the original saves
     /// disk and costs a full re-download at every re-sign, which is a trade
     /// worth offering and the wrong thing to bundle into a display mode.
     var keepsOriginals = true
 
-    /// One row per app, signed copy preferred.
+    /// One entry per app: each original with everything signed from it.
+    var entries: [LibraryEntry] {
+        Self.entries(unsigned: unsigned, signed: signed)
+    }
+
+    /// Groups signed copies under the original they were built from.
     ///
     /// What "per app" means here is the original, not the bundle identifier: a
     /// bundle identifier carries dozens of separately curated mods, so folding
     /// on it would hide one person's build behind another's. A signed item
     /// records the original it was built from, so the pairing is exact.
-    var unifiedItems: [LibraryItem] {
-        let signedByOriginal = Dictionary(
-            signed.compactMap { item in item.originalItemID.map { ($0, item) } },
-            uniquingKeysWith: { newer, older in newer.createdAt > older.createdAt ? newer : older })
+    ///
+    /// Signed copies whose original has been deleted (Keep Originals off, or
+    /// deleted by hand) still group with each other by that original's id, and
+    /// one with no recorded original stands alone. Nothing is dropped: every
+    /// item belongs to exactly one entry, so everything stays reachable to
+    /// install, export or delete. Newest activity first.
+    nonisolated static func entries(unsigned: [LibraryItem],
+                                    signed: [LibraryItem]) -> [LibraryEntry] {
+        var copies: [UUID: [LibraryItem]] = [:]
+        for item in signed {
+            copies[item.originalItemID ?? item.id, default: []].append(item)
+        }
 
-        // Everything the fold did not choose still has to be reachable.
-        //
-        // Filtering these down to "signed outputs whose original is gone" was
-        // wrong: a second signed copy of an original that still exists matched
-        // neither list, so it could not be installed, exported or deleted from
-        // the Library while still taking up the space. Anything the fold did
-        // not pick stands on its own row instead.
-        let chosen = Set(signedByOriginal.values.map(\.id))
-        let remainingSigned = signed.filter { !chosen.contains($0.id) }
+        var entries = unsigned.map { original in
+            LibraryEntry(original: original, signedCopies: copies.removeValue(forKey: original.id) ?? [])
+        }
+        entries += copies.map { key, items in
+            LibraryEntry(id: key, original: nil, signedCopies: items)
+        }
+        return entries.sorted { $0.lastChanged > $1.lastChanged }
+    }
 
-        let paired = unsigned.map { signedByOriginal[$0.id] ?? $0 }
-        return (paired + remainingSigned).sorted { $0.createdAt > $1.createdAt }
+    /// Deletes an app from the Library: its original and every signed copy.
+    func delete(_ entry: LibraryEntry) {
+        for item in entry.items { delete(item) }
     }
 
     /// The originals that a merge would delete, and what they take up.
@@ -361,7 +402,7 @@ final class LibraryStore: ObservableObject {
 
         // Only when the user has asked for the space back. This used to fire
         // for Unified Install, on the reasoning that the original had served
-        // its purpose - but `unifiedItems` already shows one row per app
+        // its purpose - but `entries` already shows one row per app
         // whether or not the original is on disk, so the deletion bought
         // nothing there and cost a re-download at every expiry.
         //

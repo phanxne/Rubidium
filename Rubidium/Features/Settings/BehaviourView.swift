@@ -45,8 +45,8 @@ struct BehaviourView: View {
             Section {
                 Toggle("Unified Install", isOn: $preferences.usesUnifiedInstall)
             } footer: {
-                Text("One row per app in the library instead of a downloaded file and a signed "
-                   + "copy of it. Get downloads, Install signs and installs.")
+                Text("Every app in Library has the same button, Install. An app that still "
+                   + "needs signing is signed on the way.")
             }
 
             Section {
