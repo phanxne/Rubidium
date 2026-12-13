@@ -60,4 +60,5 @@ What Rubidium does and how finished each part is.
 | Appearance | Shipped | Accent colours and alternate app icons |
 | Storage management | Shipped | |
 | Get Started | Shipped | Shown once on first launch: add a repository, import a certificate, set up installing. Each step can be skipped, and the list stays in Settings until all three are done |
-| Public release | Planned | [#4](https://github.com/phanxne/Rubidium/issues/4) |
+| Public release | Shipped | An unsigned IPA on GitHub Releases for every version tag, built by GitHub Actions from the tag |
+| Licences | Shipped | Settings › About › Licences shows the full texts for Rubidium, zsign and OpenSSL |

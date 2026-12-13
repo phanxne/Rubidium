@@ -74,14 +74,20 @@ targets:
         # includes (e.g. "common.h") once USE_HEADERMAP was turned off above.
         # -iquote is the literal clang flag for quoted-include search and
         # isn't subject to Xcode's header-map machinery either way.
+        # __FILE__ in zsign's logging and asserts would otherwise put the full
+        # path of the checkout into the shipped binary. -fmacro-prefix-map only
+        # rewrites __FILE__; debug info keeps real paths so the debugger still
+        # finds the source.
         OTHER_CFLAGS:
           - "$(inherited)"
+          - "-fmacro-prefix-map=$(SRCROOT)/="
           - "-iquote$(SRCROOT)/Vendor/zsign/src"
           - "-iquote$(SRCROOT)/Vendor/zsign/src/common"
           - "-iquote$(SRCROOT)/Vendor/zsign/src/third-party/zlib"
           - "-iquote$(SRCROOT)/Vendor/zsign/src/third-party/minizip"
         OTHER_CPLUSPLUSFLAGS:
           - "$(inherited)"
+          - "-fmacro-prefix-map=$(SRCROOT)/="
           - "-iquote$(SRCROOT)/Vendor/zsign/src"
           - "-iquote$(SRCROOT)/Vendor/zsign/src/common"
           - "-iquote$(SRCROOT)/Vendor/zsign/src/third-party/zlib"

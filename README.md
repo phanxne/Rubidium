@@ -4,15 +4,16 @@ On-device iOS app signer and installer. Import your own Apple Developer certific
 re-sign `.ipa` files, and install them without a Mac.
 
 Rubidium is sideloaded, not App Store distributed. It cannot install itself for the
-first time — use Xcode or an existing AltStore/SideStore for the initial install.
+first time, so the first install goes through a sideloader you already have. See
+[Installing](#installing).
 
 ---
 
 ## Status
 
-Rubidium works but has not had a release yet. See the [roadmap](docs/ROADMAP.md),
-the [full feature list](docs/FEATURES.md) and the [changelog](CHANGELOG.md).
-What works today:
+The latest version is on [GitHub Releases](https://github.com/phanxne/Rubidium/releases/latest).
+See the [roadmap](docs/ROADMAP.md), the [full feature list](docs/FEATURES.md) and
+the [changelog](CHANGELOG.md). What works today:
 
 - zsign vendored and bridged to Swift, with full log capture
 - Certificate + provisioning profile import (`.p12`, PEM bundle or bare private
@@ -33,6 +34,34 @@ What works today:
 
 **Before your first install**, set up Settings › Installation and run its
 diagnostics. See [The install path](#the-install-path) below.
+
+---
+
+## Installing
+
+Rubidium runs on iOS 15 and later.
+
+1. Download `Rubidium-<version>.ipa` from the
+   [latest release](https://github.com/phanxne/Rubidium/releases/latest). It is
+   unsigned, so it has to be signed before iOS will install it.
+2. Sign and install it with a sideloader you already use:
+   - **AltStore or SideStore:** in My Apps, tap **+** and choose the IPA.
+   - **Sideloadly** on a Mac or PC: connect the phone, drop in the IPA and sign
+     it with your Apple ID.
+   - Any other signer that takes your own certificate and provisioning profile.
+3. Open Rubidium. Get Started leads you through adding a repository, importing
+   your certificate and setting up installing.
+
+Apps signed with a free Apple ID stop opening after seven days until they are
+signed again, and that includes Rubidium itself.
+
+Each release lists the IPA's SHA-256. To check a download:
+
+```bash
+shasum -a 256 Rubidium-0.1.0.ipa
+```
+
+To build it yourself instead, see [Building](#building).
 
 ---
 
@@ -64,6 +93,24 @@ xcodebuild test -scheme Rubidium -destination 'platform=iOS Simulator,name=iPhon
 `BridgeTests.testZsignRespondsToVersionFlag` is the one that matters. If it
 fails, the `-Dmain=zsign_main` rename or the OpenSSL link is wrong, and nothing
 downstream can work. Fix it before looking at anything else.
+
+### Releasing
+
+```bash
+make ipa                # unsigned IPA in build/release, to check a build locally
+```
+
+Releases are built on GitHub, not on a developer's Mac, by
+[`.github/workflows/release.yml`](.github/workflows/release.yml):
+
+1. Set `MARKETING_VERSION` in `project.yml` and raise `CURRENT_PROJECT_VERSION`.
+2. In `CHANGELOG.md`, turn Unreleased into a section for the version and date,
+   and add an empty Unreleased above it.
+3. Merge to `main`, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+
+The workflow builds the tag, checks the tag matches the app's version, and
+creates the release with the IPA, its SHA-256 and that version's changelog
+section. Running the workflow by hand builds the IPA without releasing it.
 
 ### Likely first-build fixes
 

@@ -4,7 +4,9 @@ Changes that people using Rubidium would notice. The format follows [Keep a Chan
 
 ## [Unreleased]
 
-Nothing has been released yet, so this section covers everything the first version will contain. [docs/FEATURES.md](docs/FEATURES.md) has the full list.
+## [0.1.0] - 2026-12-13
+
+The first release. [docs/FEATURES.md](docs/FEATURES.md) has the full list of what Rubidium does.
 
 ### Added
 
@@ -18,6 +20,7 @@ Nothing has been released yet, so this section covers everything the first versi
 - Installation diagnostics that name the step that is failing.
 - A Get Started list on first launch that leads through adding a repository, importing a certificate and setting up installing. Any step can be skipped, and the list stays in Settings until all three are done.
 - Empty Discover and Installed screens offer a button for the next step.
+- Settings › About › Licences shows the full licence texts of Rubidium, zsign and OpenSSL.
 
 ### Changed
 
@@ -45,3 +48,7 @@ Nothing has been released yet, so this section covers everything the first versi
 - Icon-only buttons are named for VoiceOver.
 - The search field on the Search tab is always shown, instead of hiding until the list is pulled down.
 - The install sheet opens as soon as Sign and Install is tapped and shows each signing step, instead of a greyed-out button until the whole run is over.
+- The descriptions under the open source credits in About are grey instead of the accent colour.
+
+[Unreleased]: https://github.com/phanxne/Rubidium/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/phanxne/Rubidium/releases/tag/v0.1.0

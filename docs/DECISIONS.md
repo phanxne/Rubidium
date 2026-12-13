@@ -2,6 +2,12 @@
 
 Choices that shape Rubidium, newest first. Add new entries at the top and leave old ones as they are. If a decision is replaced, add a new entry and note "Replaced by" with its date on the old one.
 
+## 2026-12-13: Releases are unsigned IPAs built by GitHub Actions from the tag
+
+**Decision:** pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds that tag on GitHub's Xcode 27 image with `Tools/build-ipa.sh` and creates the release with the IPA, its SHA-256 and the version's changelog section. The IPA is not signed. zsign's `__FILE__` paths are cut down to repository-relative ones with `-fmacro-prefix-map`, and the build script fails if the binary still contains the checkout's path. The app ships the full licence texts of Rubidium, zsign and OpenSSL under About › Licences.
+**Why:** a release built on a developer's Mac carries that Mac's paths, which name the person who built it, and can't be traced back to a commit. Built from the tag, anyone can see what went into it. Rubidium's users already sideload, and every sideloader signs an IPA with the user's own certificate, so a signature from us would be replaced anyway. GPL-3.0, MIT and Apache-2.0 all ask for their text to travel with binary copies.
+**Rejected:** a signed IPA, which would need a certificate in CI and is re-signed on install regardless. A fake signature with `ldid`, which only helps TrollStore. Attaching a locally built IPA by hand.
+
 ## 2026-12-12: Symbols newer than iOS 15 go through one stand-in table
 
 **Decision:** any SF Symbol added after iOS 15 is written as `CompatibleSymbol.name("…")`, which returns the symbol where the running iOS has it and an older stand-in where it doesn't. `CompatibleSymbolTests` reads the app's source and fails on any symbol written straight into `systemName:`, `systemImage:` or `icon:` that the test's iOS cannot draw, so running the tests on the oldest installed runtime catches a new one.

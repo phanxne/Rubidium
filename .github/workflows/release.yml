@@ -1,0 +1,83 @@
+# Builds the unsigned IPA and publishes it.
+#
+# Pushing a tag such as v0.1.0 builds that tag and creates its GitHub release,
+# with the IPA, its SHA-256 and the tag's section of CHANGELOG.md as the notes.
+# Running the workflow by hand builds the IPA and keeps it as a workflow
+# artifact without releasing anything, which is how to check a build first.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ipa:
+    # GitHub's macOS 27 image with Xcode 27, the version Rubidium is built with.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # zsign is a submodule pinned to a commit. Checking it out here
+          # builds that commit instead of whatever zsign's master is today.
+          submodules: recursive
+
+      - name: Show the toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Fetch dependencies and generate the project
+        run: ./bootstrap.sh
+
+      - name: Build the IPA
+        run: Tools/build-ipa.sh
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(cat build/release/version)" >> "$GITHUB_OUTPUT"
+
+      - name: Check the tag matches the app's version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          expected="v${{ steps.version.outputs.version }}"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the app's version ($expected). Change MARKETING_VERSION in project.yml or the tag."
+            exit 1
+          fi
+
+      - name: Keep the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Rubidium-${{ steps.version.outputs.version }}
+          path: |
+            build/release/Rubidium-*.ipa
+            build/release/Rubidium-*.ipa.sha256
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          Tools/release-notes.sh "$VERSION" > build/release/notes.md
+          cat build/release/notes.md
+          gh release create "$GITHUB_REF_NAME" \
+            "build/release/Rubidium-$VERSION.ipa" \
+            "build/release/Rubidium-$VERSION.ipa.sha256" \
+            --title "Rubidium $VERSION" \
+            --notes-file build/release/notes.md \
+            --verify-tag

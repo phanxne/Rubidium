@@ -1,4 +1,4 @@
-.PHONY: bootstrap project test build clean
+.PHONY: bootstrap project test build ipa clean
 
 SCHEME      := Rubidium
 SIMULATOR   := platform=iOS Simulator,name=iPhone 15
@@ -19,6 +19,10 @@ test:
 ## Build for a connected device.
 build:
 	xcodebuild build -scheme $(SCHEME) -destination 'generic/platform=iOS'
+
+## Build an unsigned IPA into build/release.
+ipa:
+	Tools/build-ipa.sh
 
 clean:
 	rm -rf build DerivedData Rubidium.xcodeproj

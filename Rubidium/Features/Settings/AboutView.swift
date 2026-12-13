@@ -43,6 +43,9 @@ struct AboutView: View {
                 creditRow(name: Config.Credits.inspiration.name,
                           detail: Config.Credits.inspiration.note,
                           url: Config.Credits.inspiration.url)
+                NavigationLink("Licences") {
+                    LicencesView()
+                }
             }
 
             Section {
@@ -68,10 +71,12 @@ struct AboutView: View {
         Link(destination: url) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
+                    // Inside a Link, .primary and .secondary resolve against
+                    // the tint, so the plain colours are named outright.
                     Text(name).foregroundStyle(Color.primary)
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.secondary)
                 }
                 Spacer()
                 Image(systemName: "arrow.up.right")

@@ -24,6 +24,7 @@ Update these in the same commit as the change:
 - A bug users could hit is fixed: `CHANGELOG.md`, and close its issue with `Fixes #N` in the commit message.
 - A choice is made that someone might later question or undo: add an entry to `docs/DECISIONS.md`. Never rewrite old entries; add a new one that replaces them.
 - A roadmap item starts, finishes or moves: `docs/ROADMAP.md`.
+- A version is released: follow Releasing in the README. Unreleased in `CHANGELOG.md` becomes that version's section, and its release notes come from there.
 - A bug or task is found but not handled now: open an issue with labels. Do not add it to `docs/bugs.md`.
 
 ## Build and test
