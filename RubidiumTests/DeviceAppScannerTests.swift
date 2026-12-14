@@ -107,6 +107,27 @@ final class DetectionMarkerTests: XCTestCase {
         XCTAssertEqual(DetectionMarker.slot(for: "com.b", defaults: d), a)
     }
 
+    func testAWithdrawnAppKeepsItsSlotForALaterInstall() {
+        let d = defaults()
+        let a = DetectionMarker.slot(for: "com.a", defaults: d)
+        DetectionMarker.claim("com.a", defaults: d)
+        DetectionMarker.unclaim("com.a", defaults: d)
+        XCTAssertNil(DetectionMarker.assignedSlot(for: "com.a", defaults: d))
+        XCTAssertNotEqual(DetectionMarker.slot(for: "com.b", defaults: d), a)
+        DetectionMarker.claim("com.a", defaults: d)
+        XCTAssertEqual(DetectionMarker.assignedSlot(for: "com.a", defaults: d), a)
+    }
+
+    func testSignedOnlyAppsAreRecycledBeforeRecordedOnes() {
+        let d = defaults()
+        let installed = DetectionMarker.slot(for: "com.installed", defaults: d)
+        DetectionMarker.claim("com.installed", defaults: d)
+        for index in 0..<DetectionMarker.poolSize * 2 {
+            XCTAssertNotEqual(DetectionMarker.slot(for: "com.signed\(index)", defaults: d), installed)
+        }
+        XCTAssertEqual(DetectionMarker.assignedSlot(for: "com.installed", defaults: d), installed)
+    }
+
     func testAFullPoolStillGivesANewAppAMarker() {
         let d = defaults()
         for index in 0..<DetectionMarker.poolSize { _ = DetectionMarker.slot(for: "com.app\(index)", defaults: d) }
@@ -125,6 +146,19 @@ final class DetectionMarkerTests: XCTestCase {
 
 @MainActor
 final class MarkerReconcileTests: XCTestCase {
+
+    func testASignedAppTakesItsSlotOnlyWhenTheInstallIsRecorded() {
+        let installed = InstalledStore(stack: .makeInMemory())
+        let id = "com.marker.pending.\(UUID().uuidString)"
+        defer { DetectionMarker.release(id) }
+
+        let slot = DetectionMarker.slot(for: id)
+        XCTAssertNil(DetectionMarker.assignedSlot(for: id), "Signing alone must not hold a slot")
+
+        _ = installed.record(bundleIdentifier: id, displayName: "P", version: nil,
+                             sourceName: nil, certificateID: nil, libraryItemID: nil)
+        XCTAssertEqual(DetectionMarker.assignedSlot(for: id), slot)
+    }
 
     func testAnAppIsOnlyDroppedAfterItsMarkerHasAnsweredOnce() {
         let installed = InstalledStore(stack: .makeInMemory())

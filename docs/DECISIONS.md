@@ -2,6 +2,12 @@
 
 Choices that shape Rubidium, newest first. Add new entries at the top and leave old ones as they are. If a decision is replaced, add a new entry and note "Replaced by" with its date on the old one.
 
+## 2026-12-14: A marker slot is held only once the install is recorded
+
+**Decision:** signing writes a marker scheme into the app but only notes the slot as pending. Recording the install makes the app its holder. New apps take a free slot, then the oldest pending one, then one whose holder has never been seen installed. An app that is forgotten, withdrawn or found deleted goes back to pending, so the same signed IPA is still found if it is installed later.
+**Why:** an app signed and never installed held a slot, and random bundle identifiers make a new one on every signing.
+**Rejected:** choosing the slot at install time, which would mean signing again, because the scheme is part of the signed Info.plist.
+
 ## 2026-12-13: Library has one row per app
 
 **Decision:** Library groups each imported IPA with every copy signed from it, by the original each signed copy records, and shows that as one row. The row shows the newest signed copy's name and icon, a status line (Signed, Not signed, Certificate expired, Certificate removed, File missing) and one button for the next step. Older signed copies and signed copies whose original was deleted stay inside an entry, so nothing becomes unreachable. Unified Install now only changes the button: Install for every app, signing on the way.

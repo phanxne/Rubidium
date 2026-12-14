@@ -184,7 +184,7 @@ actor SigningService {
         defer { try? FileManager.default.removeItem(at: scratch) }
 
         // Undo what a run that did not finish leaves behind: a half-written
-        // output IPA, and an install-marker slot reserved for an app that was
+        // output IPA, and a pending install-marker slot for an app that was
         // never produced.
         var completed = false
         var outputStarted = false
@@ -288,12 +288,12 @@ actor SigningService {
         let mutator = IPAMutator(appDirectory: appDirectory,
                                  options: request.options,
                                  elleKit: request.elleKit)
-        // apply() reserves a marker slot for real runs. Note whether this run
+        // apply() notes a pending marker slot for real runs. Note whether this run
         // is the one that creates it, so a failure later on can give it back.
         if !request.options.dryRun,
            let markerID = mutator.resolvedBundleIdentifier(originalBundleID: originalBundleID)
                 ?? originalBundleID,
-           DetectionMarker.assignedSlot(for: markerID) == nil {
+           DetectionMarker.knownSlot(for: markerID) == nil {
             reservedMarkerID = markerID
         }
         let mutations = try mutator.apply()

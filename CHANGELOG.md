@@ -10,6 +10,7 @@ Changes that people using Rubidium would notice. The format follows [Keep a Chan
 
 ### Fixed
 
+- Apps that were signed but never installed no longer take the place of installed apps in detection on the Installed tab.
 - Importing a large tweak no longer freezes the app while it unpacks. The import button shows progress until it is done.
 
 ## [0.1.0] - 2026-12-13

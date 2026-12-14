@@ -33,12 +33,14 @@ final class Fix_signing_a_Tests: XCTestCase {
 
         for i in 0..<DetectionMarker.poolSize {
             DetectionMarker.slot(for: "app.\(i)", defaults: defaults)
+            DetectionMarker.claim("app.\(i)", defaults: defaults)
         }
-        // Slot 0 is confirmed installed; slot 1 was only ever signed.
+        // Slot 0 is confirmed installed; slot 1 was never seen.
         DetectionMarker.markSeen("app.0", defaults: defaults)
 
         let slot = DetectionMarker.slot(for: "app.new", defaults: defaults)
         XCTAssertEqual(slot, 1)
+        DetectionMarker.claim("app.new", defaults: defaults)
         XCTAssertNotNil(DetectionMarker.assignedSlot(for: "app.0", defaults: defaults))
         XCTAssertNil(DetectionMarker.assignedSlot(for: "app.1", defaults: defaults))
     }

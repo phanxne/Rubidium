@@ -12,7 +12,8 @@
 //  opened is then asking whether that app is on the device.
 //
 //  The pool is finite - iOS only honours 50 declared schemes - so a scheme is
-//  assigned per bundle identifier and released when its app is found gone.
+//  only pending when an app is signed, held once its install is recorded, and
+//  given up when the app is found gone.
 //
 
 import Foundation
@@ -26,44 +27,95 @@ enum DetectionMarker {
     static func scheme(forSlot slot: Int) -> String { "\(prefix)\(slot)" }
 
     private static let defaultsKey = "detectionMarker.slots"
+    /// Slots written into signed apps whose install has not been recorded,
+    /// oldest first, each as "slot identifier".
+    private static let pendingKey = "detectionMarker.pending"
 
-    /// The slot for a bundle identifier, assigning the lowest free one on first
-    /// use. When the pool is full a slot is recycled: one whose owner has never
-    /// been seen installed is preferred, since that owner was only ever signed
-    /// (a random-ID run, a failed or abandoned install) and loses nothing,
-    /// falling back to slot 0 only when every owner is confirmed installed.
+    /// The slot to write into an app being signed. It is not held until the
+    /// install is recorded (`claim`): an app that is never installed must not
+    /// keep one from an app that is.
+    ///
+    /// In order of preference: a slot nobody uses, the oldest one that is only
+    /// pending, one whose owner has never been seen installed, and slot 0.
     @discardableResult
     static func slot(for bundleIdentifier: String, defaults: UserDefaults = .standard) -> Int {
-        var slots = assignments(defaults)
-        if let existing = slots[bundleIdentifier] { return existing }
+        if let known = knownSlot(for: bundleIdentifier, defaults: defaults) { return known }
 
-        let chosen = nextSlot(in: slots, defaults: defaults)
-        if let evicted = slots.first(where: { $0.value == chosen })?.key {
-            slots.removeValue(forKey: evicted)
-            // The scheme now belongs to someone else. Keeping the old owner's
-            // "seen" flag would make its marker look permanently gone, and the
-            // Installed list would drop an app that is still on the device.
-            forgetSeen(evicted, defaults: defaults)
-        }
-        slots[bundleIdentifier] = chosen
-        defaults.set(slots, forKey: defaultsKey)
+        let held = assignments(defaults)
+        var waiting = pending(defaults)
+        let chosen = nextSlot(held: held, pending: waiting, defaults: defaults)
+        waiting.removeAll { $0.slot == chosen }
+        waiting.append((chosen, bundleIdentifier))
+        setPending(waiting, defaults)
         return chosen
     }
 
-    /// The slot `slot(for:)` would return, without assigning or evicting
-    /// anything. Used where the marker is only being previewed.
-    static func peekSlot(for bundleIdentifier: String, defaults: UserDefaults = .standard) -> Int {
-        let slots = assignments(defaults)
-        return slots[bundleIdentifier] ?? nextSlot(in: slots, defaults: defaults)
+    /// Called when an install is recorded: the pending slot becomes the app's
+    /// own. Whoever held it loses it, because this is the app that now answers
+    /// to that scheme.
+    static func claim(_ bundleIdentifier: String, defaults: UserDefaults = .standard) {
+        var waiting = pending(defaults)
+        guard let slot = waiting.first(where: { $0.id == bundleIdentifier })?.slot else { return }
+        waiting.removeAll { $0.id == bundleIdentifier }
+        setPending(waiting, defaults)
+
+        var slots = assignments(defaults)
+        if let evicted = slots.first(where: { $0.value == slot })?.key {
+            slots.removeValue(forKey: evicted)
+            // Keeping the old owner's "seen" flag would make its marker look
+            // permanently gone, and the Installed list would drop an app that
+            // is still on the device.
+            forgetSeen(evicted, defaults: defaults)
+        }
+        slots[bundleIdentifier] = slot
+        defaults.set(slots, forKey: defaultsKey)
     }
 
-    private static func nextSlot(in slots: [String: Int], defaults: UserDefaults) -> Int {
-        let used = Set(slots.values)
+    /// Stops holding an app's slot but remembers it, so the same signed IPA can
+    /// still be installed later and found.
+    static func unclaim(_ bundleIdentifier: String, defaults: UserDefaults = .standard) {
+        guard let slot = assignments(defaults)[bundleIdentifier] else { return }
+        release(bundleIdentifier, defaults: defaults)
+        var waiting = pending(defaults)
+        waiting.removeAll { $0.slot == slot }
+        waiting.append((slot, bundleIdentifier))
+        setPending(waiting, defaults)
+    }
+
+    /// The slot `slot(for:)` would return, without recording anything. Used
+    /// where the marker is only being previewed.
+    static func peekSlot(for bundleIdentifier: String, defaults: UserDefaults = .standard) -> Int {
+        knownSlot(for: bundleIdentifier, defaults: defaults)
+            ?? nextSlot(held: assignments(defaults), pending: pending(defaults), defaults: defaults)
+    }
+
+    /// The slot an app already has, held or pending.
+    static func knownSlot(for bundleIdentifier: String, defaults: UserDefaults = .standard) -> Int? {
+        assignments(defaults)[bundleIdentifier]
+            ?? pending(defaults).first(where: { $0.id == bundleIdentifier })?.slot
+    }
+
+    private static func nextSlot(held: [String: Int], pending: [(slot: Int, id: String)],
+                                 defaults: UserDefaults) -> Int {
+        let used = Set(held.values).union(pending.map(\.slot))
         if let free = (0..<poolSize).first(where: { !used.contains($0) }) { return free }
+        if let oldest = pending.first { return oldest.slot }
 
         let seen = Set(defaults.stringArray(forKey: seenKey) ?? [])
-        let unconfirmed = slots.filter { !seen.contains($0.key) }.map(\.value)
+        let unconfirmed = held.filter { !seen.contains($0.key) }.map(\.value)
         return unconfirmed.min() ?? 0
+    }
+
+    private static func pending(_ defaults: UserDefaults) -> [(slot: Int, id: String)] {
+        (defaults.stringArray(forKey: pendingKey) ?? []).compactMap { entry in
+            let parts = entry.split(separator: " ", maxSplits: 1)
+            guard parts.count == 2, let slot = Int(parts[0]) else { return nil }
+            return (slot, String(parts[1]))
+        }
+    }
+
+    private static func setPending(_ entries: [(slot: Int, id: String)], _ defaults: UserDefaults) {
+        defaults.set(entries.map { "\($0.slot) \($0.id)" }, forKey: pendingKey)
     }
 
     static func scheme(for bundleIdentifier: String, defaults: UserDefaults = .standard) -> String {
@@ -75,7 +127,7 @@ enum DetectionMarker {
         scheme(forSlot: peekSlot(for: bundleIdentifier, defaults: defaults))
     }
 
-    /// The slot already given to an app, without assigning one.
+    /// The slot an installed app holds.
     static func assignedSlot(for bundleIdentifier: String, defaults: UserDefaults = .standard) -> Int? {
         assignments(defaults)[bundleIdentifier]
     }
@@ -96,7 +148,13 @@ enum DetectionMarker {
 
     private static let seenKey = "detectionMarker.seen"
 
+    /// Forgets an app's slot, held or pending.
     static func release(_ bundleIdentifier: String, defaults: UserDefaults = .standard) {
+        var waiting = pending(defaults)
+        if waiting.contains(where: { $0.id == bundleIdentifier }) {
+            waiting.removeAll { $0.id == bundleIdentifier }
+            setPending(waiting, defaults)
+        }
         var slots = assignments(defaults)
         guard slots.removeValue(forKey: bundleIdentifier) != nil else { return }
         defaults.set(slots, forKey: defaultsKey)

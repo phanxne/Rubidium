@@ -246,7 +246,7 @@ struct IPAMutator {
         // DetectionMarker.
         if let original = plist["CFBundleIdentifier"] as? String {
             let finalID = resolvedBundleIdentifier(originalBundleID: original) ?? original
-            // A dry run produces no app, so it must not reserve a slot.
+            // A dry run produces no app, so it must not take a slot.
             let marker = options.dryRun
                 ? DetectionMarker.previewScheme(for: finalID)
                 : DetectionMarker.scheme(for: finalID)

@@ -110,6 +110,7 @@ final class InstalledStore: ObservableObject {
             isNew = true
         }
 
+        DetectionMarker.claim(bundleIdentifier)
         row.bundleIdentifier = bundleIdentifier
         row.displayName = displayName
         row.version = version
@@ -153,7 +154,7 @@ final class InstalledStore: ObservableObject {
         request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
 
         guard let row = try? stack.viewContext.fetch(request).first else { return }
-        DetectionMarker.release(row.bundleIdentifier)
+        DetectionMarker.unclaim(row.bundleIdentifier)
         stack.viewContext.delete(row)
         stack.saveViewContext()
         reload()
@@ -177,7 +178,7 @@ final class InstalledStore: ObservableObject {
                     row.version = version; changed = true
                 }
             } else if now.timeIntervalSince(row.installedAt) > grace {
-                DetectionMarker.release(row.bundleIdentifier)
+                DetectionMarker.unclaim(row.bundleIdentifier)
                 stack.viewContext.delete(row)
                 changed = true
             }
@@ -204,7 +205,7 @@ final class InstalledStore: ObservableObject {
             } else if DetectionMarker.hasBeenSeen(identifier),
                       now.timeIntervalSince(row.installedAt) > grace {
                 stack.viewContext.delete(row)
-                DetectionMarker.release(identifier)
+                DetectionMarker.unclaim(identifier)
                 changed = true
             }
         }
@@ -219,7 +220,7 @@ final class InstalledStore: ObservableObject {
         request.predicate = NSPredicate(format: "id == %@", app.id as CVarArg)
 
         if let row = try? stack.viewContext.fetch(request).first {
-            DetectionMarker.release(row.bundleIdentifier)
+            DetectionMarker.unclaim(row.bundleIdentifier)
             stack.viewContext.delete(row)
         }
         stack.saveViewContext()

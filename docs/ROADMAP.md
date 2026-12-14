@@ -11,7 +11,6 @@ Nothing in progress. The next item comes from Later or from [Issues](https://git
 
 ## Later
 
-- **Marker slots are only used by installed apps.** ([#7](https://github.com/phanxne/Rubidium/issues/7))
 - **The on-device certificate authority is limited to local names.** ([#8](https://github.com/phanxne/Rubidium/issues/8))
 
 ## Not planned
