@@ -74,7 +74,7 @@ final class TweakInstaller {
                                currentName: definition.name))
 
             let asset = try await fetcher.fetch(definition)
-            let tweak = try library.importCatalogAsset(from: asset.fileURL,
+            let tweak = try await library.importCatalogAsset(from: asset.fileURL,
                                                        definitionID: definition.id,
                                                        assetID: asset.assetID,
                                                        repo: definition.repo)

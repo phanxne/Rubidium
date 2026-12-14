@@ -119,27 +119,16 @@ final class TweakStore: ObservableObject {
 
     // MARK: Importing
 
+    /// Copies and unpacks off the main actor: a large .deb takes seconds, and
+    /// the interface has to stay responsive while it does.
     @discardableResult
-    func importTweak(from url: URL) throws -> Tweak {
+    func importTweak(from url: URL) async throws -> Tweak {
         let needsScope = url.startAccessingSecurityScopedResource()
         defer { if needsScope { url.stopAccessingSecurityScopedResource() } }
 
-        let id = UUID()
-        let directory = Paths.tweaks.appendingPathComponent(id.uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
-        let tweak: Tweak
-        do {
-            switch url.pathExtension.lowercased() {
-            case "dylib": tweak = try importDylib(from: url, id: id, into: directory)
-            case "deb":   tweak = try importDeb(from: url, id: id, into: directory)
-            default:      throw TweakStoreError.unsupportedType(url.pathExtension.lowercased())
-            }
-        } catch {
-            // Never leave a half-imported directory behind.
-            try? FileManager.default.removeItem(at: directory)
-            throw error
-        }
+        let tweak = try await Task.detached(priority: .userInitiated) {
+            try Self.unpack(from: url)
+        }.value
 
         tweaks.insert(tweak, at: 0)
         persist()
@@ -165,7 +154,7 @@ final class TweakStore: ObservableObject {
     func importCatalogAsset(from url: URL,
                             definitionID: String,
                             assetID: Int,
-                            repo: String? = nil) throws -> Tweak {
+                            repo: String? = nil) async throws -> Tweak {
         // Same slug, and the same repo when both sides know it. Entries
         // imported before the repo was recorded match on the slug alone.
         func sameTweak(_ tweak: Tweak) -> Bool {
@@ -181,7 +170,7 @@ final class TweakStore: ObservableObject {
             return existing
         }
 
-        var imported = try importTweak(from: url)
+        var imported = try await importTweak(from: url)
         imported.catalogTweakID = definitionID
         imported.catalogAssetID = assetID
         imported.catalogRepo = repo
@@ -206,7 +195,27 @@ final class TweakStore: ObservableObject {
         return imported
     }
 
-    private func importDylib(from url: URL, id: UUID, into directory: URL) throws -> Tweak {
+    /// The file work of an import: everything but adding the result to the
+    /// library.
+    private nonisolated static func unpack(from url: URL) throws -> Tweak {
+        let id = UUID()
+        let directory = Paths.tweaks.appendingPathComponent(id.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        do {
+            switch url.pathExtension.lowercased() {
+            case "dylib": return try importDylib(from: url, id: id, into: directory)
+            case "deb":   return try importDeb(from: url, id: id, into: directory)
+            default:      throw TweakStoreError.unsupportedType(url.pathExtension.lowercased())
+            }
+        } catch {
+            // Never leave a half-imported directory behind.
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    private nonisolated static func importDylib(from url: URL, id: UUID, into directory: URL) throws -> Tweak {
         let name = url.lastPathComponent
         let destination = directory.appendingPathComponent(name)
         try FileManager.default.copyItem(at: url, to: destination)
@@ -222,7 +231,7 @@ final class TweakStore: ObservableObject {
                      filterPlistNames: [])
     }
 
-    private func importDeb(from url: URL, id: UUID, into directory: URL) throws -> Tweak {
+    private nonisolated static func importDeb(from url: URL, id: UUID, into directory: URL) throws -> Tweak {
         // Unpack into a scratch directory first: DebExtractor creates its own
         // subdirectory, and the payload should end up flat under `directory`.
         let scratch = Paths.makeScratchDirectory()

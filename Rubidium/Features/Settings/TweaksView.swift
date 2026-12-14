@@ -29,6 +29,7 @@ struct TweaksView: View {
 
     @State private var importing = false
     @State private var errorMessage: String?
+    @State private var isImporting = false
 
     var body: some View {
         List {
@@ -68,8 +69,9 @@ struct TweaksView: View {
                 Button {
                     importing = true
                 } label: {
-                    Label("Import .dylib or .deb", systemImage: "square.and.arrow.down")
+                    ImportLabel(title: "Import .dylib or .deb", isImporting: isImporting)
                 }
+                .disabled(isImporting)
 
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
@@ -87,16 +89,8 @@ struct TweaksView: View {
         .sheet(isPresented: $importing) {
             DocumentPicker(contentTypes: [.dylib, .debianPackage],
                           allowsMultipleSelection: true,
-                          tintColor: UIColor(theme.accent(for: colorScheme)),
-                          removesCopiesAfterPick: true) { urls in
-                errorMessage = nil
-                for url in urls {
-                    do {
-                        try tweaks.importTweak(from: url)
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                }
+                          tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
+                importFiles(urls)
             }
         }
     }
@@ -111,9 +105,43 @@ struct TweaksView: View {
         }
     }
 
+    private func importFiles(_ urls: [URL]) {
+        errorMessage = nil
+        isImporting = true
+        Task { @MainActor in
+            defer { isImporting = false }
+            for url in urls {
+                do {
+                    try await tweaks.importTweak(from: url)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            DocumentPicker.removeCopies(urls)
+        }
+    }
+
     private func remove(_ tweak: Tweak) {
         options.forgetTweak(id: tweak.id)
         tweaks.delete(tweak)
+    }
+}
+
+/// The import button's label, which turns into a spinner while a package
+/// unpacks.
+struct ImportLabel: View {
+    let title: String
+    let isImporting: Bool
+
+    var body: some View {
+        if isImporting {
+            HStack(spacing: 12) {
+                ProgressView()
+                Text("Importing…")
+            }
+        } else {
+            Label(title, systemImage: "square.and.arrow.down")
+        }
     }
 }
 

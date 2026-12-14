@@ -4,7 +4,7 @@ Where Rubidium is going. Each item links to the issue that holds its details. Op
 
 ## Now
 
-- **Importing a large tweak doesn't freeze the app.** ([#6](https://github.com/phanxne/Rubidium/issues/6))
+Nothing in progress. The next item comes from Later or from [Issues](https://github.com/phanxne/Rubidium/issues).
 
 ## Next
 

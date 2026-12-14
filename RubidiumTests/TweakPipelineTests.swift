@@ -306,6 +306,24 @@ final class DebExtractorTests: XCTestCase {
         try? FileManager.default.removeItem(at: scratch)
     }
 
+    /// The unpacking must not hold the main actor, or a large package freezes
+    /// the interface.
+    @MainActor
+    func testImportLeavesTheMainActorFreeWhileUnpacking() async throws {
+        let store = TweakStore()
+        let deb = try makeDeb()
+
+        var mainActorRan = false
+        Task { @MainActor in mainActorRan = true }
+        let tweak = try await store.importTweak(from: deb)
+        defer { store.delete(tweak) }
+
+        XCTAssertTrue(mainActorRan, "Nothing else ran on the main actor during the import")
+        XCTAssertEqual(tweak.dylibPaths, ["example.dylib"])
+        XCTAssertTrue(tweak.isPresent)
+        XCTAssertEqual(store.tweaks.first, tweak)
+    }
+
     private func makeDeb(dylibs: [String] = ["example.dylib"],
                          includeFilterPlist: Bool = true) throws -> URL {
         var entries: [ArchiveBuilder.Entry] = []

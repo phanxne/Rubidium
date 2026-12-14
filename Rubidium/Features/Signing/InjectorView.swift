@@ -42,6 +42,8 @@ struct InjectorView: View {
     /// Catalog tweak currently being fetched, so its row can show progress and
     /// a second tap cannot start the download twice.
     @State private var fetchingDefinitionID: String?
+    /// True while picked files are unpacking.
+    @State private var isImportingFiles = false
 
     var body: some View {
         Form {
@@ -54,6 +56,9 @@ struct InjectorView: View {
         }
         .navigationTitle("Injector")
         .navigationBarTitleDisplayMode(.inline)
+        // Leaving now would let the app be signed without the tweak that is
+        // still unpacking.
+        .navigationBarBackButtonHidden(isImportingFiles)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if options.injectedTweakIDs.count > 1 { EditButton() }
@@ -65,8 +70,7 @@ struct InjectorView: View {
         .sheet(isPresented: $importing) {
             DocumentPicker(contentTypes: [.dylib, .debianPackage],
                            allowsMultipleSelection: true,
-                           tintColor: UIColor(theme.accent(for: colorScheme)),
-                           removesCopiesAfterPick: true) { urls in
+                           tintColor: UIColor(theme.accent(for: colorScheme))) { urls in
                 importing = false
                 importFiles(urls)
             }
@@ -210,8 +214,9 @@ struct InjectorView: View {
             Button {
                 importing = true
             } label: {
-                Label("Add a .dylib or .deb", systemImage: "square.and.arrow.down")
+                ImportLabel(title: "Add a .dylib or .deb", isImporting: isImportingFiles)
             }
+            .disabled(isImportingFiles)
 
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
@@ -263,7 +268,7 @@ struct InjectorView: View {
             defer { fetchingDefinitionID = nil }
             do {
                 let asset = try await TweakFetcher.shared.fetch(definition)
-                let tweak = try tweaks.importCatalogAsset(from: asset.fileURL,
+                let tweak = try await tweaks.importCatalogAsset(from: asset.fileURL,
                                                           definitionID: definition.id,
                                                           assetID: asset.assetID,
                                                           repo: definition.repo)
@@ -281,13 +286,18 @@ struct InjectorView: View {
 
     private func importFiles(_ urls: [URL]) {
         errorMessage = nil
-        for url in urls {
-            do {
-                let tweak = try tweaks.importTweak(from: url)
-                options.injectedTweakIDs.append(tweak.id)
-            } catch {
-                errorMessage = error.localizedDescription
+        isImportingFiles = true
+        Task { @MainActor in
+            defer { isImportingFiles = false }
+            for url in urls {
+                do {
+                    let tweak = try await tweaks.importTweak(from: url)
+                    options.injectedTweakIDs.append(tweak.id)
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
             }
+            DocumentPicker.removeCopies(urls)
         }
     }
 }

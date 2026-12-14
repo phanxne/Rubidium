@@ -29,7 +29,7 @@ What Rubidium does and how finished each part is.
 | App ID budget | Shipped | Estimates the weekly limit on free accounts from what Rubidium installed |
 | Signing options | Shipped | Global defaults, presets and per-app settings |
 | Entitlements | Shipped | View, compare, or replace with your own file |
-| Tweaks | Partial | `.dylib` and `.deb`, in a chosen order, plus a hosted catalogue. `.deb` files compressed with bzip2 are rejected, and large ones freeze the app while they unpack ([#6](https://github.com/phanxne/Rubidium/issues/6)) |
+| Tweaks | Partial | `.dylib` and `.deb`, in a chosen order, plus a hosted catalogue. `.deb` files compressed with bzip2 are rejected |
 | ElleKit swap | Shipped | Replaces a CydiaSubstrate the app already contains |
 | Signing logs | Shipped | Can be exported |
 
