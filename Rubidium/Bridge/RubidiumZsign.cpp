@@ -1182,6 +1182,20 @@ EVP_PKEY *readKey(const char *pem) {
 
 } // namespace
 
+static const char *const kLocalNameConstraints =
+    "critical,"
+    "permitted;DNS:localhost,"
+    "permitted;DNS:local,"
+    "permitted;IP:127.0.0.0/255.0.0.0,"
+    "permitted;IP:10.0.0.0/255.0.0.0,"
+    "permitted;IP:172.16.0.0/255.240.0.0,"
+    "permitted;IP:192.168.0.0/255.255.0.0,"
+    "permitted;IP:169.254.0.0/255.255.0.0,"
+    "permitted;IP:100.64.0.0/255.192.0.0,"
+    "permitted;IP:0:0:0:0:0:0:0:1/ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff,"
+    "permitted;IP:fc00:0:0:0:0:0:0:0/fe00:0:0:0:0:0:0:0,"
+    "permitted;IP:fe80:0:0:0:0:0:0:0/ffc0:0:0:0:0:0:0:0";
+
 extern "C" int rubidium_local_ca_generate(const char *commonName,
                                           int validDays,
                                           char **outCertPEM,
@@ -1205,6 +1219,10 @@ extern "C" int rubidium_local_ca_generate(const char *commonName,
     if (!addExtension(cert, cert, NID_basic_constraints, "critical,CA:TRUE,pathlen:0")) goto cleanup;
     if (!addExtension(cert, cert, NID_key_usage, "critical,keyCertSign,cRLSign")) goto cleanup;
     if (!addExtension(cert, cert, NID_subject_key_identifier, "hash")) goto cleanup;
+    // Limits the root to this device and local networks, so a copy of its key
+    // cannot vouch for a public site: localhost, .local names, loopback, the
+    // private and link-local ranges, and carrier-grade NAT.
+    if (!addExtension(cert, cert, NID_name_constraints, kLocalNameConstraints)) goto cleanup;
     if (X509_sign(cert, key, EVP_sha256()) <= 0) goto cleanup;
 
     *outCertPEM = pemOfCertificate(cert);

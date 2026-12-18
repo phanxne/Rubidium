@@ -2,6 +2,12 @@
 
 Choices that shape Rubidium, newest first. Add new entries at the top and leave old ones as they are. If a decision is replaced, add a new entry and note "Replaced by" with its date on the old one.
 
+## 2026-12-16: The on-device certificate authority is limited by name constraints
+
+**Decision:** a new root is created with a critical name-constraints extension that permits `localhost`, `.local` names, loopback, private and link-local ranges, carrier-grade NAT and the IPv6 local ranges. A root made earlier is kept as it is.
+**Why:** the root is trusted by hand and its key sits on the device, so a stolen copy should not be able to vouch for a public site. iOS enforces the constraints, which the tests confirm on iOS 17.5 and 27.
+**Rejected:** replacing existing roots, which would make everyone trust a new one in Settings. Constraining names but not addresses, which leaves public addresses open. A public address can no longer be served over HTTPS, but the system installer refuses a bare address anyway.
+
 ## 2026-12-14: A marker slot is held only once the install is recorded
 
 **Decision:** signing writes a marker scheme into the app but only notes the slot as pending. Recording the install makes the app its holder. New apps take a free slot, then the oldest pending one, then one whose holder has never been seen installed. An app that is forgotten, withdrawn or found deleted goes back to pending, so the same signed IPA is still found if it is installed later.

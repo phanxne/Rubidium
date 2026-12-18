@@ -188,6 +188,27 @@ final class LocalCATests: XCTestCase {
         XCTAssertFalse(evaluate(leaf: leaf, anchor: anchor, host: "other.local"))
     }
 
+    /// The root is trusted by hand, so a stolen key must be worth as little as
+    /// possible: it vouches for names and addresses on a local network only.
+    func testTheRootCannotVouchForAnythingOutsideTheLocalNetwork() throws {
+        let root = try LocalCA.makeRoot()
+        let anchor = try certificate(root.certificatePEM)
+        for host in ["example.com", "local.example.com", "8.8.8.8", "172.32.0.1", "2001:db8::1"] {
+            let leaf = try certificate(try LocalCA.issueLeaf(from: root, addresses: [host]).certificatePEM)
+            XCTAssertFalse(evaluate(leaf: leaf, anchor: anchor, host: host), host)
+        }
+    }
+
+    func testTheRootStillVouchesForEveryKindOfLocalHost() throws {
+        let root = try LocalCA.makeRoot()
+        let anchor = try certificate(root.certificatePEM)
+        for host in ["my-iphone.local", "10.0.0.2", "172.20.10.1", "192.168.0.7",
+                     "169.254.9.9", "100.100.1.1", "fd00::5", "fe80::1"] {
+            let leaf = try certificate(try LocalCA.issueLeaf(from: root, addresses: [host]).certificatePEM)
+            XCTAssertTrue(evaluate(leaf: leaf, anchor: anchor, host: host), host)
+        }
+    }
+
     func testAddressesAreToldApartFromNames() {
         XCTAssertTrue(LocalCA.isIPAddress("192.168.18.20"))
         XCTAssertTrue(LocalCA.isIPAddress("::1"))

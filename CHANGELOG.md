@@ -8,6 +8,10 @@ Changes that people using Rubidium would notice. The format follows [Keep a Chan
 
 - Library shows one row per app instead of separate Signed and Imported rows. Each row says whether the app is signed, warns when its certificate has expired or been removed, and its button is the next step: Install when the signed copy is ready, Sign when it isn't. Swipe or touch and hold a row to sign it again, export the signed IPA or delete it. Deleting an app that has both an imported IPA and a signed copy asks first.
 
+### Security
+
+- A newly created on-device certificate authority can only vouch for `localhost`, `.local` names and local-network addresses, so a copy of its key is useless against public sites. An authority you already trust is left as it is, so installs keep working.
+
 ### Fixed
 
 - Apps that were signed but never installed no longer take the place of installed apps in detection on the Installed tab.
