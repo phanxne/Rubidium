@@ -377,11 +377,17 @@ final class SourceStore: ObservableObject {
         }
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !query.isEmpty {
-            results = results.filter { Self.matches($0, query: query) }
+        guard !query.isEmpty else {
+            return results.sorted { Self.isNewer($0, than: $1) }
         }
 
-        return results.sorted { Self.isNewer($0, than: $1) }
+        // Closest match first, newest first among equally close ones.
+        let ranked: [(app: BrowseApp, rank: Int)] = results.compactMap { candidate in
+            Self.matchRank(candidate, query: query).map { (candidate, $0) }
+        }
+        return ranked.sorted {
+            $0.rank != $1.rank ? $0.rank < $1.rank : Self.isNewer($0.app, than: $1.app)
+        }.map(\.app)
     }
 
     nonisolated private static func isNewer(_ lhs: BrowseApp, than rhs: BrowseApp) -> Bool {
@@ -400,13 +406,30 @@ final class SourceStore: ObservableObject {
             == .orderedDescending
     }
 
-    nonisolated private static func matches(_ candidate: BrowseApp, query: String) -> Bool {
-        let fields = [candidate.app.name,
-                      candidate.app.bundleIdentifier,
-                      candidate.app.developerName ?? "",
-                      candidate.app.subtitle ?? "",
-                      candidate.sourceName]
-        return fields.contains { $0.localizedCaseInsensitiveContains(query) }
+    /// How closely a listing matches a search, lowest first, or nil when it
+    /// does not match: the exact name, a name that starts with the term, a word
+    /// in the name that does, any part of the name, the developer, the subtitle,
+    /// the description, and last the bundle identifier or repository.
+    nonisolated private static func matchRank(_ candidate: BrowseApp, query: String) -> Int? {
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let name = candidate.app.name
+        let term = query.folding(options: options, locale: nil)
+        let folded = name.folding(options: options, locale: nil)
+
+        if folded == term { return 0 }
+        if folded.hasPrefix(term) { return 1 }
+        if folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .contains(where: { $0.hasPrefix(term) }) { return 2 }
+        if folded.contains(term) { return 3 }
+
+        func has(_ text: String?) -> Bool {
+            text?.folding(options: options, locale: nil).contains(term) ?? false
+        }
+        if has(candidate.app.developerName) { return 4 }
+        if has(candidate.app.subtitle) { return 5 }
+        if has(candidate.app.localizedDescription) { return 6 }
+        if has(candidate.app.bundleIdentifier) || has(candidate.sourceName) { return 7 }
+        return nil
     }
 
     // MARK: Adding

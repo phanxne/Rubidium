@@ -14,6 +14,7 @@ Changes that people using Rubidium would notice. The format follows [Keep a Chan
 
 ### Fixed
 
+- Typed search lists the closest matches first - an exact name, then a name that starts with the term, then a word in the name, the developer, the subtitle and the description - instead of newest first. Newer listings only break ties.
 - Apps that were signed but never installed no longer take the place of installed apps in detection on the Installed tab.
 - Importing a large tweak no longer freezes the app while it unpacks. The import button shows progress until it is done.
 

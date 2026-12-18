@@ -13,7 +13,7 @@ What Rubidium does and how finished each part is.
 | Repositories | Shipped | AltStore and SideStore formats. Add, reorder, refresh, remove |
 | Discover | Shipped | Featured cards, shelves and category chips. With no repository, it offers a button that adds one |
 | Category order and visibility | Shipped | Settings › Discover Categories |
-| Search | Shipped | Suggested apps, category tiles, recent searches |
+| Search | Shipped | Suggested apps, category tiles, recent searches. Typed results are ranked by how closely they match, newest first among equals |
 | App pages | Shipped | Screenshots, version history, privacy details, App Store ratings |
 | Choosing between builds | Shipped | Pick a version, then a build. The last source used is remembered |
 | Filters and sorting | Shipped | Rules saved as presets |
